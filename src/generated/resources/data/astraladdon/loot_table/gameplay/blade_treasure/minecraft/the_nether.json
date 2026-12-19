@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "bonus_rolls": 0.0,
+      "entries": [
+        {
+          "type": "minecraft:loot_table",
+          "value": "minecraft:chests/nether_bridge"
+        },
+        {
+          "type": "minecraft:loot_table",
+          "value": "minecraft:chests/bastion_other"
+        },
+        {
+          "type": "minecraft:loot_table",
+          "value": "minecraft:chests/bastion_bridge"
+        },
+        {
+          "type": "minecraft:loot_table",
+          "value": "minecraft:chests/bastion_hoglin_stable"
+        },
+        {
+          "type": "minecraft:loot_table",
+          "value": "minecraft:chests/bastion_treasure"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ]
+}

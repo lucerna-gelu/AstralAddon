@@ -1,0 +1,21 @@
+{
+  "connections": [
+    "astralsorcery:travel_38"
+  ],
+  "perk": {
+    "type": "astralsorcery:major_perk",
+    "category": {
+      "color": -22016,
+      "name": {
+        "translate": "perk.category.astralsorcery.major"
+      }
+    },
+    "converters": [],
+    "modifiers": [],
+    "name": "perk.astraladdon.stellar_mana_star",
+    "registry_name": "astralsorcery:travel_39",
+    "requirements": [],
+    "x": -31.0,
+    "y": -12.0
+  }
+}

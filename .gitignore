@@ -1,0 +1,31 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Gradle
+.gradle/
+build/
+repo/
+local.properties
+src/generated/resources/.cache/
+
+# IDEs
+out/
+.idea/
+*.iml
+.idea_modules/
+.vscode/
+.classpath
+.project
+.settings/
+
+# Logs & crash dumps
+*.log
+hs_err_pid*
+
+# Minecraft run directories
+run/
+run-data/
+
+# Local AI/agent notes
+AGENTS.md

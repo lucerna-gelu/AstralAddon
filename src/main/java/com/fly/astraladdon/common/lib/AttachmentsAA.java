@@ -1,0 +1,47 @@
+package com.fly.astraladdon.common.lib;
+
+import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.entity.NightHunterCombat;
+import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.entity.RadiancePrismCombat;
+import com.fly.astraladdon.common.entity.RainySeasonCombat;
+import com.mojang.serialization.Codec;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+
+public final class AttachmentsAA {
+    public static final DeferredRegister<AttachmentType<?>> REGISTER =
+            DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, AstralAddon.MODID);
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<StellarMana>> STELLAR_MANA =
+            REGISTER.register("stellar_mana", () -> AttachmentType.builder(() -> StellarMana.INITIAL)
+                    .serialize(StellarMana.CODEC).copyOnDeath()
+                    .sync((holder, player) -> holder == player, StellarMana.STREAM_CODEC)
+                    .build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Float>> STAR_SHIELD =
+            REGISTER.register("star_shield", () -> AttachmentType.builder(() -> 0F)
+                    .serialize(Codec.FLOAT.xmap(v -> Float.isFinite(v) ? Math.max(0F, v) : 0F, v -> v)).copyOnDeath()
+                    .sync(ByteBufCodecs.FLOAT)
+                    .build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> ASTRAL_VEIL =
+            REGISTER.register("astral_veil", () -> AttachmentType.builder(() -> 0L)
+                    .serialize(Codec.LONG).copyOnDeath()
+                    .sync(ByteBufCodecs.VAR_LONG)
+                    .build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<RadiancePrismCombat.CastState>> RADIANCE_PRISM =
+            REGISTER.register("radiance_prism", () -> AttachmentType.builder(RadiancePrismCombat.CastState::new).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<RainySeasonCombat.CastState>> RAINY_SEASON =
+            REGISTER.register("rainy_season", () -> AttachmentType.builder(RainySeasonCombat.CastState::new).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<NightHunterCombat.CastState>> NIGHT_HUNTER =
+            REGISTER.register("night_hunter", () -> AttachmentType.builder(NightHunterCombat.CastState::new).build());
+
+    private AttachmentsAA() {}
+}

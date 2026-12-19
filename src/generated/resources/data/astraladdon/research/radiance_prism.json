@@ -1,0 +1,35 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:radiance_prism",
+  "lookupIndexItems": [
+    "astraladdon:radiance_prism"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.radiance_prism.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/radiance_prism",
+      "recipe_type": "astralsorcery:altar_crafting"
+    }
+  ],
+  "posX": 5.0,
+  "posY": -1.0,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:radiance_prism"
+    }
+  ],
+  "tier": "luminance"
+}

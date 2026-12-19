@@ -1,0 +1,68 @@
+package com.fly.astraladdon.common.event.handler;
+
+import com.fly.astraladdon.common.item.CelestialMantleItem;
+import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.starlight.StarShield;
+import com.fly.astraladdon.common.visual.CelestialMantleGuard;
+import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+
+public final class StarShieldHandler {
+    private StarShieldHandler() {}
+
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !player.isAlive()) return;
+        float missing = player.getMaxHealth() - StarShield.amount(player);
+        if (missing < 0) {
+            StarShield.clampToMaxHealth(player);
+            return;
+        }
+        if (missing == 0 || player.isSpectator() || player.tickCount % 20 != 0
+                || !CelestialMantleItem.isEquipped(player)) return;
+
+        float charge = Math.min(1F, missing);
+        if (StellarManaHandler.spendForShieldCharge(player, charge)) {
+            StarShield.add(player, charge);
+            if (StarShield.amount(player) >= player.getMaxHealth() - 1.0E-4F) {
+                SoundsAA.playPersonal(player, SoundsAA.STAR_SHIELD_FULL, SoundSource.PLAYERS, 0.48F, 1.0F);
+            }
+        }
+    }
+
+    public static void onDamage(LivingDamageEvent.Pre event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)
+                || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+
+        // NeoForge applies vanilla absorption after this event. Leave that part of the damage intact.
+        float damage = event.getNewDamage();
+        float remaining = damage - player.getAbsorptionAmount();
+        if (remaining <= 0) return;
+
+        boolean mantle = CelestialMantleItem.isEquipped(player);
+        if (mantle) StarShield.clampToMaxHealth(player);
+        Vec3 center = player.getBoundingBox().getCenter();
+        Vec3 source = event.getSource().getSourcePosition();
+        Vec3 direction = source == null ? player.getLookAngle() : source.subtract(center).normalize();
+        if (direction.lengthSqr() < 1E-6) direction = player.getLookAngle();
+
+        float shielded = StarShield.absorb(player, remaining, direction);
+        remaining -= shielded;
+        float guarded = 0;
+        if (remaining > 0 && mantle) {
+            guarded = (float) StellarManaHandler.spendUpTo(player, remaining * 0.5F, StellarManaSpendEffect.Style.SHIELD_WEAVE);
+            if (guarded > 0) {
+                new CelestialMantleGuard(player.getId(), direction, player.getHealth() - remaining, guarded)
+                        .sendToNearby(player.serverLevel(), player.blockPosition());
+                SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9, player.getZ(),
+                        SoundsAA.CELESTIAL_MANTLE_GUARD, SoundSource.PLAYERS,
+                        0.78F, 0.95F + player.getRandom().nextFloat() * 0.12F);
+            }
+        }
+        if (shielded > 0 || guarded > 0) event.setNewDamage(Math.max(0, damage - shielded - guarded));
+    }
+}

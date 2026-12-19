@@ -1,0 +1,206 @@
+{
+  "radiance_prism.bolt_cast": {
+    "subtitle": "subtitle.astraladdon.radiance_prism.bolt_cast",
+    "sounds": []
+  },
+  "radiance_prism.bolt_hit": {
+    "subtitle": "subtitle.astraladdon.radiance_prism.bolt_hit",
+    "sounds": []
+  },
+  "radiance_prism.beam_charge": {
+    "subtitle": "subtitle.astraladdon.radiance_prism.beam_charge",
+    "sounds": []
+  },
+  "radiance_prism.beam_focus": {
+    "subtitle": "subtitle.astraladdon.radiance_prism.beam_focus",
+    "sounds": []
+  },
+  "radiance_prism.beam_loop": {
+    "subtitle": "subtitle.astraladdon.radiance_prism.beam_loop",
+    "sounds": []
+  },
+  "radiance_prism.beam_release": {
+    "subtitle": "subtitle.astraladdon.radiance_prism.beam_release",
+    "sounds": []
+  },
+  "bottled_stars.rescue": {
+    "subtitle": "subtitle.astraladdon.bottled_stars.rescue",
+    "sounds": []
+  },
+  "bottled_stars.shockwave": {
+    "subtitle": "subtitle.astraladdon.bottled_stars.shockwave",
+    "sounds": []
+  },
+  "bottled_stars.star_hit": {
+    "subtitle": "subtitle.astraladdon.bottled_stars.star_hit",
+    "sounds": []
+  },
+  "astral_veil.absorb": {
+    "subtitle": "subtitle.astraladdon.astral_veil.absorb",
+    "sounds": []
+  },
+  "astral_veil.deflect": {
+    "subtitle": "subtitle.astraladdon.astral_veil.deflect",
+    "sounds": []
+  },
+  "star_shield.hit": {
+    "subtitle": "subtitle.astraladdon.star_shield.hit",
+    "sounds": []
+  },
+  "star_shield.break": {
+    "subtitle": "subtitle.astraladdon.star_shield.break",
+    "sounds": []
+  },
+  "star_shield.full": {
+    "subtitle": "subtitle.astraladdon.star_shield.full",
+    "sounds": []
+  },
+  "celestial_mantle.guard": {
+    "subtitle": "subtitle.astraladdon.celestial_mantle.guard",
+    "sounds": []
+  },
+  "astral_shell.equip": {
+    "subtitle": "subtitle.astraladdon.astral_shell.equip",
+    "sounds": []
+  },
+  "astral_shell.armor_infuse": {
+    "subtitle": "subtitle.astraladdon.astral_shell.armor_infuse",
+    "sounds": []
+  },
+  "astral_shell.armor_release": {
+    "subtitle": "subtitle.astraladdon.astral_shell.armor_release",
+    "sounds": []
+  },
+  "astral_shell.mended": {
+    "subtitle": "subtitle.astraladdon.astral_shell.mended",
+    "sounds": []
+  },
+  "astral_blade.release": {
+    "subtitle": "subtitle.astraladdon.astral_blade.release",
+    "sounds": []
+  },
+  "astral_blade.stow": {
+    "subtitle": "subtitle.astraladdon.astral_blade.stow",
+    "sounds": []
+  },
+  "astral_blade.slash": {
+    "subtitle": "subtitle.astraladdon.astral_blade.slash",
+    "sounds": []
+  },
+  "astral_blade.evorsio": {
+    "subtitle": "subtitle.astraladdon.astral_blade.evorsio",
+    "sounds": []
+  },
+  "astral_blade.armara": {
+    "subtitle": "subtitle.astraladdon.astral_blade.armara",
+    "sounds": []
+  },
+  "astral_blade.aevitas": {
+    "subtitle": "subtitle.astraladdon.astral_blade.aevitas",
+    "sounds": []
+  },
+  "astral_blade.lucerna": {
+    "subtitle": "subtitle.astraladdon.astral_blade.lucerna",
+    "sounds": []
+  },
+  "astral_blade.fornax": {
+    "subtitle": "subtitle.astraladdon.astral_blade.fornax",
+    "sounds": []
+  },
+  "astral_blade.octans": {
+    "subtitle": "subtitle.astraladdon.astral_blade.octans",
+    "sounds": []
+  },
+  "astral_blade.horologium": {
+    "subtitle": "subtitle.astraladdon.astral_blade.horologium",
+    "sounds": []
+  },
+  "astral_blade.bootes": {
+    "subtitle": "subtitle.astraladdon.astral_blade.bootes",
+    "sounds": []
+  },
+  "astral_blade.pelotrio": {
+    "subtitle": "subtitle.astraladdon.astral_blade.pelotrio",
+    "sounds": []
+  },
+  "astral_blade.echo_shatter": {
+    "subtitle": "subtitle.astraladdon.astral_blade.echo_shatter",
+    "sounds": []
+  },
+  "astral_blade.mineralis": {
+    "subtitle": "subtitle.astraladdon.astral_blade.mineralis",
+    "sounds": []
+  },
+  "starlight_cache.open": {
+    "subtitle": "subtitle.astraladdon.starlight_cache.open",
+    "sounds": []
+  },
+  "stellar_mana.star_restore": {
+    "subtitle": "subtitle.astraladdon.stellar_mana.star_restore",
+    "sounds": []
+  },
+  "stellar_mana.insufficient": {
+    "subtitle": "subtitle.astraladdon.stellar_mana.insufficient",
+    "sounds": []
+  },
+  "target_lock": {
+    "subtitle": "subtitle.astraladdon.target_lock",
+    "sounds": []
+  },
+  "death_constellation.dissolve": {
+    "subtitle": "subtitle.astraladdon.death_constellation.dissolve",
+    "sounds": []
+  },
+  "rainy_season.open": {
+    "subtitle": "subtitle.astraladdon.rainy_season.open",
+    "sounds": []
+  },
+  "rainy_season.close": {
+    "subtitle": "subtitle.astraladdon.rainy_season.close",
+    "sounds": []
+  },
+  "rainy_season.rain_loop": {
+    "subtitle": "subtitle.astraladdon.rainy_season.rain_loop",
+    "sounds": []
+  },
+  "rainy_season.hit": {
+    "subtitle": "subtitle.astraladdon.rainy_season.hit",
+    "sounds": []
+  },
+  "rainy_season.lock_charge": {
+    "subtitle": "subtitle.astraladdon.rainy_season.lock_charge",
+    "sounds": []
+  },
+  "rainy_season.star_cast": {
+    "subtitle": "subtitle.astraladdon.rainy_season.star_cast",
+    "sounds": []
+  },
+  "rainy_season.star_fall": {
+    "subtitle": "subtitle.astraladdon.rainy_season.star_fall",
+    "sounds": []
+  },
+  "rainy_season.star_impact": {
+    "subtitle": "subtitle.astraladdon.rainy_season.star_impact",
+    "sounds": []
+  },
+  "night_hunter_crown.mode_switch": {
+    "subtitle": "subtitle.astraladdon.night_hunter_crown.mode_switch",
+    "sounds": []
+  },
+  "night_hunter_crown.volley_loop": {
+    "subtitle": "subtitle.astraladdon.night_hunter_crown.volley_loop",
+    "sounds": []
+  },
+  "starlight_arrow.shoot": {
+    "subtitle": "subtitle.astraladdon.starlight_arrow.shoot",
+    "sounds": []
+  },
+  "starlight_arrow.hit": {
+    "subtitle": "subtitle.astraladdon.starlight_arrow.hit",
+    "sounds": []
+  },
+  "starlight_arrow.dissolve": {
+    "subtitle": "subtitle.astraladdon.starlight_arrow.dissolve",
+    "sounds": []
+  }
+}

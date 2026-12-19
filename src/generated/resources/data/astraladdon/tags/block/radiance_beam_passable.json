@@ -1,0 +1,17 @@
+{
+  "values": [
+    "minecraft:ice",
+    "minecraft:frosted_ice",
+    "minecraft:honey_block",
+    "minecraft:slime_block",
+    "#minecraft:leaves",
+    {
+      "id": "#c:glass_blocks",
+      "required": false
+    },
+    {
+      "id": "#c:glass_panes",
+      "required": false
+    }
+  ]
+}

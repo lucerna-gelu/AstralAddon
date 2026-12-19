@@ -1,0 +1,56 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.fly.astraladdon.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "AbstractArrowParticleMixin",
+    "ActiveAltarRecipeMixin",
+    "AstralShellDurabilityMixin",
+    "AstralShellEnchantmentMixin",
+    "AttunementRecipeMixin",
+    "BladeArmorPierceMixin",
+    "BladeEquipmentSourceAccessor",
+    "BladeLivingEntityAccessor",
+    "BladePerkAttackMixin",
+    "BladePerkHitsMixin",
+    "BladePerkMapAccessor",
+    "BladePerkMapMixin",
+    "BladeRangedSweepMixin",
+    "DynamismGemModifierMixin",
+    "DynamismGemItemMixin",
+    "GemSocketDataAccessor",
+    "EnchantmentAmuletMixin",
+    "PrismUpgradeMixin",
+    "ProjectileWeaponDrawMixin",
+    "ResearchNodeMixin",
+    "StellarDeathProtectionMixin",
+    "StellarManaSaveMixin",
+    "TimeStopControllerAccessor",
+    "TimeStopControllerMixin"
+  ],
+  "client": [
+    "client.AstralShellArmorGlintMixin",
+    "client.AstralShellContainerMixin",
+    "client.AstralShellHotbarMixin",
+    "client.AstralShellItemGlintMixin",
+    "client.LucernaLevelRendererMixin",
+    "client.LucernaEntityRendererMixin",
+    "client.BladeOutlineMinecraftMixin",
+    "client.BladeOutlineEntityMixin",
+    "client.BladeTimeStopMixin",
+    "client.DeathConstellationLevelRendererMixin",
+    "client.DeathConstellationModelCaptureMixin",
+    "client.DeathConstellationPoofMixin",
+    "client.RadiancePrismTurnMixin",
+    "client.StellarBackgroundMixin",
+    "client.AstralStellarBackgroundMixin",
+    "client.StellarShieldHudMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:astral_shell",
+  "lookupIndexItems": [
+    "astraladdon:astral_shell"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.astral_shell.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/astral_shell",
+      "recipe_type": "astralsorcery:altar_crafting"
+    }
+  ],
+  "posX": 2.0,
+  "posY": -4.0,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:astral_shell"
+    }
+  ],
+  "tier": "luminance"
+}

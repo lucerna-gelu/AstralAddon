@@ -1,0 +1,35 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:night_hunter_crown",
+  "lookupIndexItems": [
+    "astraladdon:night_hunter_crown"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.night_hunter_crown.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/night_hunter_crown",
+      "recipe_type": "astralsorcery:altar_crafting"
+    }
+  ],
+  "posX": -4.5,
+  "posY": 3.8,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:night_hunter_crown"
+    }
+  ],
+  "tier": "resonance"
+}

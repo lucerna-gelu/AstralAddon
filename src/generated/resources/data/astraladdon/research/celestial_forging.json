@@ -1,0 +1,53 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:celestial_forging",
+  "lookupIndexItems": [
+    "astraladdon:astral_blade"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.celestial_forging.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/astral_blade",
+      "recipe_type": "astralsorcery:altar_crafting"
+    },
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.celestial_forging.text.1"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/astral_blade_reforge",
+      "recipe_type": "astralsorcery:altar_crafting"
+    },
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.celestial_forging.text.2"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/astral_blade_recall",
+      "recipe_type": "astralsorcery:altar_crafting"
+    }
+  ],
+  "posX": 3.0,
+  "posY": 3.0,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:astral_blade"
+    }
+  ],
+  "tier": "resonance"
+}

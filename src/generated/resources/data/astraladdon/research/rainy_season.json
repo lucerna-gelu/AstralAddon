@@ -1,0 +1,35 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:rainy_season",
+  "lookupIndexItems": [
+    "astraladdon:rainy_season"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.rainy_season.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/rainy_season",
+      "recipe_type": "astralsorcery:altar_crafting"
+    }
+  ],
+  "posX": 5.0,
+  "posY": -3.0,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:rainy_season"
+    }
+  ],
+  "tier": "luminance"
+}

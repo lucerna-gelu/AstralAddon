@@ -1,0 +1,35 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:celestial_mantle",
+  "lookupIndexItems": [
+    "astraladdon:celestial_mantle"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.celestial_mantle.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/celestial_mantle",
+      "recipe_type": "astralsorcery:altar_crafting"
+    }
+  ],
+  "posX": 4.0,
+  "posY": 3.0,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:celestial_mantle"
+    }
+  ],
+  "tier": "luminance"
+}

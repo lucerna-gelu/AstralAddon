@@ -1,0 +1,102 @@
+{
+  "type": "astralsorcery:altar_crafting",
+  "base_focus_shatter_chance": 0.0,
+  "duration": 100,
+  "effects": [
+    "astralsorcery:default_altar_sparkle",
+    "astralsorcery:default_central_beam",
+    "astralsorcery:default_lumen_input",
+    "astralsorcery:default_relay_input"
+  ],
+  "grid": {
+    "key": {
+      "D": {
+        "type": "item",
+        "ingredient": {
+          "item": "astralsorcery:stardust"
+        }
+      },
+      "F": {
+        "type": "item",
+        "ingredient": {
+          "tag": "c:feathers"
+        }
+      },
+      "G": {
+        "type": "item",
+        "ingredient": {
+          "tag": "c:ingots/gold"
+        }
+      },
+      "M": {
+        "type": "item",
+        "ingredient": {
+          "item": "minecraft:phantom_membrane"
+        }
+      },
+      "N": {
+        "type": "item",
+        "ingredient": {
+          "tag": "c:nuggets/gold"
+        }
+      },
+      "R": {
+        "type": "item",
+        "ingredient": {
+          "item": "astralsorcery:resonating_gem"
+        }
+      },
+      "T": {
+        "type": "item",
+        "ingredient": {
+          "tag": "c:strings"
+        }
+      },
+      "X": {
+        "type": "item",
+        "ingredient": {
+          "item": "minecraft:nether_star"
+        }
+      }
+    },
+    "pattern": [
+      "NGN",
+      "FXF",
+      "MMM"
+    ],
+    "relay_pattern": [
+      "TDRDT",
+      "DDTDD",
+      "RT TR",
+      "DDTDD",
+      "TDRDT"
+    ]
+  },
+  "may_chain": false,
+  "only_night": true,
+  "output_modifiers": [],
+  "outputs": [
+    {
+      "count": 1,
+      "id": "astraladdon:celestial_mantle"
+    }
+  ],
+  "required_additional_inputs": [],
+  "required_fluid": [
+    {
+      "amount": 1000,
+      "id": "astralsorcery:liquid_starlight"
+    },
+    {
+      "amount": 1000,
+      "id": "astralsorcery:liquid_starlight"
+    },
+    {
+      "amount": 1000,
+      "id": "astralsorcery:liquid_starlight"
+    }
+  ],
+  "required_lumen": [],
+  "required_starlight": [],
+  "required_type": "luminance"
+}

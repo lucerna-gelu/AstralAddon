@@ -1,0 +1,68 @@
+{
+  "parent": "minecraft:item/generated",
+  "overrides": [
+    {
+      "model": "astraladdon:item/bottled_stars_1",
+      "predicate": {
+        "astraladdon:revival_stars": 0.1
+      }
+    },
+    {
+      "model": "astraladdon:item/bottled_stars_2",
+      "predicate": {
+        "astraladdon:revival_stars": 0.2
+      }
+    },
+    {
+      "model": "astraladdon:item/bottled_stars_3",
+      "predicate": {
+        "astraladdon:revival_stars": 0.3
+      }
+    },
+    {
+      "model": "astraladdon:item/bottled_stars_4",
+      "predicate": {
+        "astraladdon:revival_stars": 0.4
+      }
+    },
+    {
+      "model": "astraladdon:item/bottled_stars_5",
+      "predicate": {
+        "astraladdon:revival_stars": 0.5
+      }
+    },
+    {
+      "model": "astraladdon:item/bottled_stars_6",
+      "predicate": {
+        "astraladdon:revival_stars": 0.6
+      }
+    },
+    {
+      "model": "astraladdon:item/bottled_stars_7",
+      "predicate": {
+        "astraladdon:revival_stars": 0.7
+      }
+    },
+    {
+      "model": "astraladdon:item/bottled_stars_8",
+      "predicate": {
+        "astraladdon:revival_stars": 0.8
+      }
+    },
+    {
+      "model": "astraladdon:item/bottled_stars_9",
+      "predicate": {
+        "astraladdon:revival_stars": 0.9
+      }
+    },
+    {
+      "model": "astraladdon:item/bottled_stars_10",
+      "predicate": {
+        "astraladdon:revival_stars": 1.0
+      }
+    }
+  ],
+  "textures": {
+    "layer0": "astraladdon:item/bottled_stars"
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "type": "astralsorcery:altar_crafting",
+  "base_focus_shatter_chance": 1.0,
+  "duration": 100,
+  "effects": [
+    "astralsorcery:default_altar_sparkle",
+    "astralsorcery:default_central_beam",
+    "astralsorcery:default_lumen_input",
+    "astralsorcery:default_relay_input"
+  ],
+  "focus_constellation": "astralsorcery:fornax",
+  "grid": {
+    "key": {
+      "G": {
+        "type": "item",
+        "ingredient": {
+          "item": "astralsorcery:resonating_gem"
+        }
+      },
+      "S": {
+        "type": "item",
+        "ingredient": {
+          "item": "astraladdon:astral_blade"
+        }
+      }
+    },
+    "pattern": [
+      "   ",
+      " S ",
+      "   "
+    ],
+    "relay_pattern": [
+      "     ",
+      " GGG ",
+      " G G ",
+      " GGG ",
+      "     "
+    ]
+  },
+  "may_chain": false,
+  "only_night": true,
+  "output_modifiers": [
+    {
+      "type": "astraladdon:bind_blade"
+    }
+  ],
+  "outputs": [
+    {
+      "count": 1,
+      "id": "astraladdon:astral_blade"
+    }
+  ],
+  "required_additional_inputs": [],
+  "required_fluid": [
+    {
+      "amount": 1000,
+      "id": "astralsorcery:liquid_starlight"
+    },
+    {
+      "amount": 1000,
+      "id": "astralsorcery:liquid_starlight"
+    },
+    {
+      "amount": 1000,
+      "id": "astralsorcery:liquid_starlight"
+    },
+    {
+      "amount": 1000,
+      "id": "astralsorcery:liquid_starlight"
+    },
+    {
+      "amount": 1000,
+      "id": "astralsorcery:liquid_starlight"
+    }
+  ],
+  "required_lumen": [],
+  "required_starlight": [],
+  "required_type": "luminance"
+}

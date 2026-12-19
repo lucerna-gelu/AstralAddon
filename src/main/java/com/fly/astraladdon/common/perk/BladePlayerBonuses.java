@@ -1,0 +1,125 @@
+package com.fly.astraladdon.common.perk;
+
+import com.fly.astraladdon.mixin.BladeLivingEntityAccessor;
+import hellfirepvp.astralsorcery.common.event.AttributeEvent;
+import hellfirepvp.astralsorcery.common.lib.PerksAS.AttributeTypes;
+import hellfirepvp.astralsorcery.common.perk.PerkAttributeMap;
+import hellfirepvp.astralsorcery.common.perk.PerkManager;
+import hellfirepvp.astralsorcery.common.perk.type.base.ModifierType;
+import hellfirepvp.astralsorcery.common.perk.type.base.VanillaAttributeType;
+import hellfirepvp.astralsorcery.common.research.ResearchManager;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.LogicalSide;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/** Player modifiers only. The blade supplies its own base damage and attacks per second. */
+public record BladePlayerBonuses(Adjustment damage, Adjustment speed) {
+    public static final BladePlayerBonuses NONE = new BladePlayerBonuses(Adjustment.NONE, Adjustment.NONE);
+
+    public interface PerkView {
+        PerkAttributeMap astraladdon$withoutHands();
+    }
+
+    public static BladePlayerBonuses capture(ServerPlayer player) {
+        var excluded = new HashSet<ResourceLocation>();
+        excluded.add(Item.BASE_ATTACK_DAMAGE_ID);
+        excluded.add(Item.BASE_ATTACK_SPEED_ID);
+        excludeHand(player, EquipmentSlot.MAINHAND, excluded);
+        excludeHand(player, EquipmentSlot.OFFHAND, excluded);
+        var original = PerkManager.getOrCreateAttributes(player);
+        var filtered = ((PerkView) original).astraladdon$withoutHands();
+        return new BladePlayerBonuses(
+                collect(player, AttributeTypes.ATTACK_DAMAGE.get(), excluded, original, filtered),
+                collect(player, AttributeTypes.ATTACK_SPEED.get(), excluded, original, filtered));
+    }
+
+    private static void excludeHand(ServerPlayer player, EquipmentSlot slot, Set<ResourceLocation> excluded) {
+        ItemStack current = player.getItemBySlot(slot);
+        if (!current.isEmpty()) current.forEachModifier(slot, (type, mod) -> excluded.add(mod.id()));
+        // A hotbar change can precede the next vanilla equipment update.
+        ItemStack applied = ((BladeLivingEntityAccessor) player).astraladdon$getAppliedHandItem(slot);
+        if (!applied.isEmpty() && !ItemStack.matches(current, applied)) {
+            applied.forEachModifier(slot, (type, mod) -> excluded.add(mod.id()));
+        }
+    }
+
+    private static Adjustment collect(ServerPlayer player, VanillaAttributeType type, Set<ResourceLocation> excluded,
+                                      PerkAttributeMap original, PerkAttributeMap filtered) {
+        var attribute = player.getAttribute(type.getAttribute());
+        if (attribute == null) return Adjustment.NONE;
+        double flat = 0, base = 1, total = 1;
+        // A held penalty can exactly cancel an armor bonus, in which case AS omits the
+        // combined modifier. Rebuild all three modes even when that entry is absent.
+        if (filtered != original && filtered.hasModifiers(type)) {
+            var progress = ResearchManager.getProgress(player, LogicalSide.SERVER);
+            flat = filtered.getModifier(player, progress, type, ModifierType.ADDITION) - 1;
+            base = filtered.getModifier(player, progress, type, ModifierType.ADDED_MULTIPLY);
+            total = filtered.getModifier(player, progress, type, ModifierType.STACKING_MULTIPLY);
+        }
+        for (var mod : attribute.getModifiers()) {
+            if (excluded.contains(mod.id())) continue;
+            if (filtered != original && mod.id().getNamespace().equals("astralsorcery")
+                    && mod.id().getPath().startsWith("dynamic_vanilla_modifier_")) continue;
+            switch (mod.operation()) {
+                case ADD_VALUE -> flat += mod.amount();
+                case ADD_MULTIPLIED_BASE -> base += mod.amount();
+                case ADD_MULTIPLIED_TOTAL -> total *= 1 + mod.amount();
+            }
+        }
+        return new Adjustment(flat, base * total);
+    }
+
+    // Roll once per impact, including each echo and each target in a chain.
+    public static Hit rollHit(ServerPlayer owner) {
+        var progress = ResearchManager.getProgress(owner, LogicalSide.SERVER);
+        if (!progress.isValid()) return Hit.NORMAL;
+        var map = ((PerkView) PerkManager.getOrCreateAttributes(owner)).astraladdon$withoutHands();
+        float critical = 1;
+        if (map.hasModifiers(AttributeTypes.CRITICAL_HIT_CHANCE.get())) {
+            float chance = map.modifyValue(owner, progress, AttributeTypes.CRITICAL_HIT_CHANCE, 0);
+            if (owner.getRandom().nextFloat() < AttributeEvent.postProcessModded(owner, AttributeTypes.CRITICAL_HIT_CHANCE, chance)) {
+                float bonus = map.getModifier(owner, progress, AttributeTypes.CRITICAL_HIT_DAMAGE);
+                critical = 1.5F * AttributeEvent.postProcessModded(owner, AttributeTypes.CRITICAL_HIT_DAMAGE, bonus);
+            }
+        }
+        float leech = 0;
+        if (map.hasModifiers(AttributeTypes.LIFE_LEECH.get())) {
+            leech = map.modifyValue(owner, progress, AttributeTypes.LIFE_LEECH, 0);
+            leech = AttributeEvent.postProcessModded(owner, AttributeTypes.LIFE_LEECH, leech);
+        }
+        return new Hit(critical, leech);
+    }
+
+    public record Hit(float criticalMultiplier, float leech) {
+        private static final Hit NORMAL = new Hit(1, 0);
+    }
+
+    public record Adjustment(double flat, double multiplier) {
+        private static final Adjustment NONE = new Adjustment(0, 1);
+
+        public double apply(double value, double flatScale) {
+            return Math.max(0, (value + flat * flatScale) * multiplier);
+        }
+    }
+
+    // Display snapshot only. Combat always reads the server player's current modifiers.
+    public void writeTooltip(CompoundTag tag) {
+        tag.putDouble("damage_flat", damage.flat);
+        tag.putDouble("damage_multiplier", damage.multiplier);
+        tag.putDouble("speed_flat", speed.flat);
+        tag.putDouble("speed_multiplier", speed.multiplier);
+    }
+
+    public static BladePlayerBonuses readTooltip(CompoundTag tag) {
+        if (!tag.contains("damage_multiplier")) return NONE;
+        return new BladePlayerBonuses(new Adjustment(tag.getDouble("damage_flat"), tag.getDouble("damage_multiplier")),
+                new Adjustment(tag.getDouble("speed_flat"), tag.getDouble("speed_multiplier")));
+    }
+}

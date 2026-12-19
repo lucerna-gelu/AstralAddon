@@ -1,0 +1,21 @@
+{
+  "connections": [
+    "astralsorcery:travel_8"
+  ],
+  "perk": {
+    "type": "astralsorcery:major_perk",
+    "category": {
+      "color": -1,
+      "name": {
+        "translate": "perk.category.astralsorcery.default"
+      }
+    },
+    "converters": [],
+    "modifiers": [],
+    "name": "perk.astraladdon.blade_attunement_slot",
+    "registry_name": "astralsorcery:travel_9",
+    "requirements": [],
+    "x": -6.0,
+    "y": 9.0
+  }
+}

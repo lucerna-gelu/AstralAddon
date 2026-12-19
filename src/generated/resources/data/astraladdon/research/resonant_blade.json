@@ -1,0 +1,49 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:resonant_blade",
+  "lookupIndexItems": [],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.resonant_blade.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/astral_blade_focus/discidia",
+      "recipe_type": "astralsorcery:altar_crafting"
+    },
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.resonant_blade.text.1"
+    },
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.resonant_blade.text.2"
+    },
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.resonant_blade.text.3"
+    },
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.resonant_blade.text.4"
+    }
+  ],
+  "posX": 4.0,
+  "posY": 1.0,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:astral_blade"
+    }
+  ],
+  "tier": "luminance"
+}

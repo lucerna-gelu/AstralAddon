@@ -1,0 +1,35 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [
+    "astraladdon:bottled_stars",
+    "astraladdon:night_hunter_crown"
+  ],
+  "key": "astraladdon:stellar_mana",
+  "lookupIndexItems": [],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.stellar_mana.text.0"
+    },
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.stellar_mana.text.1"
+    }
+  ],
+  "posX": -3.0,
+  "posY": 1.5,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astralsorcery:constellation_paper"
+    }
+  ],
+  "tier": "resonance"
+}

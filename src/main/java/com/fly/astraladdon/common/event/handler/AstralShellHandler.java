@@ -1,0 +1,260 @@
+package com.fly.astraladdon.common.event.handler;
+
+import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.item.AstralShellItem;
+import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.mana.StellarMana;
+import hellfirepvp.astralsorcery.common.item.base.ItemStackEquipmentReference;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.EnchantmentTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.Level;
+import net.neoforged.fml.LogicalSide;
+import net.neoforged.fml.util.thread.EffectiveSide;
+import net.neoforged.neoforge.common.util.LogicalSidedProvider;
+import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Predicate;
+
+public final class AstralShellHandler {
+    private static final ResourceLocation ARMOR_MODIFIER_ID = AstralAddon.key("astral_shell_armor");
+    private static final ResourceLocation TOUGHNESS_MODIFIER_ID = AstralAddon.key("astral_shell_toughness");
+    private static final ResourceLocation KNOCKBACK_MODIFIER_ID = AstralAddon.key("astral_shell_knockback");
+    private static final EquipmentSlot[] REPAIR_SLOTS = {
+            EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND,
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
+    private static final int REPAIR_INTERVAL = 10;
+    private static final int MAX_REPAIR_PER_ITEM = 5;
+    @Nullable
+    private static volatile BiFunction<Level, UUID, Player> clientPlayerResolver;
+
+    private AstralShellHandler() {}
+
+    public static void setClientPlayerResolver(BiFunction<Level, UUID, Player> resolver) {
+        clientPlayerResolver = resolver;
+    }
+
+    public record SlotBonus(double armor, double toughness, double knockbackResistance) {}
+
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        Player player = event.getEntity();
+        if (!player.isAlive()) return;
+        boolean equipped = AstralShellItem.isEquipped(player);
+        if (equipped) {
+            // ItemStack.isEnchantable() is false on already-enchanted items, so Astral Sorcery's
+            // own tick skips them; tag worn armor on both client and server so tooltips and combat stay synced.
+            UUID playerId = player.getUUID();
+            for (var slot : AstralShellItem.ARMOR_SLOTS) {
+                ItemStack worn = player.getItemBySlot(slot);
+                if (!worn.isEmpty()) {
+                    ItemStackEquipmentReference.setEquipmentReference(worn, playerId, slot);
+                }
+            }
+        }
+        if (!(player instanceof ServerPlayer serverPlayer)) return;
+        syncAttributes(serverPlayer, equipped);
+        if (!equipped || serverPlayer.isSpectator() || serverPlayer.tickCount % REPAIR_INTERVAL != 0
+                || !StellarMana.isUnlocked(serverPlayer)) return;
+        repairBlessedEquipment(serverPlayer);
+    }
+
+    public static void onEquipmentChange(LivingEquipmentChangeEvent event) {
+        if (event.getSlot().getType() != EquipmentSlot.Type.HUMANOID_ARMOR
+                || !(event.getEntity() instanceof ServerPlayer player)
+                || !player.isAlive() || player.tickCount <= 2
+                || !AstralShellItem.isEquipped(player)) {
+            return;
+        }
+        ItemStack from = event.getFrom();
+        ItemStack to = event.getTo();
+        if (from.isEmpty() && to.isEmpty()) return;
+        // Ignore durability repair or metadata/reference updates on the same armor piece.
+        if (!from.isEmpty() && !to.isEmpty() && ItemStack.isSameItem(from, to)) return;
+
+        if (!to.isEmpty()) {
+            SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9, player.getZ(),
+                    SoundsAA.ASTRAL_SHELL_ARMOR_INFUSE, SoundSource.PLAYERS,
+                    0.72F, 0.96F + player.getRandom().nextFloat() * 0.08F);
+        } else {
+            SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9, player.getZ(),
+                    SoundsAA.ASTRAL_SHELL_ARMOR_RELEASE, SoundSource.PLAYERS,
+                    0.68F, 0.96F + player.getRandom().nextFloat() * 0.08F);
+        }
+    }
+
+    public static SlotBonus slotBonus(Player player, EquipmentSlot slot) {
+        double armor = AstralShellItem.armorBonus(slot);
+        double toughness = AstralShellItem.toughnessBonus(slot);
+        double knockback = 0.0;
+        ItemStack worn = player.getItemBySlot(slot);
+        if (!worn.isEmpty()) {
+            double[] wornStats = wornArmorStats(worn, slot);
+            armor += wornStats[0];
+            toughness += wornStats[1];
+            knockback += wornStats[2];
+        }
+        return new SlotBonus(armor, toughness, knockback);
+    }
+
+    private static double[] wornArmorStats(ItemStack stack, EquipmentSlot slot) {
+        double[] stats = {0.0, 0.0, 0.0};
+        stack.forEachModifier(slot, (attribute, modifier) -> {
+            if (modifier.operation() != AttributeModifier.Operation.ADD_VALUE) return;
+            if (attribute.is(Attributes.ARMOR)) {
+                stats[0] += modifier.amount();
+            } else if (attribute.is(Attributes.ARMOR_TOUGHNESS)) {
+                stats[1] += modifier.amount();
+            } else if (attribute.is(Attributes.KNOCKBACK_RESISTANCE)) {
+                stats[2] += modifier.amount();
+            }
+        });
+        return stats;
+    }
+
+    private static void syncAttributes(ServerPlayer player, boolean equipped) {
+        double totalArmor = 0.0;
+        double totalToughness = 0.0;
+        double totalKnockback = 0.0;
+        if (equipped) {
+            for (var slot : AstralShellItem.ARMOR_SLOTS) {
+                SlotBonus bonus = slotBonus(player, slot);
+                totalArmor += bonus.armor();
+                totalToughness += bonus.toughness();
+                totalKnockback += bonus.knockbackResistance();
+            }
+        }
+        syncModifier(player, Attributes.ARMOR, ARMOR_MODIFIER_ID, totalArmor);
+        syncModifier(player, Attributes.ARMOR_TOUGHNESS, TOUGHNESS_MODIFIER_ID, totalToughness);
+        syncModifier(player, Attributes.KNOCKBACK_RESISTANCE, KNOCKBACK_MODIFIER_ID, totalKnockback);
+    }
+
+    private static void syncModifier(ServerPlayer player, Holder<Attribute> attribute, ResourceLocation id, double amount) {
+        var instance = player.getAttribute(attribute);
+        if (instance == null) return;
+        if (amount > 1.0E-6) {
+            var existing = instance.getModifier(id);
+            if (existing == null || Math.abs(existing.amount() - amount) > 1.0E-6) {
+                instance.addOrUpdateTransientModifier(new AttributeModifier(id, amount, AttributeModifier.Operation.ADD_VALUE));
+            }
+        } else if (instance.hasModifier(id)) {
+            instance.removeModifier(id);
+        }
+    }
+
+    public static void doubleArmorEnchantments(ItemEnchantments.Mutable enchants, ItemStack hostStack,
+                                               Predicate<Holder<Enchantment>> filter) {
+        if (hostStack.isEmpty()) return;
+        var reference = ItemStackEquipmentReference.getEquipmentReference(hostStack);
+        if (reference == null) return;
+        EquipmentSlot slot = reference.getSecond();
+        if (slot == null || slot.getType() != EquipmentSlot.Type.HUMANOID_ARMOR) return;
+
+        Player player = resolvePlayer(reference.getFirst());
+        if (player == null || !AstralShellItem.isEquipped(player)) return;
+        ItemStack equipped = player.getItemBySlot(slot);
+        if (!ItemStack.isSameItemSameComponents(equipped, hostStack)) return;
+
+        if (enchants.keySet().isEmpty()) return;
+        for (Holder<Enchantment> ench : List.copyOf(enchants.keySet())) {
+            if (!filter.test(ench) || ench.is(EnchantmentTags.CURSE) || ench.value().getMaxLevel() <= 1) continue;
+            int level = enchants.getLevel(ench);
+            if (level > 0) {
+                enchants.set(ench, Math.min(255, level * 2));
+            }
+        }
+    }
+
+    @Nullable
+    private static Player resolvePlayer(UUID playerId) {
+        if (EffectiveSide.get().isServer()) {
+            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+            if (server != null && server.isSameThread()) {
+                return server.getPlayerList().getPlayer(playerId);
+            }
+            return null;
+        }
+        var resolver = clientPlayerResolver;
+        if (resolver == null) return null;
+        var levelOpt = LogicalSidedProvider.CLIENTWORLD.get(LogicalSide.CLIENT);
+        return levelOpt.isPresent() ? resolver.apply(levelOpt.get(), playerId) : null;
+    }
+
+    private static void repairBlessedEquipment(ServerPlayer player) {
+        double availableMana = -1.0;
+        boolean mendedAny = false;
+        for (var slot : REPAIR_SLOTS) {
+            ItemStack stack = player.getItemBySlot(slot);
+            if (stack.isEmpty() || !stack.isDamageableItem() || !stack.isDamaged()) continue;
+            if (availableMana < 0.0) {
+                availableMana = StellarManaHandler.currentState(player).mana();
+            }
+            int affordable = Mth.floor(availableMana * AstralShellItem.DURABILITY_PER_GLIMMER + 1.0E-6);
+            int repair = Math.min(Math.min(stack.getDamageValue(), MAX_REPAIR_PER_ITEM), affordable);
+            if (repair <= 0) break;
+            double cost = repair / AstralShellItem.DURABILITY_PER_GLIMMER;
+            if (StellarManaHandler.spendForShellRepair(player, cost)) {
+                availableMana = Math.max(0.0, availableMana - cost);
+                int remaining = stack.getDamageValue() - repair;
+                stack.setDamageValue(remaining);
+                if (remaining <= 0) mendedAny = true;
+            }
+        }
+        if (mendedAny) {
+            SoundsAA.playPersonal(player, SoundsAA.ASTRAL_SHELL_MENDED, SoundSource.PLAYERS,
+                    0.56F, 0.96F + player.getRandom().nextFloat() * 0.10F);
+        }
+    }
+
+    public static int absorbDurabilityLoss(ServerPlayer player, ItemStack stack, int damage) {
+        if (damage <= 0 || !AstralShellItem.isEquipped(player) || !StellarMana.isUnlocked(player)
+                || !isBlessedItem(player, stack)) {
+            return damage;
+        }
+        var state = StellarManaHandler.currentState(player);
+        int affordable = Mth.floor(state.mana() * AstralShellItem.DURABILITY_PER_GLIMMER + 1.0E-6);
+        int prevented = Math.min(damage, affordable);
+        if (prevented <= 0) return damage;
+        double cost = prevented / AstralShellItem.DURABILITY_PER_GLIMMER;
+        if (StellarManaHandler.spendForShellGuard(player, cost)) {
+            return damage - prevented;
+        }
+        return damage;
+    }
+
+    @Nullable
+    public static EquipmentSlot equippedArmorSlot(Player player, ItemStack stack) {
+        if (player == null || stack.isEmpty()) return null;
+        for (var slot : AstralShellItem.ARMOR_SLOTS) {
+            if (player.getItemBySlot(slot) == stack) return slot;
+        }
+        return null;
+    }
+
+    public static boolean isBlessedHeld(Player player, ItemStack stack) {
+        if (player == null || stack.isEmpty() || !stack.isDamageableItem()) return false;
+        return player.getMainHandItem() == stack || player.getOffhandItem() == stack;
+    }
+
+    public static boolean isBlessedItem(Player player, ItemStack stack) {
+        return equippedArmorSlot(player, stack) != null || isBlessedHeld(player, stack);
+    }
+}

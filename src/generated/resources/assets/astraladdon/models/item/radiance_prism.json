@@ -1,0 +1,55 @@
+{
+  "parent": "minecraft:item/generated",
+  "children": {
+    "frame": {
+      "parent": "minecraft:item/generated",
+      "render_type": "minecraft:cutout",
+      "textures": {
+        "layer0": "astraladdon:item/radiance_prism_frame"
+      }
+    },
+    "lens": {
+      "elements": [
+        {
+          "faces": {
+            "north": {
+              "texture": "#lens",
+              "uv": [
+                16.0,
+                0.0,
+                0.0,
+                16.0
+              ]
+            },
+            "south": {
+              "texture": "#lens"
+            }
+          },
+          "from": [
+            0,
+            0,
+            7.95
+          ],
+          "shade": false,
+          "to": [
+            16,
+            16,
+            8.05
+          ]
+        }
+      ],
+      "render_type": "minecraft:translucent",
+      "textures": {
+        "lens": "astraladdon:item/radiance_prism_lens"
+      }
+    }
+  },
+  "item_render_order": [
+    "frame",
+    "lens"
+  ],
+  "loader": "neoforge:composite",
+  "textures": {
+    "particle": "astraladdon:item/radiance_prism_frame"
+  }
+}

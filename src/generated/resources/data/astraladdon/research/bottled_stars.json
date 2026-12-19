@@ -1,0 +1,40 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:bottled_stars",
+  "lookupIndexItems": [
+    "astraladdon:bottled_stars"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.bottled_stars.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/bottled_stars",
+      "recipe_type": "astralsorcery:altar_crafting"
+    }
+  ],
+  "posX": -5.0,
+  "posY": 2.0,
+  "renderItemStacks": [
+    {
+      "components": {
+        "minecraft:custom_data": {
+          "astraladdon:tome_icon": 1
+        }
+      },
+      "count": 1,
+      "id": "astraladdon:bottled_stars"
+    }
+  ],
+  "tier": "resonance"
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "astraladdon:item/bottled_stars",
+    "layer1": "astraladdon:item/bottled_stars/4"
+  }
+}

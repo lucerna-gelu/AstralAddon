@@ -1,0 +1,116 @@
+package com.fly.astraladdon;
+
+import com.fly.astraladdon.common.command.CommandsAA;
+import com.fly.astraladdon.common.entity.AstralBladeCombat;
+import com.fly.astraladdon.common.entity.AstralBladeTreasure;
+import com.fly.astraladdon.common.entity.RainySeasonCombat;
+import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
+import com.fly.astraladdon.common.event.handler.AstralShellHandler;
+import com.fly.astraladdon.common.event.handler.AstralVeilHandler;
+import com.fly.astraladdon.common.event.handler.BottledStarsHandler;
+import com.fly.astraladdon.common.event.handler.DeathConstellationHandler;
+import com.fly.astraladdon.common.event.handler.NightHunterCrownHandler;
+import com.fly.astraladdon.common.event.handler.StarShieldHandler;
+import com.fly.astraladdon.common.event.handler.StellarManaHandler;
+import com.fly.astraladdon.common.lib.DataMapsAA;
+import com.fly.astraladdon.common.network.RadiancePrismShot;
+import com.fly.astraladdon.common.network.NightHunterAimPacket;
+import com.fly.astraladdon.common.network.RainySeasonLockPacket;
+import com.fly.astraladdon.common.network.RainySeasonRainPacket;
+import com.fly.astraladdon.common.perk.BladeAttunementPerks;
+import com.fly.astraladdon.common.registry.RegistryBootstrap;
+import com.fly.astraladdon.common.visual.AstralVeilImpact;
+import com.fly.astraladdon.common.visual.BladeAttunementFinish;
+import com.fly.astraladdon.common.visual.BladeLucernaTargets;
+import com.fly.astraladdon.common.visual.BladeVisualEffect;
+import com.fly.astraladdon.common.visual.BottledStarsEffect;
+import com.fly.astraladdon.common.visual.CelestialMantleGuard;
+import com.fly.astraladdon.common.visual.DeathConstellationEffect;
+import com.fly.astraladdon.common.visual.RadianceBeamEffect;
+import com.fly.astraladdon.common.visual.RadianceBoltImpact;
+import com.fly.astraladdon.common.visual.RainySeasonEffect;
+import com.fly.astraladdon.common.visual.StarShieldImpact;
+import com.fly.astraladdon.common.visual.StarlightArrowEffect;
+import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
+import hellfirepvp.astralsorcery.common.visual.VisualEffectTypes;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+@Mod(AstralAddon.MODID)
+public final class AstralAddon {
+
+    public static final String MODID = "astraladdon";
+
+    public AstralAddon(IEventBus modBus) {
+        RegistryBootstrap.register(modBus);
+        modBus.addListener(this::setup);
+        modBus.addListener(RadiancePrismShot::register);
+        modBus.addListener(RainySeasonLockPacket::register);
+        modBus.addListener(RainySeasonRainPacket::register);
+        modBus.addListener(NightHunterAimPacket::register);
+        modBus.addListener(DataMapsAA::register);
+        NeoForge.EVENT_BUS.addListener(CommandsAA::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(AstralBladeHandler::onAltarStart);
+        NeoForge.EVENT_BUS.addListener(AstralBladeHandler::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, AstralBladeHandler::onBladeToss);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, AstralBladeHandler::onBladeTooltip);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, BladeAttunementPerks::onPlayerLogin);
+        NeoForge.EVENT_BUS.addListener(AstralBladeCombat::pierceArmor);
+        NeoForge.EVENT_BUS.addListener(AstralBladeCombat::showArmorPierce);
+        NeoForge.EVENT_BUS.addListener(AstralBladeCombat::tickCombatEffects);
+        NeoForge.EVENT_BUS.addListener(AstralBladeCombat::onPlayerLogout);
+        NeoForge.EVENT_BUS.addListener(AstralBladeCombat::onLevelUnload);
+        NeoForge.EVENT_BUS.addListener(AstralBladeCombat::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(AstralBladeTreasure::clearLegacyGlow);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, AstralBladeCombat::dropTreasure);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, DeathConstellationHandler::onLivingDeath);
+        NeoForge.EVENT_BUS.addListener(StellarManaHandler::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(StarShieldHandler::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(AstralShellHandler::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(AstralShellHandler::onEquipmentChange);
+        NeoForge.EVENT_BUS.addListener(AstralVeilHandler::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, StellarManaHandler::onDamageTaken);
+        NeoForge.EVENT_BUS.addListener(StellarManaHandler::onDamageDealt);
+        NeoForge.EVENT_BUS.addListener(BottledStarsHandler::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(BottledStarsHandler::onLevelUnload);
+        NeoForge.EVENT_BUS.addListener(BottledStarsHandler::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(RainySeasonCombat::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(RainySeasonCombat::onPlayerLogout);
+        NeoForge.EVENT_BUS.addListener(RainySeasonCombat::onPlayerChangedDimension);
+        NeoForge.EVENT_BUS.addListener(RainySeasonCombat::onPlayerRespawn);
+        NeoForge.EVENT_BUS.addListener(RainySeasonCombat::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(RainySeasonCombat::onLevelUnload);
+        NeoForge.EVENT_BUS.addListener(RainySeasonCombat::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, NightHunterCrownHandler::onGetProjectile);
+        NeoForge.EVENT_BUS.addListener(NightHunterCrownHandler::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, AstralVeilHandler::onProjectileImpact);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, AstralVeilHandler::onIncomingDamage);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, StarShieldHandler::onDamage);
+    }
+
+    private void setup(FMLCommonSetupEvent event) {
+        event.enqueueWork(() -> {
+            VisualEffectTypes.register(BladeVisualEffect.TYPE);
+            VisualEffectTypes.register(BladeAttunementFinish.TYPE);
+            VisualEffectTypes.register(BladeLucernaTargets.TYPE);
+            VisualEffectTypes.register(BottledStarsEffect.TYPE);
+            VisualEffectTypes.register(StarShieldImpact.TYPE);
+            VisualEffectTypes.register(AstralVeilImpact.TYPE);
+            VisualEffectTypes.register(CelestialMantleGuard.TYPE);
+            VisualEffectTypes.register(StellarManaSpendEffect.TYPE);
+            VisualEffectTypes.register(RadianceBeamEffect.TYPE);
+            VisualEffectTypes.register(RadianceBoltImpact.TYPE);
+            VisualEffectTypes.register(DeathConstellationEffect.TYPE);
+            VisualEffectTypes.register(RainySeasonEffect.TYPE);
+            VisualEffectTypes.register(StarlightArrowEffect.TYPE);
+        });
+    }
+
+    public static ResourceLocation key(String path) {
+        return ResourceLocation.fromNamespaceAndPath(MODID, path);
+    }
+}
