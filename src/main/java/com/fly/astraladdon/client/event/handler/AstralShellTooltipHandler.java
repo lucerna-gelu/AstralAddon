@@ -3,7 +3,6 @@ package com.fly.astraladdon.client.event.handler;
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.client.gui.AstralShellGuiEffects;
 import com.fly.astraladdon.common.event.handler.AstralShellHandler;
-import com.fly.astraladdon.common.item.AstralShellItem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -36,7 +35,7 @@ public final class AstralShellTooltipHandler {
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onItemTooltip(ItemTooltipEvent event) {
         Player player = event.getEntity();
-        if (player == null || !AstralShellItem.isEquipped(player)) return;
+        if (player == null || !AstralShellHandler.hasActiveArmor(player)) return;
         ItemStack stack = event.getItemStack();
         if (stack.isEmpty()) return;
 

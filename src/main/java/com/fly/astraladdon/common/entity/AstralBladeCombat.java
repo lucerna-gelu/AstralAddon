@@ -3,10 +3,14 @@ package com.fly.astraladdon.common.entity;
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.attunement.BladeAttunement;
 import com.fly.astraladdon.common.attunement.BladeCombatStats;
+import com.fly.astraladdon.common.config.CreativeEquipmentRules;
+import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
+import com.fly.astraladdon.common.event.handler.StellarManaHandler;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.perk.BladePlayerBonuses;
 import com.fly.astraladdon.common.visual.BladeVisualEffect;
+import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
 import com.fly.astraladdon.mixin.BladeLivingEntityAccessor;
 import com.fly.astraladdon.mixin.TimeStopControllerAccessor;
 import hellfirepvp.astralsorcery.common.util.time.TimeStopController;
@@ -46,6 +50,7 @@ import java.util.UUID;
 public final class AstralBladeCombat {
 
     private static final ResourceLocation WARD = AstralAddon.key("blade_ward");
+    private static final int CREATIVE_STRIKE_COST = 1;
     private static final Map<ServerLevel, Map<BurnKey, Starfire>> BURNS = new HashMap<>();
     private static final Map<ServerLevel, Set<UUID>> OCTANS_TARGETS = new HashMap<>();
     private static final Map<UUID, Long> HOROLOGIUM_SOUND_COOLDOWN = new HashMap<>();
@@ -69,12 +74,20 @@ public final class AstralBladeCombat {
         }
     }
 
+    static boolean canAffordStrike(ServerPlayer owner) {
+        return !CreativeEquipmentRules.requiresCosts(owner)
+                || StellarManaHandler.availableGlimmer(owner) >= CREATIVE_STRIKE_COST;
+    }
+
     public static boolean hit(AstralBladeEntity blade, ServerPlayer owner, LivingEntity victim) {
         BladeCombatStats stats = blade.stats();
         if (stats.damage() <= 0) return false;
         var hit = BladePlayerBonuses.rollHit(owner);
         float damage = stats.damage() * hit.criticalMultiplier();
         if (damage <= 0) return false;
+        if (CreativeEquipmentRules.requiresCosts(owner)
+                && (!AstralBladeHandler.canUse(owner) || !StellarManaHandler.spend(
+                        owner, CREATIVE_STRIKE_COST, StellarManaSpendEffect.Style.QUIET_FADE))) return false;
         if (blade.isEcho()) damage *= stats.echoRatio();
         ServerLevel level = owner.serverLevel();
         DamageSource source = blade.isEcho()

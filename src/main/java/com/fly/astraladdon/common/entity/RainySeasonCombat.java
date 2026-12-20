@@ -72,6 +72,10 @@ public final class RainySeasonCombat {
 
     private RainySeasonCombat() {}
 
+    public static boolean canUse(Player player) {
+        return StellarMana.canUseEquipment(player);
+    }
+
     public static final class CastState {
         private boolean raining;
         private int rainAge;
@@ -106,10 +110,10 @@ public final class RainySeasonCombat {
         if (cast.raining || now == cast.lastRainToggleTick) return;
         if (!player.isAlive() || player.isSpectator()
                 || !player.getMainHandItem().is(ItemsAA.RAINY_SEASON)
-                || !StellarMana.isUnlocked(player)) {
+                || !canUse(player)) {
             return;
         }
-        if (StellarManaHandler.currentState(player).mana() < GLIMMER_COST) {
+        if (StellarManaHandler.availableGlimmer(player) < GLIMMER_COST) {
             SoundsAA.playInsufficient(player);
             return;
         }
@@ -164,7 +168,7 @@ public final class RainySeasonCombat {
         if (!cast.raining) return;
         if (!player.isAlive() || player.isSpectator()
                 || !player.getMainHandItem().is(ItemsAA.RAINY_SEASON)
-                || !StellarMana.isUnlocked(player)) {
+                || !canUse(player)) {
             stopRain(player, cast);
             return;
         }
@@ -191,7 +195,7 @@ public final class RainySeasonCombat {
     }
 
     public static boolean beginLockChannel(ServerPlayer player) {
-        if (StellarManaHandler.currentState(player).stars() < 1.0) {
+        if (!StellarManaHandler.hasStars(player, 1)) {
             SoundsAA.playInsufficient(player);
             return false;
         }
@@ -217,12 +221,12 @@ public final class RainySeasonCombat {
         var cast = player.getData(AttachmentsAA.RAINY_SEASON);
         if (targetId < 0 || !player.isAlive() || player.isSpectator()
                 || !player.isUsingItem() || !player.getUseItem().is(ItemsAA.RAINY_SEASON)
-                || !StellarMana.isUnlocked(player)) {
+                || !canUse(player)) {
             cast.resetLock();
             return;
         }
         long now = player.serverLevel().getGameTime();
-        if (now < cast.nextLockAllowed || StellarManaHandler.currentState(player).stars() < 1.0) {
+        if (now < cast.nextLockAllowed || !StellarManaHandler.hasStars(player, 1)) {
             cast.resetLock();
             return;
         }
@@ -246,7 +250,7 @@ public final class RainySeasonCombat {
 
     public static void tickLockChannel(ServerPlayer player) {
         if (!player.isAlive() || player.isSpectator() || player.getUsedItemHand() != InteractionHand.MAIN_HAND
-                || !player.getMainHandItem().is(ItemsAA.RAINY_SEASON) || !StellarMana.isUnlocked(player)) {
+                || !player.getMainHandItem().is(ItemsAA.RAINY_SEASON) || !canUse(player)) {
             player.stopUsingItem();
             return;
         }
@@ -257,7 +261,7 @@ public final class RainySeasonCombat {
         var cast = player.getData(AttachmentsAA.RAINY_SEASON);
         if (cast.lockedTargetId < 0) return;
         long now = level.getGameTime();
-        if (now < cast.nextLockAllowed || StellarManaHandler.currentState(player).stars() < 1.0) {
+        if (now < cast.nextLockAllowed || !StellarManaHandler.hasStars(player, 1)) {
             cast.resetLock();
             return;
         }

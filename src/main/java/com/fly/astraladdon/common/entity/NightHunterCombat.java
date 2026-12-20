@@ -59,7 +59,7 @@ public final class NightHunterCombat {
     @Nullable
     public static Mode availableMode(Player player, ItemStack weapon) {
         if (!(weapon.getItem() instanceof BowItem bow) || !player.isAlive() || player.isSpectator()
-                || !StellarMana.isUnlocked(player)) return null;
+                || !StellarMana.canUseEquipment(player)) return null;
         ItemStack crown = NightHunterCrownItem.find(player);
         if (crown.isEmpty() || !bow.getAllSupportedProjectiles(weapon).test(ItemsAA.STARLIGHT_ARROW.toStack())
                 || !ProjectileWeaponItem.getHeldProjectile(player, bow.getSupportedHeldProjectiles(weapon)).isEmpty()) {
@@ -69,10 +69,7 @@ public final class NightHunterCombat {
     }
 
     public static boolean hasGlimmer(Player player, Mode mode) {
-        double mana = player instanceof ServerPlayer serverPlayer
-                ? StellarManaHandler.currentState(serverPlayer).mana()
-                : player.getExistingData(AttachmentsAA.STELLAR_MANA).orElse(StellarMana.INITIAL).mana();
-        return mana + 1.0E-6 >= (mode == Mode.FOCUS ? FOCUS_COST : VOLLEY_COST_PER_TICK);
+        return StellarManaHandler.availableGlimmer(player) + 1.0E-6 >= (mode == Mode.FOCUS ? FOCUS_COST : VOLLEY_COST_PER_TICK);
     }
 
     public static void updateAim(ServerPlayer player, InteractionHand hand, Mode mode, int targetId) {

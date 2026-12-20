@@ -1,14 +1,20 @@
 package com.fly.astraladdon.client.effect;
 
-import com.fly.astraladdon.client.render.PixelStar;
+import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.render.ConstellationRenderer;
 import com.fly.astraladdon.common.starlight.StarShield;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import hellfirepvp.astralsorcery.client.effect.EffectHelper;
 import hellfirepvp.astralsorcery.client.effect.EffectTemplate;
 import hellfirepvp.astralsorcery.client.effect.EntityVisualFX;
+import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
 import hellfirepvp.astralsorcery.client.util.Blending;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
 import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.RenderStateShard;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
@@ -18,9 +24,13 @@ import net.minecraft.world.phys.Vec3;
 public final class StarShieldOrbit extends EntityVisualFX {
     private static final int STARS = 7;
     private static final int TINT = 0xC6E8FF;
-    public static final EffectTemplate<StarShieldOrbit> TEMPLATE = new EffectTemplate<>(
-            PixelStar.renderType("star_shield_orbit", false, PixelStar.TEXTURE, Blending.ADDITIVE_ALPHA),
-            true, StarShieldOrbit::new);
+    private static final RenderType STARS_RENDER_TYPE = RenderType.create(AstralAddon.key("star_shield_orbit").toString(),
+            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 8192, false, false,
+            RenderTypeBuilder.builder().shader(RenderStateShard.POSITION_COLOR_SHADER)
+                    .disableTexture().disableDepthMask().disableCull()
+                    .blend(Blending.ADDITIVE_ALPHA).particleShaderTarget().build());
+    public static final EffectTemplate<StarShieldOrbit> TEMPLATE =
+            new EffectTemplate<>(STARS_RENDER_TYPE, true, StarShieldOrbit::new);
 
     private final long[] hiddenUntil = new long[STARS];
     private final Path[] paths = new Path[STARS];
@@ -42,7 +52,7 @@ public final class StarShieldOrbit extends EntityVisualFX {
             orbit.paths[i] = new Path(random.nextDouble() * Math.TAU, random.nextBoolean() ? speed : -speed,
                     0.36 + random.nextDouble() * 0.47, 0.24 + random.nextDouble() * 0.51,
                     random.nextDouble() * Math.TAU, 0.032 + random.nextDouble() * 0.051,
-                    0.093 + random.nextDouble() * 0.116);
+                    0.062 + random.nextDouble() * 0.078);
         }
         orbit.position((fx, position, motion) -> new Vector3(player.position()));
         orbit.setMaxAge(Integer.MAX_VALUE);
@@ -79,16 +89,19 @@ public final class StarShieldOrbit extends EntityVisualFX {
         float strength = Mth.clamp(shield / player.getMaxHealth(), 0, 1);
         int count = count(player, shield);
         long now = player.level().getGameTime();
+        double elapsed = now - startedAt + partialTick;
+        Vec3 origin = player.getPosition(partialTick).subtract(camera.getPosition());
+        Vec3 right = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
+        Vec3 up = new Vector3(0, 1, 0).rotate(camera.rotation()).toVector3d();
         for (int i = 0; i < count; i++) {
             if (!visible(i, now)) continue;
-            Vec3 center = player.getPosition(partialTick).add(offset(i, partialTick)).subtract(camera.getPosition());
+            Vec3 center = origin.add(offset(i, partialTick));
             if (center.lengthSqr() < 0.24) continue;
             Path path = paths[i];
-            float twinkle = 0.81F + 0.19F * Mth.sin((getAge() + partialTick) * (float) path.driftSpeed() * 2.4F
-                    + (float) path.driftPhase());
-            float reform = Mth.clamp((now + partialTick - hiddenUntil[i]) / 4F, 0, 1);
-            int alpha = Math.round((174 + 81 * strength) * twinkle * reform);
-            PixelStar.draw(vertices, camera, new Vector3(center), path.size() * twinkle, alpha << 24 | TINT);
+            float flare = 0.5F + 0.5F * Mth.sin((float) (elapsed * path.driftSpeed() * 2.4 + path.driftPhase()));
+            float reform = Mth.clamp((now - hiddenUntil[i] + partialTick) / 4F, 0, 1);
+            float alpha = Mth.lerp(strength, 0.68F, 1.0F) * reform;
+            ConstellationRenderer.star(vertices, center, right, up, path.size(), TINT, alpha, flare);
         }
     }
 

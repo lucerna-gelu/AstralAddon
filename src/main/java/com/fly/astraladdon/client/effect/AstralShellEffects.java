@@ -1,7 +1,7 @@
 package com.fly.astraladdon.client.effect;
 
 import com.fly.astraladdon.AstralAddon;
-import com.fly.astraladdon.common.item.AstralShellItem;
+import com.fly.astraladdon.common.event.handler.AstralShellHandler;
 import hellfirepvp.astralsorcery.client.effect.EffectHelper;
 import hellfirepvp.astralsorcery.client.effect.function.FXAlphaFunction;
 import hellfirepvp.astralsorcery.client.effect.function.FXColorFunction;
@@ -40,7 +40,7 @@ public final class AstralShellEffects {
         RandomSource random = level.random;
         boolean localFirstPerson = client.options.getCameraType().isFirstPerson();
         for (Player player : level.players()) {
-            if (!player.isAlive() || player.isInvisible() || player.isSpectator() || !AstralShellItem.isEquipped(player)) {
+            if (!player.isAlive() || player.isInvisible() || player.isSpectator() || !AstralShellHandler.hasActiveArmor(player)) {
                 continue;
             }
             boolean fp = localFirstPerson && player == client.player;

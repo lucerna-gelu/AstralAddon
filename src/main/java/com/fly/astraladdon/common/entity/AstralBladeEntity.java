@@ -134,7 +134,8 @@ public final class AstralBladeEntity extends Entity {
         }
 
         ServerPlayer owner = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
-        if (owner == null || owner.serverLevel() != level || !owner.isAlive() || owner.isSpectator()) {
+        if (owner == null || owner.serverLevel() != level || !owner.isAlive() || owner.isSpectator()
+                || !AstralBladeHandler.canUse(owner)) {
             discard();
             return;
         }
@@ -186,7 +187,7 @@ public final class AstralBladeEntity extends Entity {
             return;
         }
 
-        if (!Double.isFinite(stats.cooldown()) || stats.damage() <= 0) {
+        if (!Double.isFinite(stats.cooldown()) || stats.damage() <= 0 || !AstralBladeCombat.canAffordStrike(owner)) {
             if (target != null || followUp != null) finishStrike();
             moveToward(destination, RETURN_SPEED);
             return;

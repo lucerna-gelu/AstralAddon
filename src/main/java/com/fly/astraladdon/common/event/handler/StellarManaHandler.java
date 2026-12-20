@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.event.handler;
 
+import com.fly.astraladdon.common.config.CreativeEquipmentRules;
 import com.fly.astraladdon.common.entity.RainySeasonCombat;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
@@ -13,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
@@ -62,12 +64,27 @@ public final class StellarManaHandler {
         return updated;
     }
 
+    public static double availableGlimmer(Player player) {
+        return CreativeEquipmentRules.bypassesCosts(player) ? Double.POSITIVE_INFINITY : equipmentBalance(player).mana();
+    }
+
+    public static boolean hasStars(Player player, int amount) {
+        return CreativeEquipmentRules.bypassesCosts(player) || equipmentBalance(player).stars() >= amount;
+    }
+
+    private static StellarMana equipmentBalance(Player player) {
+        return player instanceof ServerPlayer serverPlayer ? currentState(serverPlayer)
+                : player.getExistingData(AttachmentsAA.STELLAR_MANA).orElse(StellarMana.INITIAL);
+    }
+
     public static boolean spend(ServerPlayer player, int amount, StellarManaSpendEffect.Style style) {
         return spend(player, (double) amount, style);
     }
 
     public static boolean spend(ServerPlayer player, double amount, StellarManaSpendEffect.Style style) {
-        if (!(amount > 0) || !StellarMana.isUnlocked(player)) return false;
+        if (!(amount > 0)) return false;
+        if (CreativeEquipmentRules.bypassesCosts(player)) return true;
+        if (!StellarMana.isUnlocked(player)) return false;
         var state = currentState(player);
         if (state.mana() + 1.0E-6 < amount) return false;
         applySpend(player, state, amount, true, style);
@@ -75,7 +92,9 @@ public final class StellarManaHandler {
     }
 
     public static boolean spendStars(ServerPlayer player, int amount, StellarManaSpendEffect.Style style) {
-        if (amount <= 0 || !StellarMana.isUnlocked(player)) return false;
+        if (amount <= 0) return false;
+        if (CreativeEquipmentRules.bypassesCosts(player)) return true;
+        if (!StellarMana.isUnlocked(player)) return false;
         var state = currentState(player);
         if (state.stars() < amount) return false;
         applyStarSpend(player, state, amount, true, style);
@@ -83,7 +102,9 @@ public final class StellarManaHandler {
     }
 
     public static boolean spendForShieldCharge(ServerPlayer player, float amount) {
-        if (amount <= 0 || !StellarMana.isUnlocked(player)) return false;
+        if (amount <= 0) return false;
+        if (CreativeEquipmentRules.bypassesCosts(player)) return true;
+        if (!StellarMana.isUnlocked(player)) return false;
         var state = currentState(player);
         if (state.mana() < amount) return false;
         // Passive charging uses the current recovery timer, so it cannot keep pushing recovery back.
@@ -91,8 +112,10 @@ public final class StellarManaHandler {
         return true;
     }
 
-    public static boolean spendForShellRepair(ServerPlayer player, double amount) {
-        if (amount <= 0 || !StellarMana.isUnlocked(player)) return false;
+    public static boolean spendForShellUpkeep(ServerPlayer player, double amount) {
+        if (amount <= 0) return false;
+        if (CreativeEquipmentRules.bypassesCosts(player)) return true;
+        if (!StellarMana.isUnlocked(player)) return false;
         var state = currentState(player);
         if (state.mana() + 1.0E-6 < amount) return false;
         applySpend(player, state, Math.min(state.mana(), amount), false, StellarManaSpendEffect.Style.QUIET_FADE);
@@ -100,7 +123,9 @@ public final class StellarManaHandler {
     }
 
     public static boolean spendForShellGuard(ServerPlayer player, double amount) {
-        if (amount <= 0 || !StellarMana.isUnlocked(player)) return false;
+        if (amount <= 0) return false;
+        if (CreativeEquipmentRules.bypassesCosts(player)) return true;
+        if (!StellarMana.isUnlocked(player)) return false;
         var state = currentState(player);
         if (state.mana() + 1.0E-6 < amount) return false;
         var style = amount >= 0.95 ? StellarManaSpendEffect.Style.STREAM_SIPHON : StellarManaSpendEffect.Style.QUIET_FADE;
@@ -109,7 +134,9 @@ public final class StellarManaHandler {
     }
 
     public static double spendUpTo(ServerPlayer player, double limit, StellarManaSpendEffect.Style style) {
-        if (limit <= 0 || !StellarMana.isUnlocked(player)) return 0;
+        if (limit <= 0) return 0;
+        if (CreativeEquipmentRules.bypassesCosts(player)) return limit;
+        if (!StellarMana.isUnlocked(player)) return 0;
         var state = currentState(player);
         double amount = Math.min(state.mana(), limit);
         if (amount > 0) applySpend(player, state, amount, true, style);

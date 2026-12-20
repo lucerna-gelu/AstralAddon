@@ -3,6 +3,7 @@ package com.fly.astraladdon.common.event.handler;
 import com.fly.astraladdon.common.entity.BottledStarProjectile;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.visual.BottledStarsEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
 import com.fly.astraladdon.common.starlight.StarShield;
@@ -56,8 +57,13 @@ public final class BottledStarsHandler {
         return player.isAlive() && activate(player, player.getHealth());
     }
 
+    public static boolean canUse(ServerPlayer player) {
+        return StellarMana.canUseEquipment(player);
+    }
+
     private static boolean activate(ServerPlayer player, float health) {
-        if (!equipped(player) || !StellarManaHandler.spendStars(player, 1, StellarManaSpendEffect.Style.STAR_COLLAPSE)) return false;
+        if (player.isSpectator() || !equipped(player) || !canUse(player)
+                || !StellarManaHandler.spendStars(player, 1, StellarManaSpendEffect.Style.STAR_COLLAPSE)) return false;
 
         player.setHealth(health);
         StarShield.fill(player);

@@ -7,6 +7,7 @@ import com.fly.astraladdon.client.effect.BladeEffects;
 import com.fly.astraladdon.client.effect.BladeHighlightEffects;
 import com.fly.astraladdon.client.effect.BladeStarEffect;
 import com.fly.astraladdon.client.effect.BottledStarsWave;
+import com.fly.astraladdon.client.effect.DroppedEquipmentEffects;
 import com.fly.astraladdon.client.effect.LucernaLight;
 import com.fly.astraladdon.client.effect.RadiancePrismEffects;
 import com.fly.astraladdon.client.effect.RadianceTargetMotes;
@@ -18,8 +19,10 @@ import com.fly.astraladdon.client.gui.StellarManaHud;
 import com.fly.astraladdon.client.gui.StellarShieldHud;
 import com.fly.astraladdon.client.lib.CustomModelsAA;
 import com.fly.astraladdon.client.render.AstralShellGlint;
+import com.fly.astraladdon.client.render.DroppedEquipmentRenderer;
 import com.fly.astraladdon.client.render.RadiancePrismHandAnimation;
 import com.fly.astraladdon.client.render.RainySeasonItemRenderer;
+import com.fly.astraladdon.client.render.StarfieldTooltipText;
 import com.fly.astraladdon.client.render.StellarManaSky;
 import com.fly.astraladdon.client.render.entity.AstralBladeRenderer;
 import com.fly.astraladdon.client.render.entity.BottledStarRenderer;
@@ -50,9 +53,12 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
+
+import java.io.IOException;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
 public final class ClientProxy {
@@ -86,6 +92,7 @@ public final class ClientProxy {
         StellarManaSky.clear();
         StellarManaHud.clear();
         StellarShieldHud.clear();
+        DroppedEquipmentEffects.clear();
     }
 
     @SubscribeEvent
@@ -141,5 +148,11 @@ public final class ClientProxy {
     @SubscribeEvent
     public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
         AstralShellGlint.registerRenderBuffers(event);
+        DroppedEquipmentRenderer.registerBuffers(event);
+    }
+
+    @SubscribeEvent
+    public static void registerShaders(RegisterShadersEvent event) throws IOException {
+        StarfieldTooltipText.registerShader(event);
     }
 }

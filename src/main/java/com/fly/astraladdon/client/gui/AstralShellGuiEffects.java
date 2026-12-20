@@ -52,7 +52,7 @@ public final class AstralShellGuiEffects {
     public static EquipmentSlot virtualArmorSlot(Player player, Slot slot) {
         if (player == null || slot == null || slot.hasItem()) return null;
         EquipmentSlot armor = armorSlotOf(player, slot);
-        return armor != null && AstralShellItem.isEquipped(player) ? armor : null;
+        return armor != null && AstralShellHandler.hasActiveArmor(player) ? armor : null;
     }
 
     public static boolean isBlessedSlot(Player player, Slot slot) {
@@ -68,11 +68,11 @@ public final class AstralShellGuiEffects {
         if (!candidate) {
             candidate = AstralShellHandler.isBlessedItem(player, stack);
         }
-        return candidate && AstralShellItem.isEquipped(player);
+        return candidate && AstralShellHandler.hasActiveArmor(player);
     }
 
     public static boolean isBlessedHotbarStack(Player player, ItemStack stack) {
-        return player != null && AstralShellHandler.isBlessedHeld(player, stack) && AstralShellItem.isEquipped(player);
+        return player != null && AstralShellHandler.isBlessedHeld(player, stack) && AstralShellHandler.hasActiveArmor(player);
     }
 
     public static void drawVirtualArmorSlot(GuiGraphics gui, EquipmentSlot armorSlot, int x, int y) {

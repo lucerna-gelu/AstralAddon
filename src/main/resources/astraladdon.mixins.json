@@ -39,6 +39,7 @@
     "client.BladeOutlineMinecraftMixin",
     "client.BladeOutlineEntityMixin",
     "client.BladeTimeStopMixin",
+    "client.ClientTextTooltipMixin",
     "client.DeathConstellationLevelRendererMixin",
     "client.DeathConstellationModelCaptureMixin",
     "client.DeathConstellationPoofMixin",

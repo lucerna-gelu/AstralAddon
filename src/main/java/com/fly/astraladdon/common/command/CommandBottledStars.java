@@ -1,7 +1,6 @@
 package com.fly.astraladdon.common.command;
 
 import com.fly.astraladdon.common.event.handler.BottledStarsHandler;
-import com.fly.astraladdon.common.mana.StellarMana;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -20,7 +19,7 @@ final class CommandBottledStars {
     private static int trigger(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         var source = context.getSource();
         var player = source.getPlayerOrException();
-        if (!StellarMana.isUnlocked(player)) {
+        if (!BottledStarsHandler.canUse(player)) {
             source.sendFailure(Component.translatable("command.astraladdon.bottled_stars.needs_attunement"));
             return 0;
         }

@@ -3,10 +3,9 @@ package com.fly.astraladdon.client.event.handler;
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.client.sound.ClientSoundsAA;
 import com.fly.astraladdon.common.entity.RainySeasonCombat;
-import com.fly.astraladdon.common.lib.AttachmentsAA;
+import com.fly.astraladdon.common.event.handler.StellarManaHandler;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
-import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.network.RainySeasonLockPacket;
 import com.fly.astraladdon.common.network.RainySeasonRainPacket;
 import net.minecraft.client.Minecraft;
@@ -63,7 +62,7 @@ public final class RainySeasonInputHandler {
             // Left-click is dedicated to holding open the umbrella for surrounding Star Rain.
             event.setCanceled(true);
             event.setSwingHand(false);
-            if (StellarMana.isUnlocked(player) && !hasGlimmer(player)) {
+            if (RainySeasonCombat.canUse(player) && !hasGlimmer(player)) {
                 ClientSoundsAA.playInsufficient();
             }
         } else if (event.isUseItem()) {
@@ -72,7 +71,7 @@ public final class RainySeasonInputHandler {
             event.setSwingHand(false);
             if (!useHeld) {
                 useHeld = true;
-                if (StellarMana.isUnlocked(player) && !hasBrightStar(player)) {
+                if (RainySeasonCombat.canUse(player) && !hasBrightStar(player)) {
                     ClientSoundsAA.playInsufficient();
                 } else {
                     client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
@@ -104,7 +103,7 @@ public final class RainySeasonInputHandler {
                 && player.isAlive()
                 && !player.isSpectator()
                 && player.getMainHandItem().is(ItemsAA.RAINY_SEASON)
-                && StellarMana.isUnlocked(player)
+                && RainySeasonCombat.canUse(player)
                 && hasGlimmer(player);
         if (wantRain != leftRainActive) {
             leftRainActive = wantRain;
@@ -123,7 +122,7 @@ public final class RainySeasonInputHandler {
         boolean canLock = locking(player)
                 && client.screen == null
                 && player.tickCount >= cooldownUntilTick
-                && StellarMana.isUnlocked(player)
+                && RainySeasonCombat.canUse(player)
                 && hasBrightStar(player);
 
         if (!canLock) {
@@ -159,13 +158,11 @@ public final class RainySeasonInputHandler {
     }
 
     private static boolean hasGlimmer(LocalPlayer player) {
-        var mana = player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA);
-        return mana != null && mana.mana() >= RainySeasonCombat.GLIMMER_COST;
+        return StellarManaHandler.availableGlimmer(player) >= RainySeasonCombat.GLIMMER_COST;
     }
 
     private static boolean hasBrightStar(LocalPlayer player) {
-        var mana = player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA);
-        return mana != null && mana.stars() >= 1.0;
+        return StellarManaHandler.hasStars(player, 1);
     }
 
     private static void startLockChargeSound() {

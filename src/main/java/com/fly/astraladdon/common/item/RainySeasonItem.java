@@ -1,8 +1,7 @@
 package com.fly.astraladdon.common.item;
 
 import com.fly.astraladdon.common.entity.RainySeasonCombat;
-import com.fly.astraladdon.common.lib.AttachmentsAA;
-import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.event.handler.StellarManaHandler;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,7 +25,7 @@ public final class RainySeasonItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         var stack = player.getItemInHand(hand);
-        if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || !StellarMana.isUnlocked(player)) {
+        if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || !RainySeasonCombat.canUse(player)) {
             return InteractionResultHolder.fail(stack);
         }
         // Right-click is exclusively the Bright Star target-lock & downpour mode (independent of left-click rain).
@@ -34,7 +33,7 @@ public final class RainySeasonItem extends Item {
             if (!RainySeasonCombat.beginLockChannel(serverPlayer)) {
                 return InteractionResultHolder.fail(stack);
             }
-        } else if (player.getExistingData(AttachmentsAA.STELLAR_MANA).orElse(StellarMana.INITIAL).stars() < 1.0) {
+        } else if (!StellarManaHandler.hasStars(player, 1)) {
             return InteractionResultHolder.fail(stack);
         }
         player.startUsingItem(hand);

@@ -1,7 +1,7 @@
 package com.fly.astraladdon.mixin.client;
 
 import com.fly.astraladdon.client.render.AstralShellGlint;
-import com.fly.astraladdon.common.item.AstralShellItem;
+import com.fly.astraladdon.common.event.handler.AstralShellHandler;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -31,7 +31,7 @@ abstract class AstralShellArmorGlintMixin<T extends LivingEntity, M extends Huma
                                                           T entity, EquipmentSlot slot, int packedLight, A model,
                                                           float limbSwing, float limbSwingAmount, float partialTick,
                                                           float ageInTicks, float netHeadYaw, float headPitch) {
-        if (entity instanceof Player player && AstralShellItem.isEquipped(player)) {
+        if (entity instanceof Player player && AstralShellHandler.hasActiveArmor(player)) {
             return true;
         }
         return original.call(stack);
@@ -48,7 +48,7 @@ abstract class AstralShellArmorGlintMixin<T extends LivingEntity, M extends Huma
                                                        T entity, EquipmentSlot slot, int pLight, A baseModel,
                                                        float limbSwing, float limbSwingAmount, float partialTick,
                                                        float ageInTicks, float netHeadYaw, float headPitch) {
-        if (entity instanceof Player player && AstralShellItem.isEquipped(player)) {
+        if (entity instanceof Player player && AstralShellHandler.hasActiveArmor(player)) {
             armorModel.renderToBuffer(poseStack, buffers.getBuffer(AstralShellGlint.ARMOR_GLINT),
                     packedLight, OverlayTexture.NO_OVERLAY);
             return;

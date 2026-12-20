@@ -2,6 +2,7 @@ package com.fly.astraladdon.common.event.handler;
 
 import com.fly.astraladdon.common.item.CelestialMantleItem;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.starlight.StarShield;
 import com.fly.astraladdon.common.visual.CelestialMantleGuard;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
@@ -23,7 +24,7 @@ public final class StarShieldHandler {
             return;
         }
         if (missing == 0 || player.isSpectator() || player.tickCount % 20 != 0
-                || !CelestialMantleItem.isEquipped(player)) return;
+                || !hasActiveMantle(player)) return;
 
         float charge = Math.min(1F, missing);
         if (StellarManaHandler.spendForShieldCharge(player, charge)) {
@@ -43,7 +44,7 @@ public final class StarShieldHandler {
         float remaining = damage - player.getAbsorptionAmount();
         if (remaining <= 0) return;
 
-        boolean mantle = CelestialMantleItem.isEquipped(player);
+        boolean mantle = hasActiveMantle(player);
         if (mantle) StarShield.clampToMaxHealth(player);
         Vec3 center = player.getBoundingBox().getCenter();
         Vec3 source = event.getSource().getSourcePosition();
@@ -64,5 +65,9 @@ public final class StarShieldHandler {
             }
         }
         if (shielded > 0 || guarded > 0) event.setNewDamage(Math.max(0, damage - shielded - guarded));
+    }
+
+    private static boolean hasActiveMantle(ServerPlayer player) {
+        return CelestialMantleItem.isEquipped(player) && StellarMana.canUseEquipment(player);
     }
 }

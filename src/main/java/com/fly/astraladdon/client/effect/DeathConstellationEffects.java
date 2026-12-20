@@ -22,7 +22,6 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +32,8 @@ import java.util.WeakHashMap;
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
 public final class DeathConstellationEffects {
     private static final int CAPTURE_TICKS = 3;
-    private static final int DURATION = 27;
+    private static final int BASE_DURATION = 27;
+    private static final int TIME_SCALE = 3;
     private static final int MAX_EFFECTS = 72;
     private static final int MAX_FACE_SAMPLES = 512;
     private static final SequencedMap<Integer, Death> DEATHS = new LinkedHashMap<>();
@@ -69,7 +69,7 @@ public final class DeathConstellationEffects {
         useLevel(Minecraft.getInstance().level);
         if (level == null) return;
         long now = level.getGameTime();
-        DEATHS.values().removeIf(death -> now - (death.points.isEmpty() ? death.received : death.started) >= DURATION);
+        DEATHS.values().removeIf(death -> now - (death.layout == null ? death.received : death.started) >= BASE_DURATION * TIME_SCALE);
     }
 
     private static void useLevel(@Nullable ClientLevel current) {
@@ -100,7 +100,7 @@ public final class DeathConstellationEffects {
     @Nullable
     public static SurfaceCapture beginCapture(Entity entity) {
         Death death = getDeath(entity);
-        if (death == null || !death.points.isEmpty()) return null;
+        if (death == null || death.layout != null) return null;
         return new SurfaceCapture(death, Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
     }
 
@@ -122,8 +122,11 @@ public final class DeathConstellationEffects {
         try {
             var vertices = buffers.getBuffer(ConstellationRenderer.TYPE);
             for (Death death : DEATHS.values()) {
-                if (death.points.isEmpty() && now - death.received >= CAPTURE_TICKS) death.useFallback(now);
-                if (!death.points.isEmpty()) death.render(vertices, cameraPosition, right, up, now - death.started + partialTick);
+                if (death.layout == null && now - death.received >= CAPTURE_TICKS) death.useFallback(now);
+                if (death.layout != null) {
+                    float age = (now - death.started + partialTick) / TIME_SCALE;
+                    death.render(vertices, cameraPosition, right, up, age);
+                }
             }
             buffers.endBatch(ConstellationRenderer.TYPE);
         } finally {
@@ -163,9 +166,9 @@ public final class DeathConstellationEffects {
 
         public void finish() {
             if (samples.size() < 3 || level == null) return;
-            List<Vec3> points = selectPoints(samples, death.extent);
-            if (points.size() < 3) return;
-            death.start(points, level.getGameTime());
+            var layout = DeathConstellationLayout.fromSurface(samples, death.extent, death.effect.entityUuid());
+            if (layout == null) return;
+            death.start(layout, level.getGameTime());
             death.captured = true;
         }
 
@@ -176,95 +179,14 @@ public final class DeathConstellationEffects {
         @Override public VertexConsumer setNormal(float nx, float ny, float nz) { return this; }
     }
 
-    static List<Vec3> selectPoints(List<Vec3> samples, double extent) {
-        int count = extent > 2.5 ? 7 : 6;
-        double spacing = Math.max(0.06, extent * 0.16);
-        List<Vec3> points = new ArrayList<>(count);
-        points.add(samples.stream().max(Comparator.comparingDouble(point -> point.y)).orElseThrow());
-        while (points.size() < count) {
-            Vec3 farthest = null;
-            double best = spacing * spacing;
-            for (Vec3 candidate : samples) {
-                double nearest = Double.POSITIVE_INFINITY;
-                for (Vec3 point : points) nearest = Math.min(nearest, point.distanceToSqr(candidate));
-                if (nearest > best) {
-                    best = nearest;
-                    farthest = candidate;
-                }
-            }
-            if (farthest == null) break;
-            points.add(farthest);
-        }
-        return points;
-    }
-
-    private record Edge(int from, int to) {}
-
-    private static List<Edge> connect(List<Vec3> points, double extent) {
-        var edges = new ArrayList<Edge>();
-        boolean[] linked = new boolean[points.size()];
-        linked[0] = true;
-        while (edges.size() + 1 < points.size()) {
-            double shortest = Double.POSITIVE_INFINITY;
-            Edge next = null;
-            for (int i = 0; i < points.size(); i++) {
-                if (!linked[i]) continue;
-                for (int j = 0; j < points.size(); j++) {
-                    if (linked[j]) continue;
-                    double distance = points.get(i).distanceToSqr(points.get(j));
-                    if (distance < shortest) {
-                        shortest = distance;
-                        next = new Edge(i, j);
-                    }
-                }
-            }
-            edges.add(next);
-            linked[next.to()] = true;
-        }
-        // Close up to two short triangles like the reference constellation, keeping the rest open.
-        for (int i = 0; i < 2; i++) {
-            Edge extra = shortTriangle(points, edges, extent * 0.65);
-            if (extra == null) break;
-            edges.add(extra);
-        }
-        return edges;
-    }
-
-    @Nullable
-    private static Edge shortTriangle(List<Vec3> points, List<Edge> edges, double maxLength) {
-        double best = maxLength * maxLength;
-        Edge found = null;
-        for (int center = 0; center < points.size(); center++) {
-            for (int a = 0; a < points.size(); a++) {
-                if (!hasEdge(edges, center, a)) continue;
-                for (int b = a + 1; b < points.size(); b++) {
-                    if (!hasEdge(edges, center, b) || hasEdge(edges, a, b)) continue;
-                    Vec3 first = points.get(a).subtract(points.get(center));
-                    Vec3 second = points.get(b).subtract(points.get(center));
-                    double distance = first.distanceToSqr(second);
-                    if (distance < best && first.normalize().cross(second.normalize()).lengthSqr() > 0.19) {
-                        best = distance;
-                        found = new Edge(a, b);
-                    }
-                }
-            }
-        }
-        return found;
-    }
-
-    private static boolean hasEdge(List<Edge> edges, int a, int b) {
-        return edges.contains(new Edge(a, b)) || edges.contains(new Edge(b, a));
-    }
-
     private static final class Death {
         private final DeathConstellationEffect effect;
         private final double extent;
         private final long received;
         private long started;
         private boolean captured;
-        private Vec3 center;
-        private List<Vec3> points = List.of();
-        private List<Edge> edges = List.of();
+        @Nullable
+        private DeathConstellationLayout layout;
         private List<Spark> sparks = List.of();
 
         private Death(DeathConstellationEffect effect, long received) {
@@ -273,15 +195,14 @@ public final class DeathConstellationEffects {
             extent = Math.max(0.35, Math.max(effect.width(), effect.height()));
         }
 
-        private void start(List<Vec3> points, long now) {
-            this.points = points;
+        private void start(DeathConstellationLayout layout, long now) {
+            this.layout = layout;
             started = now;
-            center = points.stream().reduce(Vec3.ZERO, Vec3::add).scale(1.0 / points.size());
-            edges = connect(points, extent);
             var random = RandomSource.create(effect.entityUuid().getLeastSignificantBits());
             var fragments = new ArrayList<Spark>();
-            for (Vec3 point : points) {
-                Vec3 scatter = point.subtract(center).scale(0.28);
+            for (var star : layout.stars()) {
+                Vec3 point = star.position();
+                Vec3 scatter = point.subtract(layout.center()).scale(0.28);
                 for (int i = 0; i < 3; i++) {
                     Vec3 drift = scatter.add((random.nextDouble() - 0.5) * 0.3,
                             0.15 + random.nextDouble() * 0.34, (random.nextDouble() - 0.5) * 0.3);
@@ -292,38 +213,45 @@ public final class DeathConstellationEffects {
         }
 
         private void useFallback(long now) {
-            Vec3 center = effect.center();
-            double w = Math.max(0.2, effect.width());
-            double h = Math.max(0.2, effect.height());
-            float angle = (float) ((effect.entityUuid().getLeastSignificantBits() & 255) * (Math.TAU / 256));
-            List<Vec3> offsets = List.of(new Vec3(0, h * 0.36, 0), new Vec3(w * 0.32, h * 0.1, w * 0.18),
-                    new Vec3(-w * 0.30, -h * 0.07, w * 0.13), new Vec3(w * 0.14, -h * 0.36, -w * 0.22),
-                    new Vec3(-w * 0.16, h * 0.13, -w * 0.34));
-            start(offsets.stream().map(offset -> center.add(offset.yRot(angle))).toList(), now);
+            start(DeathConstellationLayout.fromBounds(effect.center(), effect.width(), effect.height(), extent, effect.entityUuid()), now);
         }
 
         private void render(VertexConsumer vertices, Vec3 camera, Vec3 right, Vec3 up, float age) {
+            var shape = layout;
+            if (shape == null) return;
             double radius = Mth.clamp(extent * 0.046, 0.027, 0.23);
             float lineAlpha = 1 - window(age, 10, 17);
-            float lift = window(age, 11, DURATION);
+            float flareFade = 1F - easedWindow(age, 13, 21);
+            float starFade = 1F - window(age, 15, 24);
+            float lift = window(age, 11, BASE_DURATION);
             double rise = lift * lift * Mth.clamp(extent * 0.17, 0.16, 0.65);
-            if (lineAlpha > 0) {
-                for (int i = 0; i < edges.size(); i++) {
-                    Edge edge = edges.get(i);
-                    float progress = window(age, 1F + i * 0.62F, 4.5F + i * 0.62F);
-                    ConstellationRenderer.connection(vertices, points.get(edge.from()).subtract(camera),
-                            points.get(edge.to()).subtract(camera), radius, effect.glowColor(), progress, lineAlpha * progress);
+            if (starFade > 0F) {
+                var stars = shape.stars();
+                var positions = new Vec3[stars.size()];
+                for (int i = 0; i < stars.size(); i++) {
+                    Vec3 point = stars.get(i).position();
+                    Vec3 drift = point.subtract(shape.center()).scale(0.30 * lift * lift);
+                    positions[i] = point.add(drift).add(0, rise, 0).subtract(camera);
+                }
+                for (var edge : shape.connections()) {
+                    float progress = window(age, edge.start(), edge.end());
+                    if (progress <= 0F || lineAlpha <= 0F) continue;
+                    float flare = easedWindow(age, edge.start(), edge.end() + 0.7F) * flareFade;
+                    ConstellationRenderer.connection(vertices, positions[edge.from()], positions[edge.to()],
+                            radius, effect.glowColor(), progress, lineAlpha * Math.min(1F, progress * 2F), flare);
+                }
+                for (int i = 0; i < stars.size(); i++) {
+                    var star = stars.get(i);
+                    float localAge = age - star.arrival();
+                    float alpha = easedWindow(localAge, 0, 1.65F) * starFade;
+                    if (alpha <= 0F) continue;
+                    float flare = easedWindow(localAge, 0.52F, 2.8F) * flareFade;
+                    double coreRadius = radius * star.size() * (1 - 0.4 * lift) * (1 + flare * (2.0 / 7.0));
+                    ConstellationRenderer.star(vertices, positions[i], right, up, coreRadius, effect.glowColor(), alpha, flare);
                 }
             }
-            float starAlpha = window(age, 0, 2.2F) * (1 - window(age, 15, 24));
-            for (int i = 0; i < points.size() && starAlpha > 0; i++) {
-                Vec3 point = points.get(i);
-                Vec3 drift = point.subtract(center).scale(0.30 * lift * lift);
-                ConstellationRenderer.star(vertices, point.add(drift).add(0, rise, 0).subtract(camera),
-                        right, up, radius * (i == 0 ? 1.15 : 0.92) * (1 - 0.4 * lift), effect.glowColor(), starAlpha);
-            }
             for (Spark spark : sparks) {
-                float travel = window(age, spark.starts(), DURATION);
+                float travel = window(age, spark.starts(), BASE_DURATION);
                 if (travel <= 0 || travel >= 1) continue;
                 Vec3 position = spark.origin().add(spark.drift().scale(travel)).subtract(camera);
                 float alpha = Mth.clamp(travel * 6, 0, 1) * (1 - travel) * 0.77F;
@@ -334,6 +262,10 @@ public final class DeathConstellationEffects {
 
     private static float window(float age, float from, float to) {
         return Mth.clamp((age - from) / (to - from), 0F, 1F);
+    }
+
+    private static float easedWindow(float age, float from, float to) {
+        return (float) Mth.smoothstep(window(age, from, to));
     }
 
     private record Spark(Vec3 origin, Vec3 drift, float starts, float size) {}

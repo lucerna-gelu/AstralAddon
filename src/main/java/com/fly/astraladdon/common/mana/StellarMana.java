@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.mana;
 
+import com.fly.astraladdon.common.config.CreativeEquipmentRules;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import hellfirepvp.astralsorcery.common.research.ResearchManager;
@@ -99,6 +100,10 @@ public record StellarMana(
     public static boolean isUnlocked(Player player) {
         LogicalSide side = player.level().isClientSide() ? LogicalSide.CLIENT : LogicalSide.SERVER;
         return ResearchManager.getProgress(player, side).wasOnceAttuned();
+    }
+
+    public static boolean canUseEquipment(Player player) {
+        return CreativeEquipmentRules.bypassesCosts(player) || isUnlocked(player);
     }
 
     public int displayedStars() {

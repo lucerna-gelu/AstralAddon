@@ -1,7 +1,9 @@
 package com.fly.astraladdon.common.event.handler;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.config.CreativeEquipmentRules;
 import com.fly.astraladdon.common.item.AstralShellItem;
+import com.fly.astraladdon.common.lib.AttachmentsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
 import hellfirepvp.astralsorcery.common.item.base.ItemStackEquipmentReference;
@@ -44,6 +46,8 @@ public final class AstralShellHandler {
     };
     private static final int REPAIR_INTERVAL = 10;
     private static final int MAX_REPAIR_PER_ITEM = 5;
+    private static final int CREATIVE_ARMOR_INTERVAL = 20;
+    private static final double CREATIVE_ARMOR_COST = 1.0;
     @Nullable
     private static volatile BiFunction<Level, UUID, Player> clientPlayerResolver;
 
@@ -59,7 +63,9 @@ public final class AstralShellHandler {
         Player player = event.getEntity();
         if (!player.isAlive()) return;
         boolean equipped = AstralShellItem.isEquipped(player);
-        if (equipped) {
+        boolean armorActive = player instanceof ServerPlayer serverPlayer
+                ? updateArmorPower(serverPlayer, equipped) : equipped && hasArmorPower(player);
+        if (armorActive) {
             // ItemStack.isEnchantable() is false on already-enchanted items, so Astral Sorcery's
             // own tick skips them; tag worn armor on both client and server so tooltips and combat stay synced.
             UUID playerId = player.getUUID();
@@ -71,17 +77,49 @@ public final class AstralShellHandler {
             }
         }
         if (!(player instanceof ServerPlayer serverPlayer)) return;
-        syncAttributes(serverPlayer, equipped);
+        syncAttributes(serverPlayer, armorActive);
         if (!equipped || serverPlayer.isSpectator() || serverPlayer.tickCount % REPAIR_INTERVAL != 0
-                || !StellarMana.isUnlocked(serverPlayer)) return;
+                || !canUseManaAbilities(serverPlayer)) return;
         repairBlessedEquipment(serverPlayer);
+    }
+
+    public static boolean hasActiveArmor(Player player) {
+        return AstralShellItem.isEquipped(player) && hasArmorPower(player);
+    }
+
+    private static boolean hasArmorPower(Player player) {
+        if (!CreativeEquipmentRules.requiresCosts(player)) return true;
+        var paidUntil = player.getExistingDataOrNull(AttachmentsAA.SHELL_ARMOR_PAID_UNTIL);
+        if (paidUntil == null) return false;
+        return player.level().isClientSide() || (paidUntil > player.level().getGameTime() && canUseManaAbilities(player));
+    }
+
+    private static boolean canUseManaAbilities(Player player) {
+        return StellarMana.canUseEquipment(player);
+    }
+
+    private static boolean updateArmorPower(ServerPlayer player, boolean equipped) {
+        boolean requiresPayment = CreativeEquipmentRules.requiresCosts(player);
+        var paidUntil = player.getExistingDataOrNull(AttachmentsAA.SHELL_ARMOR_PAID_UNTIL);
+        if (!equipped || !requiresPayment || !canUseManaAbilities(player)) {
+            if (paidUntil != null) player.removeData(AttachmentsAA.SHELL_ARMOR_PAID_UNTIL);
+            return equipped && !requiresPayment;
+        }
+        long now = player.level().getGameTime();
+        if (paidUntil != null && paidUntil > now) return true;
+        if (StellarManaHandler.spendForShellUpkeep(player, CREATIVE_ARMOR_COST)) {
+            player.setData(AttachmentsAA.SHELL_ARMOR_PAID_UNTIL, now + CREATIVE_ARMOR_INTERVAL);
+            return true;
+        }
+        if (paidUntil != null) player.removeData(AttachmentsAA.SHELL_ARMOR_PAID_UNTIL);
+        return false;
     }
 
     public static void onEquipmentChange(LivingEquipmentChangeEvent event) {
         if (event.getSlot().getType() != EquipmentSlot.Type.HUMANOID_ARMOR
                 || !(event.getEntity() instanceof ServerPlayer player)
                 || !player.isAlive() || player.tickCount <= 2
-                || !AstralShellItem.isEquipped(player)) {
+                || !hasActiveArmor(player)) {
             return;
         }
         ItemStack from = event.getFrom();
@@ -169,7 +207,7 @@ public final class AstralShellHandler {
         if (slot == null || slot.getType() != EquipmentSlot.Type.HUMANOID_ARMOR) return;
 
         Player player = resolvePlayer(reference.getFirst());
-        if (player == null || !AstralShellItem.isEquipped(player)) return;
+        if (player == null || !hasActiveArmor(player)) return;
         ItemStack equipped = player.getItemBySlot(slot);
         if (!ItemStack.isSameItemSameComponents(equipped, hostStack)) return;
 
@@ -205,13 +243,13 @@ public final class AstralShellHandler {
             ItemStack stack = player.getItemBySlot(slot);
             if (stack.isEmpty() || !stack.isDamageableItem() || !stack.isDamaged()) continue;
             if (availableMana < 0.0) {
-                availableMana = StellarManaHandler.currentState(player).mana();
+                availableMana = StellarManaHandler.availableGlimmer(player);
             }
             int affordable = Mth.floor(availableMana * AstralShellItem.DURABILITY_PER_GLIMMER + 1.0E-6);
             int repair = Math.min(Math.min(stack.getDamageValue(), MAX_REPAIR_PER_ITEM), affordable);
             if (repair <= 0) break;
             double cost = repair / AstralShellItem.DURABILITY_PER_GLIMMER;
-            if (StellarManaHandler.spendForShellRepair(player, cost)) {
+            if (StellarManaHandler.spendForShellUpkeep(player, cost)) {
                 availableMana = Math.max(0.0, availableMana - cost);
                 int remaining = stack.getDamageValue() - repair;
                 stack.setDamageValue(remaining);
@@ -225,12 +263,11 @@ public final class AstralShellHandler {
     }
 
     public static int absorbDurabilityLoss(ServerPlayer player, ItemStack stack, int damage) {
-        if (damage <= 0 || !AstralShellItem.isEquipped(player) || !StellarMana.isUnlocked(player)
+        if (damage <= 0 || !AstralShellItem.isEquipped(player) || !canUseManaAbilities(player)
                 || !isBlessedItem(player, stack)) {
             return damage;
         }
-        var state = StellarManaHandler.currentState(player);
-        int affordable = Mth.floor(state.mana() * AstralShellItem.DURABILITY_PER_GLIMMER + 1.0E-6);
+        int affordable = Mth.floor(StellarManaHandler.availableGlimmer(player) * AstralShellItem.DURABILITY_PER_GLIMMER + 1.0E-6);
         int prevented = Math.min(damage, affordable);
         if (prevented <= 0) return damage;
         double cost = prevented / AstralShellItem.DURABILITY_PER_GLIMMER;

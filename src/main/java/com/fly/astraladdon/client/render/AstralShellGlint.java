@@ -2,7 +2,6 @@ package com.fly.astraladdon.client.render;
 
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.event.handler.AstralShellHandler;
-import com.fly.astraladdon.common.item.AstralShellItem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -105,7 +104,7 @@ public final class AstralShellGlint {
         if (stack.isEmpty()) return false;
         var client = Minecraft.getInstance();
         Player local = client.player;
-        if (local != null && AstralShellHandler.isBlessedItem(local, stack) && AstralShellItem.isEquipped(local)) {
+        if (local != null && AstralShellHandler.isBlessedItem(local, stack) && AstralShellHandler.hasActiveArmor(local)) {
             return true;
         }
         // Multiplayer support: check Astral Sorcery's equipment reference for other visible players.
@@ -114,7 +113,7 @@ public final class AstralShellGlint {
         var ref = ItemStackEquipmentReference.getEquipmentReference(stack);
         if (ref == null) return false;
         Player owner = level.getPlayerByUUID(ref.getFirst());
-        if (owner == null || owner == local || !AstralShellItem.isEquipped(owner)) return false;
+        if (owner == null || owner == local || !AstralShellHandler.hasActiveArmor(owner)) return false;
         EquipmentSlot slot = ref.getSecond();
         if (slot == null) return false;
         ItemStack equipped = owner.getItemBySlot(slot);

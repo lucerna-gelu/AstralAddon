@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.event.handler;
 
+import com.fly.astraladdon.common.config.CreativeEquipmentRules;
 import com.fly.astraladdon.common.entity.AstralBladeBindings;
 import com.fly.astraladdon.common.entity.AstralBladeCombat;
 import com.fly.astraladdon.common.entity.AstralBladeEntity;
@@ -8,6 +9,7 @@ import com.fly.astraladdon.common.lib.AltarRecipesAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.perk.BladeAttunementPerks;
 import com.fly.astraladdon.common.perk.BladePlayerBonuses;
 import hellfirepvp.astralsorcery.common.component.CrystalAttributesComponent;
@@ -70,6 +72,7 @@ public final class AstralBladeHandler {
         }
         ServerLevel level = player.serverLevel();
         AstralBladeCombat.tickWard(player);
+        if (!canUse(player)) return;
         AstralBladeBindings bindings = AstralBladeBindings.get(level.getServer());
         UUID ownerId = player.getUUID();
         UUID bladeId = bindings.getBlade(ownerId);
@@ -91,13 +94,21 @@ public final class AstralBladeHandler {
         }
         // Keep the existing Q-drop behavior: discard spare blanks, but leave another owner's
         // dropped token available for its owner to recover.
-        if (throwBlade(player, stack, entity.position()) || AstralBladeItem.isUnbound(stack)) {
+        if (canUse(player) && (throwBlade(player, stack, entity.position()) || AstralBladeItem.isUnbound(stack))) {
             event.setCanceled(true);
         }
     }
 
+    public static boolean canUse(ServerPlayer player) {
+        return !CreativeEquipmentRules.requiresCosts(player) || StellarMana.canUseEquipment(player);
+    }
+
     public static boolean throwBlade(ServerPlayer player, ItemStack stack, Vec3 from) {
         if (!stack.is(ItemsAA.ASTRAL_BLADE) || !player.isAlive() || player.isSpectator()) return false;
+        if (!canUse(player)) {
+            player.displayClientMessage(Component.translatable("message.astraladdon.equipment.needs_attunement"), true);
+            return false;
+        }
         var bindings = AstralBladeBindings.get(player.serverLevel().getServer());
         UUID owner = player.getUUID();
         if (AstralBladeItem.isUnbound(stack)) {
@@ -168,7 +179,7 @@ public final class AstralBladeHandler {
     }
 
     public static boolean summonBlade(ServerPlayer player) {
-        if (!player.isAlive() || player.isSpectator()) return false;
+        if (!player.isAlive() || player.isSpectator() || !canUse(player)) return false;
         var bindings = AstralBladeBindings.get(player.serverLevel().getServer());
         UUID owner = player.getUUID();
         if (bindings.getBlade(owner) == null) {

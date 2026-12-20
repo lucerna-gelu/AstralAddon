@@ -1,6 +1,7 @@
 package com.fly.astraladdon;
 
 import com.fly.astraladdon.common.command.CommandsAA;
+import com.fly.astraladdon.common.config.CreativeEquipmentRules;
 import com.fly.astraladdon.common.entity.AstralBladeCombat;
 import com.fly.astraladdon.common.entity.AstralBladeTreasure;
 import com.fly.astraladdon.common.entity.RainySeasonCombat;
@@ -54,6 +55,7 @@ public final class AstralAddon {
         modBus.addListener(NightHunterAimPacket::register);
         modBus.addListener(DataMapsAA::register);
         NeoForge.EVENT_BUS.addListener(CommandsAA::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(CreativeEquipmentRules::onPlayerLogin);
         NeoForge.EVENT_BUS.addListener(AstralBladeHandler::onAltarStart);
         NeoForge.EVENT_BUS.addListener(AstralBladeHandler::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, AstralBladeHandler::onBladeToss);

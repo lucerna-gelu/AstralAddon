@@ -1,8 +1,7 @@
 package com.fly.astraladdon.common.item;
 
 import com.fly.astraladdon.common.entity.RadiancePrismCombat;
-import com.fly.astraladdon.common.lib.AttachmentsAA;
-import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.event.handler.StellarManaHandler;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,15 +25,14 @@ public final class RadiancePrismItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         var stack = player.getItemInHand(hand);
-        if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || !StellarMana.isUnlocked(player)) {
+        if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || !RadiancePrismCombat.canUse(player)) {
             return InteractionResultHolder.fail(stack);
         }
         if (player instanceof ServerPlayer serverPlayer) {
             if (!RadiancePrismCombat.beginChannel(serverPlayer)) {
                 return InteractionResultHolder.fail(stack);
             }
-        } else if (player.getExistingData(AttachmentsAA.STELLAR_MANA).orElse(StellarMana.INITIAL).mana()
-                < RadiancePrismCombat.BEAM_COST) {
+        } else if (StellarManaHandler.availableGlimmer(player) < RadiancePrismCombat.BEAM_COST) {
             return InteractionResultHolder.fail(stack);
         }
         player.startUsingItem(hand);

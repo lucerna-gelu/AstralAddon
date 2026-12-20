@@ -33,6 +33,10 @@ public final class RadiancePrismCombat {
 
     private RadiancePrismCombat() {}
 
+    public static boolean canUse(Player player) {
+        return StellarMana.canUseEquipment(player);
+    }
+
     public static final class CastState {
         private long nextShot;
         private float yaw;
@@ -41,10 +45,10 @@ public final class RadiancePrismCombat {
 
     public static boolean shoot(ServerPlayer player) {
         if (!player.isAlive() || player.isSpectator() || player.isUsingItem()
-                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !StellarMana.isUnlocked(player)) return false;
+                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !canUse(player)) return false;
         var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
         long now = player.serverLevel().getGameTime();
-        if (now < cast.nextShot || StellarManaHandler.currentState(player).mana() < BOLT_COST) return false;
+        if (now < cast.nextShot || StellarManaHandler.availableGlimmer(player) < BOLT_COST) return false;
         var bolt = RadianceBoltProjectile.launch(player);
         if (bolt == null) return false;
         if (!StellarManaHandler.spend(player, BOLT_COST, StellarManaSpendEffect.Style.SPARK_SCATTER)) {
@@ -59,7 +63,7 @@ public final class RadiancePrismCombat {
     }
 
     public static boolean beginChannel(ServerPlayer player) {
-        if (StellarManaHandler.currentState(player).mana() < BEAM_COST) {
+        if (StellarManaHandler.availableGlimmer(player) < BEAM_COST) {
             SoundsAA.playInsufficient(player);
             return false;
         }
@@ -79,7 +83,7 @@ public final class RadiancePrismCombat {
 
     public static void channel(ServerPlayer player, int age) {
         if (!player.isAlive() || player.isSpectator() || player.getUsedItemHand() != InteractionHand.MAIN_HAND
-                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !StellarMana.isUnlocked(player)) {
+                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !canUse(player)) {
             player.stopUsingItem();
             return;
         }

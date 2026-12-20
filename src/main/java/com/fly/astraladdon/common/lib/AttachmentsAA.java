@@ -7,6 +7,7 @@ import com.fly.astraladdon.common.entity.RadiancePrismCombat;
 import com.fly.astraladdon.common.entity.RainySeasonCombat;
 import com.mojang.serialization.Codec;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -21,6 +22,16 @@ public final class AttachmentsAA {
                     .serialize(StellarMana.CODEC).copyOnDeath()
                     .sync((holder, player) -> holder == player, StellarMana.STREAM_CODEC)
                     .build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> CREATIVE_EQUIPMENT_REQUIREMENTS =
+            REGISTER.register("creative_equipment_requirements", () -> AttachmentType.builder(() -> false)
+                    .serialize(Codec.BOOL, required -> required).copyOnDeath()
+                    .sync((holder, player) -> holder instanceof ServerPlayer, ByteBufCodecs.BOOL)
+                    .build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> SHELL_ARMOR_PAID_UNTIL =
+            REGISTER.register("shell_armor_paid_until", () -> AttachmentType.builder(() -> 0L)
+                    .sync(ByteBufCodecs.VAR_LONG).build());
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Float>> STAR_SHIELD =
             REGISTER.register("star_shield", () -> AttachmentType.builder(() -> 0F)
