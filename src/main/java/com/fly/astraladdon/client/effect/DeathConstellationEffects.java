@@ -3,6 +3,7 @@ package com.fly.astraladdon.client.effect;
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.client.render.ConstellationRenderer;
 import com.fly.astraladdon.client.sound.ClientSoundsAA;
+import com.fly.astraladdon.common.event.handler.WhereStarsReturnHandler;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.visual.DeathConstellationEffect;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -69,7 +70,13 @@ public final class DeathConstellationEffects {
         useLevel(Minecraft.getInstance().level);
         if (level == null) return;
         long now = level.getGameTime();
-        DEATHS.values().removeIf(death -> now - (death.layout == null ? death.received : death.started) >= BASE_DURATION * TIME_SCALE);
+        DEATHS.values().removeIf(death -> {
+            long start = death.layout == null ? death.received : death.started;
+            int maxTicks = death.effect.absorberId() >= 0
+                    ? WhereStarsReturnHandler.DETACH_TICKS + 18
+                    : BASE_DURATION * TIME_SCALE;
+            return now - start >= maxTicks;
+        });
     }
 
     private static void useLevel(@Nullable ClientLevel current) {
@@ -185,6 +192,7 @@ public final class DeathConstellationEffects {
         private final long received;
         private long started;
         private boolean captured;
+        private boolean detached;
         @Nullable
         private DeathConstellationLayout layout;
         private List<Spark> sparks = List.of();
@@ -220,11 +228,20 @@ public final class DeathConstellationEffects {
             var shape = layout;
             if (shape == null) return;
             double radius = Mth.clamp(extent * 0.046, 0.027, 0.23);
-            float lineAlpha = 1 - window(age, 10, 17);
-            float flareFade = 1F - easedWindow(age, 13, 21);
-            float starFade = 1F - window(age, 15, 24);
-            float lift = window(age, 11, BASE_DURATION);
+            boolean returning = effect.absorberId() >= 0;
+            float detachAge = WhereStarsReturnHandler.DETACH_TICKS / (float) TIME_SCALE;
+
+            if (returning && !detached && age >= detachAge) {
+                detached = true;
+                handOffToReturn(shape, radius);
+            }
+
+            float lineAlpha = returning ? 1F - window(age, 7.0F, detachAge + 0.5F) : 1 - window(age, 10, 17);
+            float flareFade = returning ? 1F - easedWindow(age, 8.2F, detachAge + 1.2F) : 1F - easedWindow(age, 13, 21);
+            float starFade = returning ? 1F - window(age, detachAge, detachAge + 4.5F) : 1F - window(age, 15, 24);
+            float lift = returning ? 0F : window(age, 11, BASE_DURATION);
             double rise = lift * lift * Mth.clamp(extent * 0.17, 0.16, 0.65);
+
             if (starFade > 0F) {
                 var stars = shape.stars();
                 var positions = new Vec3[stars.size()];
@@ -241,11 +258,13 @@ public final class DeathConstellationEffects {
                             radius, effect.glowColor(), progress, lineAlpha * Math.min(1F, progress * 2F), flare);
                 }
                 for (int i = 0; i < stars.size(); i++) {
+                    if (detached && (i > 0 || effect.absorbMainStar())) continue;
                     var star = stars.get(i);
                     float localAge = age - star.arrival();
                     float alpha = easedWindow(localAge, 0, 1.65F) * starFade;
                     if (alpha <= 0F) continue;
-                    float flare = easedWindow(localAge, 0.52F, 2.8F) * flareFade;
+                    float returnPulse = returning ? easedWindow(age, 7.4F, detachAge) * 0.45F : 0F;
+                    float flare = Mth.clamp(easedWindow(localAge, 0.52F, 2.8F) * flareFade + returnPulse, 0F, 1F);
                     double coreRadius = radius * star.size() * (1 - 0.4 * lift) * (1 + flare * (2.0 / 7.0));
                     ConstellationRenderer.star(vertices, positions[i], right, up, coreRadius, effect.glowColor(), alpha, flare);
                 }
@@ -254,9 +273,22 @@ public final class DeathConstellationEffects {
                 float travel = window(age, spark.starts(), BASE_DURATION);
                 if (travel <= 0 || travel >= 1) continue;
                 Vec3 position = spark.origin().add(spark.drift().scale(travel)).subtract(camera);
-                float alpha = Mth.clamp(travel * 6, 0, 1) * (1 - travel) * 0.77F;
+                float alpha = Mth.clamp(travel * 6, 0, 1) * (1 - travel) * (returning ? 0.52F : 0.77F);
                 ConstellationRenderer.star(vertices, position, right, up, radius * spark.size(), effect.glowColor(), alpha);
             }
+        }
+
+        private void handOffToReturn(DeathConstellationLayout shape, double baseRadius) {
+            var stars = shape.stars();
+            var seeds = new ArrayList<WhereStarsReturnEffects.StarSeed>(stars.size());
+            for (int i = 0; i < stars.size(); i++) {
+                boolean isMain = i == 0;
+                if (isMain && !effect.absorbMainStar()) continue;
+                var star = stars.get(i);
+                seeds.add(new WhereStarsReturnEffects.StarSeed(star.position(), baseRadius * star.size(), isMain));
+            }
+            WhereStarsReturnEffects.spawnFromConstellation(
+                    effect.absorberId(), effect.glowColor(), effect.flightTicks(), shape.center(), seeds);
         }
     }
 

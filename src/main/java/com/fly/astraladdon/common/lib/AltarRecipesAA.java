@@ -16,6 +16,8 @@ public final class AltarRecipesAA {
     public static final ResourceLocation ASTRAL_SHELL = AstralAddon.key("altar/astral_shell");
     public static final ResourceLocation RAINY_SEASON = AstralAddon.key("altar/rainy_season");
     public static final ResourceLocation NIGHT_HUNTER_CROWN = AstralAddon.key("altar/night_hunter_crown");
+    public static final ResourceLocation WHERE_STARS_RETURN = AstralAddon.key("altar/where_stars_return");
+    public static final ResourceLocation STARBLESSED_ANKH = AstralAddon.key("altar/starblessed_ankh");
 
     public static ResourceLocation focus(BladeAttunement star) {
         return AstralAddon.key("altar/astral_blade_focus/" + star.id().getPath());

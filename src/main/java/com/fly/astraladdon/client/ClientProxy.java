@@ -15,6 +15,8 @@ import com.fly.astraladdon.client.effect.RainySeasonEffects;
 import com.fly.astraladdon.client.effect.StarShieldEffects;
 import com.fly.astraladdon.client.effect.StarShieldOrbit;
 import com.fly.astraladdon.client.effect.StarlightArrowTrail;
+import com.fly.astraladdon.client.effect.WhereStarsReturnEffects;
+import com.fly.astraladdon.client.event.handler.BladeInputHandler;
 import com.fly.astraladdon.client.gui.StellarManaHud;
 import com.fly.astraladdon.client.gui.StellarShieldHud;
 import com.fly.astraladdon.client.lib.CustomModelsAA;
@@ -52,6 +54,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
@@ -64,6 +67,11 @@ import java.io.IOException;
 public final class ClientProxy {
 
     private ClientProxy() {}
+
+    @SubscribeEvent
+    public static void registerKeyMappings(RegisterKeyMappingsEvent event) {
+        event.register(BladeInputHandler.RECALL);
+    }
 
     @SubscribeEvent
     public static void registerVisualEffects(FMLClientSetupEvent event) {
@@ -93,6 +101,7 @@ public final class ClientProxy {
         StellarManaHud.clear();
         StellarShieldHud.clear();
         DroppedEquipmentEffects.clear();
+        WhereStarsReturnEffects.clear();
     }
 
     @SubscribeEvent
@@ -149,6 +158,7 @@ public final class ClientProxy {
     public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
         AstralShellGlint.registerRenderBuffers(event);
         DroppedEquipmentRenderer.registerBuffers(event);
+        WhereStarsReturnEffects.registerBuffers(event);
     }
 
     @SubscribeEvent

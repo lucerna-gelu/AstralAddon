@@ -15,6 +15,12 @@
     "subtitle": "subtitle.astraladdon.radiance_prism.beam_focus",
     "sounds": []
   },
+  "radiance_prism.target_acquire": {
+    "sounds": []
+  },
+  "radiance_prism.target_switch": {
+    "sounds": []
+  },
   "radiance_prism.beam_loop": {
     "subtitle": "subtitle.astraladdon.radiance_prism.beam_loop",
     "sounds": []
@@ -201,6 +207,18 @@
   },
   "starlight_arrow.dissolve": {
     "subtitle": "subtitle.astraladdon.starlight_arrow.dissolve",
+    "sounds": []
+  },
+  "where_stars_return.glimmer": {
+    "subtitle": "subtitle.astraladdon.where_stars_return.glimmer",
+    "sounds": []
+  },
+  "where_stars_return.star": {
+    "subtitle": "subtitle.astraladdon.where_stars_return.star",
+    "sounds": []
+  },
+  "starblessed_ankh.transmute": {
+    "subtitle": "subtitle.astraladdon.starblessed_ankh.transmute",
     "sounds": []
   }
 }

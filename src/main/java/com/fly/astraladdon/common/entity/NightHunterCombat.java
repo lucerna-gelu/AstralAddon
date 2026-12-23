@@ -130,8 +130,8 @@ public final class NightHunterCombat {
             return;
         }
         if (rainOrigin(player, target.getBoundingBox().getCenter(), DOWN, 7) == null) return;
-        if (!StellarManaHandler.spend(
-                player, VOLLEY_COST_PER_TICK, StellarManaSpendEffect.Style.QUIET_FADE)) {
+        var hudStyle = now % 6 == 0 ? StellarManaSpendEffect.Style.STAR_DRIZZLE : null;
+        if (!StellarManaHandler.spend(player, VOLLEY_COST_PER_TICK, hudStyle)) {
             cast.clearAim();
             return;
         }

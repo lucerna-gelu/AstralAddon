@@ -112,7 +112,12 @@ public final class AstralBladeItem extends Item {
                     : Component.translatable("item.astraladdon.astral_blade.owner", name);
             tooltip.add(line.withStyle(ChatFormatting.AQUA));
         }
-        tooltip.add(Component.translatable("item.astraladdon.astral_blade.release").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("item.astraladdon.astral_blade.release",
+                Component.keybind("key.attack"), Component.keybind("key.use"), Component.keybind("key.drop"))
+                .withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("item.astraladdon.astral_blade.recall",
+                Component.keybind(AstralBladeHandler.RECALL_KEY), Component.keybind("key.use"))
+                .withStyle(ChatFormatting.GRAY));
     }
 
     @Override

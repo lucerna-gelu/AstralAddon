@@ -18,12 +18,18 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 public final class StellarManaHandler {
     private static final int RECOVERY_INTERVAL = 5;
+    private static final int QUIET_FADE_COOLDOWN_TICKS = 8;
     private static final double GLIMMER_NIGHT_RECOVERY = 0.75;
     private static final double GLIMMER_BASE_RECOVERY = 0.25;
     private static final double STAR_NIGHT_RECOVERY = GLIMMER_NIGHT_RECOVERY / StellarMana.MANA_PER_STAR;
     private static final double STAR_BASE_RECOVERY = GLIMMER_BASE_RECOVERY / StellarMana.MANA_PER_STAR;
+    private static final Map<UUID, Long> QUIET_FADE_COOLDOWN = new HashMap<>();
 
     private StellarManaHandler() {}
 
@@ -48,6 +54,8 @@ public final class StellarManaHandler {
             updated = updated.withStarsInCurrentOrder(updated.stars() + (underStars ? STAR_NIGHT_RECOVERY : STAR_BASE_RECOVERY));
             if (Mth.floor(updated.stars()) > Mth.floor(state.stars())) {
                 SoundsAA.playPersonal(player, SoundsAA.STELLAR_MANA_STAR_RESTORE, SoundSource.PLAYERS, 0.45F, 1.0F);
+                new StellarManaSpendEffect(StellarManaSpendEffect.Style.STAR_REKINDLE,
+                        state.stars(), updated.stars(), updated.starCapacity(), updated.skyOrderSeed()).sendEffect(player);
             }
         }
         player.setData(AttachmentsAA.STELLAR_MANA, updated);
@@ -143,16 +151,59 @@ public final class StellarManaHandler {
         return amount;
     }
 
+    public static double restoreGlimmer(ServerPlayer player, double amount) {
+        if (!(amount > 0) || !StellarMana.isUnlocked(player)) return 0;
+        var state = currentState(player);
+        if (state.mana() + 1.0E-6 >= state.capacity()) return 0;
+        double next = Math.min(state.capacity(), state.mana() + amount);
+        double gained = next - state.mana();
+        if (gained <= 1.0E-6) return 0;
+        var updated = state.withManaInCurrentOrder(next);
+        player.setData(AttachmentsAA.STELLAR_MANA, updated);
+        new StellarManaSpendEffect(StellarManaSpendEffect.Style.GLIMMER_RETURN,
+                state.mana(), next, updated.capacity(), updated.glimmerOrderSeed()).sendEffect(player);
+        return gained;
+    }
+
+    public static double restoreStars(ServerPlayer player, double amount) {
+        if (!(amount > 0) || !StellarMana.isUnlocked(player)) return 0;
+        var state = currentState(player);
+        if (state.stars() + 1.0E-6 >= state.starCapacity()) return 0;
+        double next = Math.min(state.starCapacity(), state.stars() + amount);
+        double gained = next - state.stars();
+        if (gained <= 1.0E-6) return 0;
+        var updated = state.withStarsInCurrentOrder(next);
+        player.setData(AttachmentsAA.STELLAR_MANA, updated);
+        if (Mth.floor(next) > Mth.floor(state.stars())) {
+            SoundsAA.playPersonal(player, SoundsAA.STELLAR_MANA_STAR_RESTORE, SoundSource.PLAYERS, 0.45F, 1.0F);
+        }
+        new StellarManaSpendEffect(StellarManaSpendEffect.Style.STAR_REKINDLE,
+                state.stars(), next, updated.starCapacity(), updated.skyOrderSeed()).sendEffect(player);
+        return gained;
+    }
+
     private static void applySpend(ServerPlayer player, StellarMana state, double amount,
                                    boolean delayRecovery, StellarManaSpendEffect.Style style) {
         double remaining = state.mana() - amount;
         var spent = state.withMana(remaining, player.getRandom());
         if (delayRecovery) spent = spent.delayRecovery(player.level().getGameTime());
         player.setData(AttachmentsAA.STELLAR_MANA, spent);
-        if (style != null && style != StellarManaSpendEffect.Style.QUIET_FADE) {
+        if (style != null && canSendSpendStyle(player, style)) {
             new StellarManaSpendEffect(style, state.mana(), spent.mana(), spent.capacity(), spent.glimmerOrderSeed())
                     .sendEffect(player);
         }
+    }
+
+    private static boolean canSendSpendStyle(ServerPlayer player, StellarManaSpendEffect.Style style) {
+        if (style != StellarManaSpendEffect.Style.QUIET_FADE) return true;
+        long now = player.serverLevel().getGameTime();
+        Long last = QUIET_FADE_COOLDOWN.get(player.getUUID());
+        if (last != null && now >= last && now - last < QUIET_FADE_COOLDOWN_TICKS) return false;
+        if (QUIET_FADE_COOLDOWN.size() > 64) {
+            QUIET_FADE_COOLDOWN.values().removeIf(t -> now - t >= QUIET_FADE_COOLDOWN_TICKS);
+        }
+        QUIET_FADE_COOLDOWN.put(player.getUUID(), now);
+        return true;
     }
 
     private static void applyStarSpend(ServerPlayer player, StellarMana state, double amount,

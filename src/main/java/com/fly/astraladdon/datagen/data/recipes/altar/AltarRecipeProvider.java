@@ -47,6 +47,8 @@ public final class AltarRecipeProvider {
         output.accept(AltarRecipesAA.ASTRAL_SHELL, astralShell(), null);
         output.accept(AltarRecipesAA.RAINY_SEASON, rainySeason(), null);
         output.accept(AltarRecipesAA.NIGHT_HUNTER_CROWN, nightHunterCrown(), null);
+        output.accept(AltarRecipesAA.WHERE_STARS_RETURN, whereStarsReturn(), null);
+        output.accept(AltarRecipesAA.STARBLESSED_ANKH, starblessedAnkh(), null);
         for (var star : BladeAttunement.values()) {
             output.accept(AltarRecipesAA.focus(star), recipe(ItemsAA.ASTRAL_BLADE.get(), Optional.of(star), List.of()), null);
         }
@@ -157,6 +159,44 @@ public final class AltarRecipeProvider {
                 List.of("FAF", "MDM", " M "), EMPTY_RELAYS);
         return new AltarRecipe(TileAltar.AltarType.RESONANCE, grid, List.of(ItemsAA.NIGHT_HUNTER_CROWN.toStack()),
                 Optional.empty(), 0F, 100, true, false, Set.of(), List.of(), List.of(), List.of(),
+                defaultEffects(), List.of());
+    }
+
+    private static AltarRecipe whereStarsReturn() {
+        var grid = AltarRecipeGrid.create(Map.of(
+                'M', IngredientBridge.of(Ingredient.of(TagsAS.Items.INGOTS_STARMETAL)),
+                'R', IngredientBridge.of(Ingredient.of(ItemsAS.RESONATING_GEM.get())),
+                'L', IngredientBridge.of(Ingredient.of(ItemsAS.GLASS_LENS.get())),
+                'A', IngredientBridge.of(Ingredient.of(ItemsAS.AQUAMARINE.get())),
+                'G', IngredientBridge.of(Ingredient.of(Tags.Items.INGOTS_GOLD)),
+                'D', IngredientBridge.of(Ingredient.of(ItemsAS.STARDUST.get()))),
+                List.of("LML", "MRM", "AMA"),
+                List.of("GDADG", "DMLMD", "AL LA", "DMLMD", "GDADG"));
+        var stardust = new SizedIngredient(Ingredient.of(ItemsAS.STARDUST.get()), 1);
+        var aquamarine = new SizedIngredient(Ingredient.of(ItemsAS.AQUAMARINE.get()), 1);
+        return new AltarRecipe(TileAltar.AltarType.LUMINANCE, grid, List.of(ItemsAA.WHERE_STARS_RETURN.toStack()),
+                Optional.empty(), 0F, 100, true, false, Set.of(), List.of(),
+                starlightBuckets(2), List.of(stardust, aquamarine, stardust, aquamarine),
+                defaultEffects(), List.of());
+    }
+
+    private static AltarRecipe starblessedAnkh() {
+        var grid = AltarRecipeGrid.create(Map.of(
+                'E', IngredientBridge.of(Ingredient.of(ItemsAS.SHIFTING_STAR_AEVITAS.get())),
+                'V', IngredientBridge.of(Ingredient.of(ItemsAS.SHIFTING_STAR_VICIO.get())),
+                'M', IngredientBridge.of(Ingredient.of(TagsAS.Items.INGOTS_STARMETAL)),
+                'R', IngredientBridge.of(Ingredient.of(ItemsAS.RESONATING_GEM.get())),
+                'A', IngredientBridge.of(Ingredient.of(ItemsAS.AQUAMARINE.get())),
+                'G', IngredientBridge.of(Ingredient.of(Tags.Items.INGOTS_GOLD)),
+                'D', IngredientBridge.of(Ingredient.of(ItemsAS.STARDUST.get()))),
+                List.of("MGM", "ERV", "MAM"),
+                List.of("GDADG", "DMRMD", "AG GA", "DMRMD", "GDADG"));
+        var stardust = new SizedIngredient(Ingredient.of(ItemsAS.STARDUST.get()), 1);
+        var gem = new SizedIngredient(Ingredient.of(ItemsAS.RESONATING_GEM.get()), 1);
+        var aquamarine = new SizedIngredient(Ingredient.of(ItemsAS.AQUAMARINE.get()), 1);
+        return new AltarRecipe(TileAltar.AltarType.LUMINANCE, grid, List.of(ItemsAA.STARBLESSED_ANKH.toStack()),
+                Optional.empty(), 0F, 100, true, false, Set.of(), List.of(),
+                starlightBuckets(4), List.of(stardust, gem, aquamarine, stardust, gem, aquamarine),
                 defaultEffects(), List.of());
     }
 

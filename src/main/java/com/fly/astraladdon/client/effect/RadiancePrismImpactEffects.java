@@ -68,7 +68,8 @@ final class RadiancePrismImpactEffects {
 
     private static RadianceBeamPath interpolate(RadianceBeamPath from, RadianceBeamPath to, float partial) {
         return new RadianceBeamPath(from.origin().lerp(to.origin(), partial),
-                from.aim().lerp(to.aim(), partial).normalize(), Mth.lerp(partial, from.age(), to.age()));
+                from.aim().lerp(to.aim(), partial).normalize(), Mth.lerp(partial, from.age(), to.age()),
+                Mth.lerp(partial, from.limit(), to.limit()));
     }
 
     private static void spark(BlockHitResult hit, boolean focused, RandomSource random) {

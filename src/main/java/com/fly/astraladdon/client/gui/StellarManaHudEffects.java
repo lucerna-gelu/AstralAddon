@@ -21,7 +21,10 @@ final class StellarManaHudEffects {
     private static final int SIPHON_TOTAL_TICKS = 12;
     private static final int DRIZZLE_TOTAL_TICKS = 14;
     private static final int SHIELD_TOTAL_TICKS = 11;
+    private static final int PURIFY_TOTAL_TICKS = 13;
     private static final int QUIET_TOTAL_TICKS = 8;
+    private static final int RETURN_TOTAL_TICKS = 13;
+    private static final int REKINDLE_TOTAL_TICKS = 18;
 
     private static final StarBurst[] STAR_BURSTS = new StarBurst[StellarMana.MAX_DISPLAY_STARS];
     private static final List<GlimmerEffect> GLIMMER_EFFECTS = new ArrayList<>();
@@ -78,6 +81,8 @@ final class StellarManaHudEffects {
                 case SPARK_SCATTER -> drawSparkScatter(gui, originX, originY, effect, age);
                 case STREAM_SIPHON -> drawStreamSiphon(gui, originX, originY, effect, age);
                 case STAR_DRIZZLE -> drawStarDrizzle(gui, originX, originY, effect, age);
+                case GLIMMER_RETURN -> drawGlimmerReturn(gui, originX, originY, effect, age);
+                case PURIFY_BLOOM -> drawPurifyBloom(gui, originX, originY, effect, age);
                 case QUIET_FADE -> drawQuietFade(gui, originX, originY, effect, age);
                 default -> {}
             }
@@ -96,6 +101,7 @@ final class StellarManaHudEffects {
             case STAR_COLLAPSE -> drawCollapseDust(gui, x, y, burst, age);
             case STAR_SHATTER -> drawShatterRays(gui, x, y, burst, age);
             case STAR_RIPPLE -> drawRippleRing(gui, x, y, burst, age);
+            case STAR_REKINDLE -> drawStarRekindle(gui, x, y, burst, age);
             default -> {}
         }
     }
@@ -126,6 +132,13 @@ final class StellarManaHudEffects {
                 float fade = 1F - pulse;
                 int size = 6 + Math.round(11 * fade * burst.strength());
                 drawFourPointStar(gui, x, y, size, 0.84F, 0.92F, 1F, fade * fade * 0.85F * burst.strength());
+            }
+            case STAR_REKINDLE -> {
+                float p = (age - 3F) / 10F;
+                if (p <= 0F || p >= 1F) return;
+                float env = Mth.sin(p * Mth.PI);
+                int size = 6 + Math.round(13 * env * burst.strength());
+                drawFourPointStar(gui, x, y, size, 0.94F, 0.97F, 1F, env * 0.92F * burst.strength());
             }
             default -> {}
         }
@@ -206,6 +219,120 @@ final class StellarManaHudEffects {
                 int py = originY + anchor.y() + Math.round(dropY * t);
                 int color = seg == 0 ? 0xF4FAFF : (seg == 1 ? 0x8BE8FF : 0x9B8BFF);
                 pixel(gui, px, py, segAlpha << 24 | color);
+            }
+        }
+    }
+
+    private static void drawGlimmerReturn(GuiGraphics gui, int originX, int originY, GlimmerEffect effect, float age) {
+        float p = Mth.clamp(age / RETURN_TOTAL_TICKS, 0F, 1F);
+        float glide = Mth.clamp(age / 7.5F, 0F, 1F);
+        float remain = 1F - glide;
+        float ease = remain * remain;
+        int trailAlpha = (int) (215 * effect.strength() * Math.min(1F, age / 2F) * (1F - p * 0.65F));
+        int glintAlpha = age > 5.5F ? (int) (235 * effect.strength() * (1F - Mth.clamp((age - 5.5F) / (RETURN_TOTAL_TICKS - 5.5F), 0F, 1F))) : 0;
+        for (int a = 0; a < effect.anchors().size(); a++) {
+            var anchor = effect.anchors().get(a);
+            int cx = originX + anchor.x();
+            int cy = originY + anchor.y();
+            if (glide < 1F && trailAlpha > 4) {
+                int hash = effect.seed() ^ (a * 167);
+                float angle = (hash & 255) / 255F * Mth.TWO_PI;
+                float startDist = 5.0F + ((hash >> 8) & 3);
+                float dx = Mth.cos(angle) * startDist * ease;
+                float dy = Mth.sin(angle) * startDist * ease - 2.0F * ease;
+                int px = cx + Math.round(dx);
+                int py = cy + Math.round(dy);
+                int color = (a & 1) == 0 ? 0xA8ECFF : 0xF4E2A0;
+                pixel(gui, px, py, trailAlpha << 24 | color);
+                int tailAlpha = trailAlpha / 2;
+                if (tailAlpha > 4) {
+                    pixel(gui, cx + Math.round(dx * 1.28F), cy + Math.round(dy * 1.28F), tailAlpha << 24 | 0xC8B8FF);
+                }
+            }
+            if (glintAlpha > 8) {
+                int core = glintAlpha << 24 | 0xF7FBFF;
+                int wing = (glintAlpha / 2) << 24 | 0x9EE8FF;
+                pixel(gui, cx, cy, core);
+                pixel(gui, cx - 1, cy, wing);
+                pixel(gui, cx + 1, cy, wing);
+                pixel(gui, cx, cy - 1, wing);
+                pixel(gui, cx, cy + 1, wing);
+            }
+        }
+    }
+
+    private static void drawStarRekindle(GuiGraphics gui, int x, int y, StarBurst burst, float age) {
+        float gather = Mth.clamp(age / 7.5F, 0F, 1F);
+        float gatherAlpha = (1F - gather * 0.45F) * Math.min(1F, age / 2F);
+        int dustAlpha = (int) (220 * burst.strength() * gatherAlpha);
+        if (gather < 1F && dustAlpha > 4) {
+            float inv = 1F - gather;
+            float distScale = inv * inv;
+            for (int i = 0; i < 8; i++) {
+                float angle = burst.phase() + i * (Mth.TWO_PI / 8F) + gather * 1.35F;
+                float dist = 1.0F + distScale * (8.5F + (i % 3) * 2.5F);
+                int dx = Math.round(Mth.cos(angle) * dist);
+                int dy = Math.round(Mth.sin(angle) * dist * 0.85F);
+                int color = i % 3 == 0 ? 0xFFF4CE : (i % 3 == 1 ? 0x9CE8FF : 0xCCB8FF);
+                pixel(gui, x + dx, y + dy, dustAlpha << 24 | color);
+            }
+        }
+        if (age > 5.5F) {
+            float p = Mth.clamp((age - 5.5F) / (REKINDLE_TOTAL_TICKS - 5.5F), 0F, 1F);
+            float fade = 1F - p;
+            int ringAlpha = (int) (185 * burst.strength() * fade * fade);
+            if (ringAlpha > 4) {
+                float radius = 2.0F + (1F - fade * fade) * 11.5F * burst.strength();
+                int segments = 18;
+                for (int i = 0; i < segments; i++) {
+                    float angle = burst.phase() + i * (Mth.TWO_PI / segments);
+                    int dx = Math.round(Mth.cos(angle) * radius);
+                    int dy = Math.round(Mth.sin(angle) * radius * 0.85F);
+                    pixel(gui, x + dx, y + dy, ringAlpha << 24 | (i % 2 == 0 ? 0xF2F9FF : 0x9AE4FF));
+                }
+            }
+        }
+    }
+
+    private static void drawPurifyBloom(GuiGraphics gui, int originX, int originY, GlimmerEffect effect, float age) {
+        float p = Mth.clamp(age / PURIFY_TOTAL_TICKS, 0F, 1F);
+        float fade = 1F - p;
+        float bloom = 1F - fade * fade;
+        int crossAlpha = age < 6.5F
+                ? (int) (235 * effect.strength() * Math.min(1F, age / 1.5F) * (1F - age / 6.5F))
+                : 0;
+        int moteAlpha = (int) (205 * effect.strength() * Math.min(1F, age / 2F) * fade * fade);
+        for (int a = 0; a < effect.anchors().size(); a++) {
+            var anchor = effect.anchors().get(a);
+            int cx = originX + anchor.x();
+            int cy = originY + anchor.y();
+            if (crossAlpha > 6) {
+                int reach = age > 2.2F ? 2 : 1;
+                int core = crossAlpha << 24 | 0xEEFFF8;
+                int emerald = (int) (crossAlpha * 0.85F) << 24 | 0x6BF2BE;
+                int cyan = (int) (crossAlpha * 0.55F) << 24 | 0x7CE6FF;
+                pixel(gui, cx, cy, core);
+                pixel(gui, cx - 1, cy, emerald);
+                pixel(gui, cx + 1, cy, emerald);
+                pixel(gui, cx, cy - 1, emerald);
+                pixel(gui, cx, cy + 1, emerald);
+                if (reach == 2 && cyan >>> 24 > 6) {
+                    pixel(gui, cx - 2, cy, cyan);
+                    pixel(gui, cx + 2, cy, cyan);
+                    pixel(gui, cx, cy - 2, cyan);
+                    pixel(gui, cx, cy + 2, cyan);
+                }
+            }
+            if (moteAlpha > 4) {
+                for (int i = 0; i < 2; i++) {
+                    int hash = effect.seed() ^ (a * 149 + i * 263);
+                    float swirl = ((hash & 255) / 255F) * Mth.TWO_PI + bloom * 2.2F;
+                    float radius = 1.2F + bloom * (2.6F + ((hash >> 8) & 1) * 1.1F);
+                    int dx = Math.round(Mth.cos(swirl) * radius);
+                    int dy = Math.round(-bloom * (4.2F + i * 1.8F) + Mth.sin(swirl) * 0.8F);
+                    int color = i == 0 ? 0x6BF2BE : 0x7CE6FF;
+                    pixel(gui, cx + dx, cy + dy, moteAlpha << 24 | color);
+                }
             }
         }
     }
@@ -347,6 +474,8 @@ final class StellarManaHudEffects {
                 case STREAM_SIPHON -> SIPHON_TOTAL_TICKS;
                 case STAR_DRIZZLE -> DRIZZLE_TOTAL_TICKS;
                 case SHIELD_WEAVE -> SHIELD_TOTAL_TICKS;
+                case PURIFY_BLOOM -> PURIFY_TOTAL_TICKS;
+                case GLIMMER_RETURN -> RETURN_TOTAL_TICKS;
                 case QUIET_FADE -> QUIET_TOTAL_TICKS;
                 default -> SPARK_TOTAL_TICKS;
             };
@@ -362,6 +491,7 @@ final class StellarManaHudEffects {
             return switch (style) {
                 case STAR_SHATTER -> SHATTER_TOTAL_TICKS;
                 case STAR_RIPPLE -> RIPPLE_TOTAL_TICKS;
+                case STAR_REKINDLE -> REKINDLE_TOTAL_TICKS;
                 default -> COLLAPSE_TOTAL_TICKS;
             };
         }

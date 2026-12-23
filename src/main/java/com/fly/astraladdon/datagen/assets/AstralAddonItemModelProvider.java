@@ -33,6 +33,8 @@ public final class AstralAddonItemModelProvider extends ItemModelProvider {
         singleTexture("astral_shell", mcLoc("item/generated"), "layer0", modLoc("item/astral_shell"));
         singleTexture("night_hunter_crown", mcLoc("item/generated"), "layer0", modLoc("item/night_hunter_crown"));
         singleTexture("starlight_arrow", mcLoc("item/generated"), "layer0", modLoc("item/starlight_arrow"));
+        singleTexture("where_stars_return", mcLoc("item/generated"), "layer0", modLoc("item/where_stars_return"));
+        singleTexture("starblessed_ankh", mcLoc("item/generated"), "layer0", modLoc("item/starblessed_ankh"));
 
         // Composite mirror model: 100% opaque extruded white-gold frame + single-slab translucent milky lens
         // so the lens never gets pixel-extruded internal cuboid seams or front/back parallax ghosting.

@@ -234,7 +234,9 @@ public final class DroppedEquipmentRenderer {
         GOSSAMER(0xDEC6FF, 0x77BAFF, 0.40, 0.25F, 0.075F),
         CROWN(0xFFBF69, 0xBC82FF, 0.34, 0.58F, 0.106F),
         BOTTLE(0xFFE898, 0xFF9B64, 0.34, 0.38F, 0.100F),
-        ARROW(0xC5E5FF, 0x6C9DFF, 0.26, 0.91F, 0.135F);
+        ARROW(0xC5E5FF, 0x6C9DFF, 0.26, 0.91F, 0.135F),
+        STARHAVEN(0x9CE8FF, 0xF2D98D, 0.35, 0.44F, 0.088F),
+        ANKH(0x6BF2BE, 0x7CE6FF, 0.35, 0.42F, 0.092F);
 
         private final int primary;
         private final int secondary;
@@ -259,6 +261,8 @@ public final class DroppedEquipmentRenderer {
             if (item == ItemsAA.NIGHT_HUNTER_CROWN.get()) return CROWN;
             if (item == ItemsAA.BOTTLED_STARS.get()) return BOTTLE;
             if (item == ItemsAA.STARLIGHT_ARROW.get()) return ARROW;
+            if (item == ItemsAA.WHERE_STARS_RETURN.get()) return STARHAVEN;
+            if (item == ItemsAA.STARBLESSED_ANKH.get()) return ANKH;
             return null;
         }
     }

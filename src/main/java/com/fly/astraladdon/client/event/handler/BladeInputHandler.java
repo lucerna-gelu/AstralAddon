@@ -1,8 +1,13 @@
 package com.fly.astraladdon.client.event.handler;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
 import com.fly.astraladdon.common.lib.ItemsAA;
+import com.fly.astraladdon.common.network.BladeRecallPacket;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -10,11 +15,20 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
 public final class BladeInputHandler {
+    public static final KeyMapping RECALL = new KeyMapping(AstralBladeHandler.RECALL_KEY, KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT, "key.categories.astraladdon");
+    private static final int RECALL_REFRESH_INTERVAL = 10;
     private static boolean attackHeld;
     private static boolean useHeld;
+    private static boolean recallHeld;
+    private static int nextRecallRefresh;
+    private static LocalPlayer recallPlayer;
 
     private BladeInputHandler() {}
 
@@ -46,5 +60,17 @@ public final class BladeInputHandler {
         var client = Minecraft.getInstance();
         if (client.player == null || !client.options.keyAttack.isDown()) attackHeld = false;
         if (client.player == null || !client.options.keyUse.isDown()) useHeld = false;
+        if (client.player != recallPlayer) {
+            recallPlayer = client.player;
+            recallHeld = false;
+        }
+        if (recallPlayer == null || client.getConnection() == null) return;
+        boolean held = client.screen == null && client.isWindowActive() && recallPlayer.isAlive()
+                && !recallPlayer.isSpectator() && !RECALL.isUnbound() && RECALL.isDown();
+        if (held != recallHeld || held && recallPlayer.tickCount >= nextRecallRefresh) {
+            recallHeld = held;
+            nextRecallRefresh = recallPlayer.tickCount + RECALL_REFRESH_INTERVAL;
+            PacketDistributor.sendToServer(new BladeRecallPacket(held));
+        }
     }
 }

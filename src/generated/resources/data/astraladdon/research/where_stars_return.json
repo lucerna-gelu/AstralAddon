@@ -1,0 +1,35 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:where_stars_return",
+  "lookupIndexItems": [
+    "astraladdon:where_stars_return"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.where_stars_return.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/where_stars_return",
+      "recipe_type": "astralsorcery:altar_crafting"
+    }
+  ],
+  "posX": 2.0,
+  "posY": 3.5,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:where_stars_return"
+    }
+  ],
+  "tier": "luminance"
+}

@@ -1,6 +1,7 @@
 package com.fly.astraladdon.client.gui;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.effect.WhereStarsReturnEffects;
 import com.fly.astraladdon.client.render.StellarManaSky;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
@@ -62,16 +63,20 @@ public final class StellarManaHud {
         Style style = spend.style();
 
         if (style.isStarPool()) {
+            boolean restoring = style == Style.STAR_REKINDLE;
+            if (restoring) WhereStarsReturnEffects.onLocalManaRestored(true);
             var state = new StellarMana(0, StellarMana.INITIAL_CAPACITY, spend.after(), spend.capacity(),
                     false, 0, 0, spend.orderSeed(), 0, false);
             int starCount = state.displayedStars();
             boolean triggered = false;
             for (int site = 0; site < starCount; site++) {
                 int rank = StellarManaSky.hudStarRank(state, site);
-                float loss = state.starLoss(spend.before(), spend.after(), rank);
-                if (loss > 0) {
+                float delta = restoring
+                        ? Math.max(0F, state.starCharge(spend.after(), rank) - state.starCharge(spend.before(), rank))
+                        : state.starLoss(spend.before(), spend.after(), rank);
+                if (delta > 0) {
                     StellarManaHudEffects.triggerStar(site, style, player.tickCount, spend.capacity(),
-                            Mth.clamp(Mth.sqrt(loss), 0.55F, 1F), random);
+                            Mth.clamp(Mth.sqrt(delta), 0.55F, 1F), random);
                     triggered = true;
                 }
             }
@@ -81,19 +86,23 @@ public final class StellarManaHud {
             return;
         }
 
-        double loss = Math.max(0, spend.before() - spend.after());
-        if (loss <= 0) return;
+        boolean restoringGlimmer = style == Style.GLIMMER_RETURN;
+        if (restoringGlimmer) WhereStarsReturnEffects.onLocalManaRestored(false);
+        double delta = restoringGlimmer
+                ? Math.max(0, spend.after() - spend.before())
+                : Math.max(0, spend.before() - spend.after());
+        if (delta <= 0) return;
         int visualCount = hudGlimmerCount(spend.capacity());
         var order = glimmerOrder(visualCount, spend.orderSeed());
-        double beforeLit = Mth.clamp(spend.before() * visualCount / spend.capacity(), 0.0, visualCount);
-        double afterLit = Mth.clamp(spend.after() * visualCount / spend.capacity(), 0.0, visualCount);
+        double lowLit = Mth.clamp(Math.min(spend.before(), spend.after()) * visualCount / spend.capacity(), 0.0, visualCount);
+        double highLit = Mth.clamp(Math.max(spend.before(), spend.after()) * visualCount / spend.capacity(), 0.0, visualCount);
 
-        int highest = Math.min(visualCount - 1, Mth.ceil(beforeLit) - 1);
-        int lowest = Math.max(0, Mth.floor(afterLit));
+        int highest = Math.min(visualCount - 1, Mth.ceil(highLit) - 1);
+        int lowest = Math.max(0, Mth.floor(lowLit));
         var anchors = new ArrayList<GlimmerDot>();
         int maxAnchors = switch (style) {
             case STREAM_SIPHON, QUIET_FADE -> 3;
-            case STAR_DRIZZLE -> 4;
+            case STAR_DRIZZLE, GLIMMER_RETURN, PURIFY_BLOOM -> 4;
             case SHIELD_WEAVE -> 5;
             default -> 6;
         };
@@ -106,11 +115,11 @@ public final class StellarManaHud {
             }
         }
         if (anchors.isEmpty() && visualCount > 0) {
-            int fallbackRank = Mth.clamp(Mth.floor(afterLit), 0, visualCount - 1);
+            int fallbackRank = Mth.clamp(Mth.floor(restoringGlimmer ? highLit : lowLit), 0, visualCount - 1);
             anchors.add(order.dotByRank()[fallbackRank]);
         }
 
-        float strength = Mth.clamp((float) Math.sqrt(loss / 14.0), 0.42F, 1F);
+        float strength = Mth.clamp((float) Math.sqrt(delta / 14.0), 0.42F, 1F);
         StellarManaHudEffects.triggerGlimmer(style, player.tickCount, strength, random.nextInt(), anchors);
     }
 

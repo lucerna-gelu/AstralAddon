@@ -12,6 +12,7 @@ public final class DeathConstellationHandler {
     private static final int PRISM_GLOW = 0xFFC85A;
     private static final int STAR_RAIN_GLOW = 0x8BE8FF;
     private static final int STARLIGHT_ARROW_GLOW = 0xB49AFF;
+    private static final int BOTTLED_STAR_GLOW = 0xFFE898;
 
     private DeathConstellationHandler() {}
 
@@ -29,9 +30,16 @@ public final class DeathConstellationHandler {
         } else if (source.is(DamageTypesAA.VOLLEY_ARROW) || source.getDirectEntity() instanceof StarlightArrowProjectile) {
             // Focus uses the vanilla arrow damage type, with the star arrow as the direct entity.
             glowColor = STARLIGHT_ARROW_GLOW;
+        } else if (source.is(DamageTypesAA.BOTTLED_STAR)) {
+            glowColor = BOTTLED_STAR_GLOW;
         } else {
             return;
         }
-        DeathConstellationEffect.send(victim, glowColor);
+        var claim = WhereStarsReturnHandler.claim(victim, source);
+        if (claim != null) {
+            DeathConstellationEffect.send(victim, glowColor, claim.absorber(), claim.flightTicks(), claim.absorbMainStar());
+        } else {
+            DeathConstellationEffect.send(victim, glowColor);
+        }
     }
 }

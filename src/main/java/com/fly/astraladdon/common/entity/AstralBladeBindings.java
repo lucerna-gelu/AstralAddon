@@ -19,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.saveddata.SavedData;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,6 +31,8 @@ public final class AstralBladeBindings extends SavedData {
     private static final Factory<AstralBladeBindings> FACTORY =
             new Factory<>(AstralBladeBindings::new, AstralBladeBindings::load);
     private final Map<UUID, Binding> blades = new HashMap<>();
+    // ServerLevel only exposes tracked entities. Keep a reference while the blade is still registered in a hidden chunk.
+    private final Map<UUID, WeakReference<AstralBladeEntity>> activeEntities = new HashMap<>();
 
     public static AstralBladeBindings get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "astraladdon_blade_bindings");
@@ -45,6 +48,21 @@ public final class AstralBladeBindings extends SavedData {
     public UUID getStowedItem(UUID ownerId) {
         Binding binding = blades.get(ownerId);
         return binding == null ? null : binding.stowedItem();
+    }
+
+    @Nullable
+    public AstralBladeEntity getActiveEntity(UUID bladeId) {
+        var reference = activeEntities.get(bladeId);
+        AstralBladeEntity blade = reference == null ? null : reference.get();
+        if (blade == null || blade.isRemoved()) {
+            activeEntities.remove(bladeId);
+            return null;
+        }
+        return blade;
+    }
+
+    public void trackActiveEntity(AstralBladeEntity blade) {
+        activeEntities.put(blade.getUUID(), new WeakReference<>(blade));
     }
 
     public boolean isCurrentItem(UUID ownerId, UUID itemId) {
@@ -66,6 +84,7 @@ public final class AstralBladeBindings extends SavedData {
         Binding previous = blades.remove(ownerId);
         if (previous == null) return null;
         combat.remove(ownerId);
+        activeEntities.remove(previous.bladeId());
         setDirty();
         return previous.bladeId();
     }
@@ -76,6 +95,7 @@ public final class AstralBladeBindings extends SavedData {
             return false;
         }
         blades.put(ownerId, new Binding(bladeId, itemId, binding.attributes(), binding.slots()));
+        activeEntities.remove(bladeId);
         setDirty();
         return true;
     }

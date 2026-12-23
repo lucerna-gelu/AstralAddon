@@ -27,6 +27,8 @@ public final class CreativeTabsAA {
                         output.accept(ItemsAA.RADIANCE_PRISM.toStack());
                         output.accept(ItemsAA.RAINY_SEASON.toStack());
                         output.accept(ItemsAA.NIGHT_HUNTER_CROWN.toStack());
+                        output.accept(ItemsAA.WHERE_STARS_RETURN.toStack());
+                        output.accept(ItemsAA.STARBLESSED_ANKH.toStack());
                     })
                     .build());
 

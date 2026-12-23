@@ -55,6 +55,11 @@ public final class StellarShieldHud {
         return new Frame(shield, maxHealth, now, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
     }
 
+    public static void renderCompact(GuiGraphics gui, Player player, int heartX, int heartY, boolean hasRowCount) {
+        var frame = begin(player, player.getMaxHealth());
+        if (frame != null) frame.drawCompact(gui, heartX, heartY, hasRowCount);
+    }
+
     public static void clear() {
         lastPlayer = new WeakReference<>(null);
         HITS.clear();
@@ -133,6 +138,31 @@ public final class StellarShieldHud {
             if (!wasBlend) RenderSystem.disableBlend();
         }
 
+        private void drawCompact(GuiGraphics gui, int heartX, int heartY, boolean hasRowCount) {
+            var font = Minecraft.getInstance().font;
+            String label = "+" + Mth.ceil(shield);
+            int rowCountWidth = hasRowCount ? font.width("x" + Mth.ceil(maxHealth / 20F)) : 0;
+            int textX = heartX - 6 - rowCountWidth - font.width(label);
+            int iconX = textX - 7;
+            int iconY = heartY + 4;
+
+            gui.flush();
+            boolean wasBlend = GL11.glIsEnabled(GL11.GL_BLEND);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            mote(gui, iconX, iconY, 14, 0.53F, 0.79F, 0.65F);
+            mote(gui, iconX, iconY, 7, 0.86F, 0.96F, 1F);
+            for (var hit : HITS) drawShards(gui, iconX, iconY, -1, hit);
+            var guard = GUARDS.peekLast();
+            if (guard != null) drawGuardFlash(gui, iconX, iconY, -1, now - guard.tick() + partial, guard.seed());
+
+            gui.setColor(1, 1, 1, 1);
+            gui.drawString(font, label, textX, heartY + 1, 0xAEDCFF, true);
+            gui.flush();
+            if (wasBlend) RenderSystem.enableBlend();
+            else RenderSystem.disableBlend();
+        }
+
         private void drawGlow(GuiGraphics gui, Heart heart) {
             float protection = heart.protection();
             float pulse = 0.90F + 0.10F * Mth.sin((now % 2400L + partial) * 0.13F + heart.index() * 0.58F);
@@ -207,9 +237,13 @@ public final class StellarShieldHud {
             if (end <= start && !(heart.index() == 0 && guard.after() <= 0)) return;
 
             int center = heart.x() + Math.round(Mth.clamp((start + end) / 2F - base, 0.5F, 1.5F) * 4);
-            int y = heart.y() + 3;
+            drawGuardFlash(gui, center, heart.y() + 3, heart.index(), elapsed, guard.seed());
+        }
+
+        private void drawGuardFlash(GuiGraphics gui, int center, int y, int index, float elapsed, long seed) {
+            if (elapsed < 0 || elapsed >= GUARD_TICKS) return;
             if (elapsed >= GUARD_BLOCK_TICKS) {
-                drawShards(gui, center, y, heart.index(), elapsed - GUARD_BLOCK_TICKS, guard.seed(), true);
+                drawShards(gui, center, y, index, elapsed - GUARD_BLOCK_TICKS, seed, true);
                 return;
             }
 

@@ -60,7 +60,7 @@ public final class PixelStar {
         center.copy().add(side).add(up).drawPos(vertices).setUv(uvExtent, 0).setColor(tint);
     }
 
-    /** Zero-allocation fast billboard quad using precomputed camera right/up basis vectors. */
+    /** Zero-allocation quad using precomputed right/up basis vectors. */
     public static void draw(VertexConsumer vertices, Vec3 right, Vec3 up, double cx, double cy, double cz,
                             double radius, int tint, float uvExtent, float rotation) {
         double c = radius * Math.cos(rotation);

@@ -74,6 +74,20 @@ public final class StellarResearchNodeProvider extends ResearchNodeDataProvider 
                 .addPage(new TomePageText("tome.research.node.astraladdon.rainy_season.text.0"))
                 .addPage(TomePageRecipe.of(RecipeTypesAS.ALTAR_CRAFTING_TYPE.getKey(), AltarRecipesAA.RAINY_SEASON))
                 .build(registrar);
+
+        ResearchNodeBuilder.create(AstralAddon.key("where_stars_return"), ResearchTier.LUMINANCE, 2, 3.5F)
+                .addDisplayItem(ItemsAA.WHERE_STARS_RETURN)
+                .addLookupIndexItem(ItemsAA.WHERE_STARS_RETURN)
+                .addPage(new TomePageText("tome.research.node.astraladdon.where_stars_return.text.0"))
+                .addPage(TomePageRecipe.of(RecipeTypesAS.ALTAR_CRAFTING_TYPE.getKey(), AltarRecipesAA.WHERE_STARS_RETURN))
+                .build(registrar);
+
+        ResearchNodeBuilder.create(AstralAddon.key("starblessed_ankh"), ResearchTier.LUMINANCE, 0, 1)
+                .addDisplayItem(ItemsAA.STARBLESSED_ANKH)
+                .addLookupIndexItem(ItemsAA.STARBLESSED_ANKH)
+                .addPage(new TomePageText("tome.research.node.astraladdon.starblessed_ankh.text.0"))
+                .addPage(TomePageRecipe.of(RecipeTypesAS.ALTAR_CRAFTING_TYPE.getKey(), AltarRecipesAA.STARBLESSED_ANKH))
+                .build(registrar);
     }
 
     @Override

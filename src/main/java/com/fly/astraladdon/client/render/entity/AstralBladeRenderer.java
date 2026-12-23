@@ -13,6 +13,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
 import hellfirepvp.astralsorcery.client.util.Blending;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -34,7 +35,9 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
-import org.joml.Vector3f;
+
+import java.util.Map;
+import java.util.WeakHashMap;
 
 public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity> {
 
@@ -49,6 +52,7 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
     private static final Quaternionf SCRATCH_ROT = new Quaternionf();
     private static final Quaternionf IDENTITY_ROT = new Quaternionf();
     private final ModelManager models;
+    private final Map<AstralBladeEntity, Occlusion> occlusionByBlade = new WeakHashMap<>();
 
     public AstralBladeRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -89,8 +93,8 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
 
         swordPose(poses);
         BakedModel glowModel = models.getModel(CustomModelsAA.ASTRAL_BLADE_GLOW);
-        if (ritual == null && blade.hasVisualAttunement(BladeAttunement.LUCERNA) && intersectsBlock(blade, poses, partialTick)) {
-            float opacity = (blade.isEcho() ? 0.43F : 0.63F) + 0.07F * Mth.sin(time * 0.42F);
+        if (ritual == null && blade.hasVisualAttunement(BladeAttunement.LUCERNA) && isOccluded(blade)) {
+            float opacity = blade.isEcho() ? 0.43F : 0.63F;
             draw(poses, buffers, glowModel, LUCERNA_PHASE, BladeEffects.rgb(BladeAttunement.LUCERNA), opacity);
             poses.popPose();
             super.render(blade, yaw, partialTick, poses, buffers, packedLight);
@@ -169,13 +173,22 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         poses.translate(-0.5F, -0.5F, -0.5F);
     }
 
-    private static boolean intersectsBlock(AstralBladeEntity blade, PoseStack poses, float partialTick) {
-        // The sword runs along the model's diagonal. Use its rendered pose rather than the entity's box.
-        Vec3 halfLength = new Vec3(poses.last().pose().transformDirection(0.44F, 0.44F, 0, new Vector3f()));
-        Vec3 center = blade.getPosition(partialTick);
-        return blade.level().clip(new ClipContext(center.subtract(halfLength), center.add(halfLength),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, blade)).getType() == HitResult.Type.BLOCK;
+    private boolean isOccluded(AstralBladeEntity blade) {
+        var viewer = Minecraft.getInstance().player;
+        if (viewer == null || viewer.level() != blade.level()) return false;
+
+        // The line from the player's eye to the blade is sampled once per client tick.
+        int tick = viewer.tickCount;
+        Occlusion cached = occlusionByBlade.get(blade);
+        if (cached != null && cached.tick() == tick) return cached.blocked();
+
+        boolean blocked = viewer.level().clip(new ClipContext(viewer.getEyePosition(), blade.position(),
+                ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, viewer)).getType() == HitResult.Type.BLOCK;
+        occlusionByBlade.put(blade, new Occlusion(tick, blocked));
+        return blocked;
     }
+
+    private record Occlusion(int tick, boolean blocked) {}
 
     private static void glow(PoseStack poses, MultiBufferSource buffers, BakedModel model, int rgb, float alpha, float scale) {
         poses.pushPose();

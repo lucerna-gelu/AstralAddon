@@ -63,7 +63,7 @@ public final class BottledStarsHandler {
 
     private static boolean activate(ServerPlayer player, float health) {
         if (player.isSpectator() || !equipped(player) || !canUse(player)
-                || !StellarManaHandler.spendStars(player, 1, StellarManaSpendEffect.Style.STAR_COLLAPSE)) return false;
+                || !StellarManaHandler.spendStars(player, 1, StellarManaSpendEffect.Style.STAR_SHATTER)) return false;
 
         player.setHealth(health);
         StarShield.fill(player);

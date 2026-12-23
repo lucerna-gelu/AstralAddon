@@ -6,10 +6,12 @@ import com.fly.astraladdon.common.item.AstralShellItem;
 import com.fly.astraladdon.common.item.BottledStarsItem;
 import com.fly.astraladdon.common.item.CelestialMantleItem;
 import com.fly.astraladdon.common.item.NightHunterCrownItem;
+import com.fly.astraladdon.common.item.StarblessedAnkhItem;
 import com.fly.astraladdon.common.item.StarlightArrowItem;
 import com.fly.astraladdon.common.item.RadiancePrismItem;
 import com.fly.astraladdon.common.item.RainySeasonItem;
 import com.fly.astraladdon.common.item.StarlightCacheItem;
+import com.fly.astraladdon.common.item.WhereStarsReturnItem;
 import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -44,6 +46,12 @@ public final class ItemsAA {
 
     public static final DeferredItem<StarlightArrowItem> STARLIGHT_ARROW = ITEM_REGISTER.registerItem(
             "starlight_arrow", StarlightArrowItem::new, new Item.Properties());
+
+    public static final DeferredItem<WhereStarsReturnItem> WHERE_STARS_RETURN = ITEM_REGISTER.registerItem(
+            "where_stars_return", WhereStarsReturnItem::new, new Item.Properties().stacksTo(1).fireResistant());
+
+    public static final DeferredItem<StarblessedAnkhItem> STARBLESSED_ANKH = ITEM_REGISTER.registerItem(
+            "starblessed_ankh", StarblessedAnkhItem::new, new Item.Properties().stacksTo(1).fireResistant());
 
     private ItemsAA() {}
 }

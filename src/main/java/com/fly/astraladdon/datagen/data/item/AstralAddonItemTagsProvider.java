@@ -23,11 +23,14 @@ public final class AstralAddonItemTagsProvider extends ItemTagsProvider {
     protected void addTags(HolderLookup.Provider registries) {
         tag(TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("curios", "charm")))
                 .add(ItemsAA.BOTTLED_STARS.get())
-                .add(ItemsAA.ASTRAL_SHELL.get());
+                .add(ItemsAA.ASTRAL_SHELL.get())
+                .add(ItemsAA.WHERE_STARS_RETURN.get());
         tag(TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("curios", "back")))
                 .add(ItemsAA.CELESTIAL_MANTLE.get());
         tag(TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("curios", "head")))
                 .add(ItemsAA.NIGHT_HUNTER_CROWN.get());
+        tag(TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("curios", "necklace")))
+                .add(ItemsAA.STARBLESSED_ANKH.get());
         tag(ItemTags.ARROWS).add(ItemsAA.STARLIGHT_ARROW.get());
     }
 }

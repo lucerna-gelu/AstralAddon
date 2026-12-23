@@ -273,7 +273,7 @@ public final class RainySeasonCombat {
 
         cast.lockTicks++;
         if (cast.lockTicks >= LOCK_CHARGE_TICKS) {
-            if (StellarManaHandler.spendStars(player, 1, StellarManaSpendEffect.Style.STAR_COLLAPSE)) {
+            if (StellarManaHandler.spendStars(player, 1, StellarManaSpendEffect.Style.STAR_RIPPLE)) {
                 RainySeasonStarProjectile.launch(level, player, target);
                 SoundsAA.play(level, player.getX(), player.getEyeY(), player.getZ(),
                         SoundsAA.RAINY_SEASON_STAR_CAST, SoundSource.PLAYERS, 0.88F, 1.05F);

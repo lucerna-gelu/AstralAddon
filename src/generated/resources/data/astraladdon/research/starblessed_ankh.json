@@ -1,0 +1,35 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:starblessed_ankh",
+  "lookupIndexItems": [
+    "astraladdon:starblessed_ankh"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.starblessed_ankh.text.0"
+    },
+    {
+      "type": "astralsorcery:recipe",
+      "recipeId": "astraladdon:altar/starblessed_ankh",
+      "recipe_type": "astralsorcery:altar_crafting"
+    }
+  ],
+  "posX": 0.0,
+  "posY": 1.0,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:starblessed_ankh"
+    }
+  ],
+  "tier": "luminance"
+}

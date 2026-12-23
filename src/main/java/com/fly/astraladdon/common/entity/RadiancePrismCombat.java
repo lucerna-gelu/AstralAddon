@@ -9,19 +9,22 @@ import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.visual.RadianceBeamEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
+import java.util.UUID;
 
 public final class RadiancePrismCombat {
     public static final int BOLT_COST = 3;
@@ -29,7 +32,13 @@ public final class RadiancePrismCombat {
     public static final int BEAM_COST = 3;
     public static final int BEAM_COST_INTERVAL = 10;
     private static final float FOCUSED_DAMAGE = 3F;
-    private static final int CHARGE_DAMAGE_INTERVAL = 4;
+    private static final double LOCK_ANGLE = Math.toRadians(8);
+    private static final double LOCK_CONE_COS = Math.cos(LOCK_ANGLE);
+    private static final double LOCK_RANGE_SQR = RadianceBeamPath.MAX_RANGE * RadianceBeamPath.MAX_RANGE;
+    private static final double FOCUSED_HIT_MARGIN = 0.65;
+    private static final double TURN_ANGLE = Math.toRadians(4);
+    private static final double TURN_COS = Math.cos(TURN_ANGLE);
+    private static final double TURN_SIN = Math.sin(TURN_ANGLE);
 
     private RadiancePrismCombat() {}
 
@@ -39,8 +48,18 @@ public final class RadiancePrismCombat {
 
     public static final class CastState {
         private long nextShot;
-        private float yaw;
-        private float pitch;
+        private Vec3 guide = Vec3.ZERO;
+        private Vec2 restSide = Vec2.ZERO;
+        private float distance;
+        private float offsetProgress;
+        private boolean tracking;
+        @Nullable
+        private ServerLevel channelLevel;
+        @Nullable
+        private UUID lockedTarget;
+        @Nullable
+        private UUID lastSelectedTarget;
+        private Vec3 origin = Vec3.ZERO;
     }
 
     public static boolean shoot(ServerPlayer player) {
@@ -68,89 +87,173 @@ public final class RadiancePrismCombat {
             return false;
         }
         var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
-        cast.yaw = player.getYRot();
-        cast.pitch = player.getXRot();
+        cast.channelLevel = player.serverLevel();
+        cast.lockedTarget = null;
+        cast.lastSelectedTarget = null;
+        cast.tracking = false;
+        cast.distance = (float) RadianceBeamPath.MAX_RANGE;
+        cast.offsetProgress = 0F;
+        cast.origin = player.getEyePosition();
+        cast.guide = player.getLookAngle();
+        cast.restSide = new Vec2(player.getMainArm() == HumanoidArm.RIGHT ? 0.48F : -0.48F, -0.88F).normalized();
         return true;
     }
 
     public static void endChannel(ServerPlayer player) {
-        new RadianceBeamEffect(player.getId(), -1, player.position(), Vec3.ZERO, RadianceBeamEffect.Trace.EMPTY)
-                .sendToNearby(player.serverLevel(), player.blockPosition());
-        SoundsAA.play(player.serverLevel(), player.getX(), player.getEyeY(), player.getZ(),
+        var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
+        var level = cast.channelLevel;
+        if (level == null) return;
+        cast.channelLevel = null;
+        cast.lockedTarget = null;
+        Vec3 origin = cast.origin;
+        new RadianceBeamEffect(player.getId(), -1, origin, Vec3.ZERO, RadianceBeamEffect.Hover.EMPTY,
+                RadianceBeamEffect.Trace.EMPTY)
+                .sendToNearby(level, BlockPos.containing(origin));
+        SoundsAA.play(level, origin.x, origin.y, origin.z,
                 SoundsAA.RADIANCE_BEAM_RELEASE, SoundSource.PLAYERS,
                 0.68F, 0.96F + player.getRandom().nextFloat() * 0.08F);
     }
 
     public static void channel(ServerPlayer player, int age) {
+        var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
+        var level = player.serverLevel();
         if (!player.isAlive() || player.isSpectator() || player.getUsedItemHand() != InteractionHand.MAIN_HAND
-                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !canUse(player)) {
+                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !canUse(player) || cast.channelLevel != level) {
             player.stopUsingItem();
             return;
         }
+        Vec3 eye = player.getEyePosition();
         if (age % BEAM_COST_INTERVAL == 0 && !StellarManaHandler.spend(player, BEAM_COST, StellarManaSpendEffect.Style.STREAM_SIPHON)) {
             player.stopUsingItem();
             return;
         }
-        var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
-        boolean focused = age >= RadianceBeamPath.CHARGE_TICKS;
+        LivingEntity target = age >= RadianceBeamPath.CHARGE_TICKS ? focusTarget(player, cast, eye) : null;
+        Vec3 guide = steer(player, cast, eye, target);
+        cast.offsetProgress = Mth.approach(cast.offsetProgress, target == null ? 0F : 1F, 0.14F);
+        var beam = RadianceBeamPath.directed(player, eye, guide, cast.distance, age, cast.offsetProgress,
+                cast.restSide, target == null);
+        Vec3 origin = beam.origin();
+        cast.origin = origin;
+        if (target != null && !target.getUUID().equals(cast.lastSelectedTarget)) {
+            var cue = cast.lastSelectedTarget == null ? SoundsAA.RADIANCE_TARGET_ACQUIRE : SoundsAA.RADIANCE_TARGET_SWITCH;
+            cast.lastSelectedTarget = target.getUUID();
+            SoundsAA.play(level, origin.x, origin.y, origin.z, cue, SoundSource.PLAYERS, 0.82F, 1.0F);
+        }
         if (age == RadianceBeamPath.CHARGE_TICKS) {
-            SoundsAA.play(player.serverLevel(), player.getX(), player.getEyeY(), player.getZ(),
+            SoundsAA.play(level, origin.x, origin.y, origin.z,
                     SoundsAA.RADIANCE_BEAM_FOCUS, SoundSource.PLAYERS, 0.92F, 1.0F);
         }
-        cast.yaw = approachAngle(cast.yaw, player.getYRot(), focused ? 4F : 8F);
-        cast.pitch = approachAngle(cast.pitch, player.getXRot(), focused ? 3.2F : 6.4F);
-        Vec3 aim = Vec3.directionFromRotation(new Vec2(cast.pitch, cast.yaw));
-        Vec3 eye = player.getEyePosition();
-        Vec3 muzzle = RadianceBeamPath.muzzle(player, aim, eye);
-        if (RadianceBeamPath.blocked(player, eye, muzzle)) {
-            // Keep the source on the player's side if they press against a wall.
-            muzzle = eye.add(aim.scale(0.05));
-        }
-        var beam = new RadianceBeamPath(muzzle, aim, age);
-        boolean dealDamage = focused || (age >= RadianceBeamPath.EARLY_DAMAGE_TICK && age % CHARGE_DAMAGE_INTERVAL == 0);
         var reach = new ArrayList<Float>(beam.rays());
-        Map<LivingEntity, Integer> hits = new HashMap<>();
+        var illuminated = new ArrayList<Integer>();
         for (int ray = 0; ray < beam.rays(); ray++) {
-            reach.add(traceRay(player, beam, ray, hits));
-        }
-        if (dealDamage && !hits.isEmpty()) {
-            var source = DamageTypesAA.source(player.serverLevel(), DamageTypesAA.PRISM_BEAM, player);
-            // Keep the previous maximum charge damage as the six rays converge.
-            hits.forEach((target, rays) ->
-                    AstralBladeCombat.hurtIndependently(target, source, focused ? FOCUSED_DAMAGE : Math.min(rays, 3) * 0.8F));
-        }
-        var hitIds = new ArrayList<Integer>(hits.size());
-        for (var target : hits.keySet()) {
-            hitIds.add(target.getId());
-        }
-        var trace = new RadianceBeamEffect.Trace(reach, hitIds);
-        new RadianceBeamEffect(player.getId(), age, muzzle, aim, trace)
-                .sendToNearby(player.serverLevel(), BlockPos.containing(muzzle));
-    }
-
-    private static float traceRay(ServerPlayer player, RadianceBeamPath beam, int ray, Map<LivingEntity, Integer> hits) {
-        var trace = beam.traceEnd(player, ray);
-        Vec3 from = beam.origin();
-        Vec3 end = trace.end();
-        double thickness = beam.focused() ? 0.32 : 0.13;
-        var candidates = player.level().getEntitiesOfClass(LivingEntity.class,
-                new AABB(from, end).inflate(thickness), entity -> canHit(player, entity));
-        for (var target : candidates) {
-            var box = target.getBoundingBox().inflate(thickness);
-            var touch = box.contains(from) ? from : box.clip(from, end).orElse(null);
-            if (touch != null && !RadianceBeamPath.blocked(player, touch, target.getBoundingBox().getCenter())) {
-                hits.merge(target, 1, Integer::sum);
+            var end = beam.traceEnd(player, ray, cast.tracking);
+            reach.add(end.reach());
+            if (cast.tracking && target != null) {
+                damageBeam(player, origin, end.end(), target, illuminated);
             }
         }
-        return trace.reach();
+        var trace = new RadianceBeamEffect.Trace(reach, illuminated, target == null ? -1 : target.getId(),
+                cast.tracking, cast.distance, beam.limit());
+        var hover = new RadianceBeamEffect.Hover(cast.offsetProgress, cast.restSide.x, cast.restSide.y);
+        new RadianceBeamEffect(player.getId(), age, origin, guide, hover, trace)
+                .sendToNearby(level, BlockPos.containing(origin));
+    }
+
+    @Nullable
+    private static LivingEntity focusTarget(ServerPlayer player, CastState cast, Vec3 eye) {
+        if (cast.lockedTarget != null && player.serverLevel().getEntity(cast.lockedTarget) instanceof LivingEntity locked
+                && RainySeasonCombat.canHit(player, locked)
+                && eye.distanceToSqr(locked.getBoundingBox().getCenter()) <= LOCK_RANGE_SQR) {
+            return locked;
+        }
+        var target = findFocusTarget(player, eye, player.getLookAngle());
+        if (target == null && cast.lockedTarget != null) {
+            cast.restSide = sideInView(player, cast.origin.subtract(eye), cast.restSide);
+        }
+        cast.tracking = false;
+        cast.lockedTarget = target == null ? null : target.getUUID();
+        return target;
+    }
+
+    private static Vec3 steer(ServerPlayer player, CastState cast, Vec3 eye, @Nullable LivingEntity target) {
+        Vec3 offset = target == null ? player.getLookAngle().scale(RadianceBeamPath.MAX_RANGE)
+                : target.getBoundingBox().getCenter().subtract(eye);
+        double distance = offset.length();
+        Vec3 desired = distance > 1E-4 ? offset.scale(1 / distance) : cast.guide;
+        double alignment = cast.guide.dot(desired);
+        if (target != null && (cast.tracking || alignment >= TURN_COS)) {
+            cast.tracking = true;
+            cast.guide = desired;
+            cast.distance = (float) distance;
+        } else {
+            cast.guide = alignment >= TURN_COS ? desired : turnStep(cast.guide, desired, alignment);
+            float delta = (float) distance - cast.distance;
+            cast.distance = Mth.approach(cast.distance, (float) distance, Math.max(1F, Math.abs(delta) * 0.35F));
+        }
+        return cast.guide;
+    }
+
+    private static Vec3 turnStep(Vec3 from, Vec3 to, double alignment) {
+        Vec3 tangent = to.subtract(from.scale(alignment));
+        if (tangent.lengthSqr() < 1E-12) {
+            // Diametrically opposite headings have no preferred turning plane.
+            tangent = from.cross(Math.abs(from.y) < 0.9 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0));
+        }
+        return from.scale(TURN_COS).add(tangent.normalize().scale(TURN_SIN)).normalize();
+    }
+
+    private static Vec2 sideInView(ServerPlayer player, Vec3 guide, Vec2 fallback) {
+        Vec3 view = player.getLookAngle();
+        Vec3 right = Vec3.directionFromRotation(0, player.getYRot() + 90);
+        Vec3 up = right.cross(view);
+        Vec2 side = new Vec2((float) guide.dot(right), (float) guide.dot(up));
+        return side.lengthSquared() > 1E-6F ? side.normalized() : fallback;
+    }
+
+    @Nullable
+    private static LivingEntity findFocusTarget(ServerPlayer player, Vec3 eye, Vec3 aim) {
+        Vec3 end = eye.add(aim.scale(RadianceBeamPath.MAX_RANGE));
+        double padding = RadianceBeamPath.MAX_RANGE * Math.sin(LOCK_ANGLE) + 1;
+        var candidates = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, end).inflate(padding),
+                entity -> RainySeasonCombat.canHit(player, entity));
+        LivingEntity best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (var candidate : candidates) {
+            Vec3 center = candidate.getBoundingBox().getCenter();
+            Vec3 offset = center.subtract(eye);
+            if (offset.lengthSqr() > LOCK_RANGE_SQR) continue;
+            var box = candidate.getBoundingBox().inflate(0.35);
+            var direct = box.contains(eye) ? eye : box.clip(eye, end).orElse(null);
+            double alignment = aim.dot(offset.normalize());
+            if (direct == null && alignment < LOCK_CONE_COS) continue;
+            // A direct crosshair hit wins over the cone, and the nearest direct hit wins ties.
+            double score = direct != null ? eye.distanceTo(direct) / RadianceBeamPath.MAX_RANGE
+                    : 1 + (1 - alignment) + offset.length() * 0.0001;
+            if (score < bestScore && !RadianceBeamPath.blocked(player, eye, center)) {
+                best = candidate;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private static void damageBeam(ServerPlayer player, Vec3 from, Vec3 end, LivingEntity locked, List<Integer> illuminated) {
+        var candidates = player.level().getEntitiesOfClass(LivingEntity.class,
+                new AABB(from, end).inflate(FOCUSED_HIT_MARGIN), entity -> RainySeasonCombat.canHit(player, entity));
+        if (candidates.isEmpty()) return;
+        var source = DamageTypesAA.source(player.serverLevel(), DamageTypesAA.PRISM_BEAM, player);
+        for (var target : candidates) {
+            var box = target.getBoundingBox().inflate(FOCUSED_HIT_MARGIN);
+            var touch = box.contains(from) ? from : box.clip(from, end).orElse(null);
+            if (touch != null && (target == locked || !RadianceBeamPath.blocked(player, touch, target.getBoundingBox().getCenter()))) {
+                AstralBladeCombat.hurtIndependently(target, source, FOCUSED_DAMAGE);
+                illuminated.add(target.getId());
+            }
+        }
     }
 
     static boolean canHit(ServerPlayer player, LivingEntity target) {
         return target != player && target.isAlive() && !target.isSpectator() && !player.isAlliedTo(target)
                 && !target.isAlliedTo(player) && (!(target instanceof Player victim) || player.canHarmPlayer(victim));
-    }
-
-    private static float approachAngle(float from, float to, float maxStep) {
-        return from + Mth.clamp(Mth.wrapDegrees(to - from), -maxStep, maxStep);
     }
 }

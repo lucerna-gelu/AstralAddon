@@ -25,6 +25,7 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -51,8 +52,10 @@ public final class AstralBladeCombat {
 
     private static final ResourceLocation WARD = AstralAddon.key("blade_ward");
     private static final int CREATIVE_STRIKE_COST = 1;
+    private static final int OWNER_ASSIST_TICKS = 60;
     private static final Map<ServerLevel, Map<BurnKey, Starfire>> BURNS = new HashMap<>();
     private static final Map<ServerLevel, Set<UUID>> OCTANS_TARGETS = new HashMap<>();
+    private static final Map<UUID, AssistTarget> OWNER_ASSIST = new HashMap<>();
     private static final Map<UUID, Long> HOROLOGIUM_SOUND_COOLDOWN = new HashMap<>();
     private static final Map<UUID, Long> EVORSIO_SOUND_COOLDOWN = new HashMap<>();
     private static final Map<UUID, Long> ARMARA_SOUND_COOLDOWN = new HashMap<>();
@@ -342,8 +345,38 @@ public final class AstralBladeCombat {
         }
     }
 
+    public static void recordOwnerAssist(LivingDamageEvent.Post event) {
+        if (event.getNewDamage() <= 0) return;
+        DamageSource source = event.getSource();
+        if (!(source.getEntity() instanceof ServerPlayer owner)) return;
+        LivingEntity victim = event.getEntity();
+        if (victim == owner || victim instanceof Player || !victim.isAlive()) return;
+        // Ignore hits dealt by the blade itself or automatic defensive stars so Assist only tracks the owner's own attacks.
+        if (source.is(DamageTypesAA.BLADE) || source.is(DamageTypesAA.BLADE_ECHO)
+                || source.is(DamageTypesAA.STARFIRE) || source.is(DamageTypesAA.BOTTLED_STAR)) {
+            return;
+        }
+        OWNER_ASSIST.put(owner.getUUID(), new AssistTarget(victim.getUUID(), owner.serverLevel().getGameTime() + OWNER_ASSIST_TICKS));
+    }
+
+    @Nullable
+    public static LivingEntity ownerAssistTarget(ServerPlayer owner) {
+        AssistTarget mark = OWNER_ASSIST.get(owner.getUUID());
+        if (mark == null) return null;
+        if (owner.serverLevel().getGameTime() > mark.expiresAt()) {
+            OWNER_ASSIST.remove(owner.getUUID());
+            return null;
+        }
+        if (owner.serverLevel().getEntity(mark.targetId()) instanceof LivingEntity target && target.isAlive()) {
+            return target;
+        }
+        OWNER_ASSIST.remove(owner.getUUID());
+        return null;
+    }
+
     public static void clearOwnerEffects(ServerPlayer player) {
         var owner = player.getUUID();
+        OWNER_ASSIST.remove(owner);
         HOROLOGIUM_SOUND_COOLDOWN.remove(owner);
         ARMARA_SOUND_COOLDOWN.remove(owner);
         AEVITAS_SOUND_COOLDOWN.remove(owner);
@@ -356,6 +389,7 @@ public final class AstralBladeCombat {
 
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            OWNER_ASSIST.remove(player.getUUID());
             HOROLOGIUM_SOUND_COOLDOWN.remove(player.getUUID());
             ARMARA_SOUND_COOLDOWN.remove(player.getUUID());
             AEVITAS_SOUND_COOLDOWN.remove(player.getUUID());
@@ -366,6 +400,7 @@ public final class AstralBladeCombat {
     public static void onServerStopping(ServerStoppingEvent event) {
         BURNS.clear();
         OCTANS_TARGETS.clear();
+        OWNER_ASSIST.clear();
         HOROLOGIUM_SOUND_COOLDOWN.clear();
         EVORSIO_SOUND_COOLDOWN.clear();
         ARMARA_SOUND_COOLDOWN.clear();
@@ -422,6 +457,8 @@ public final class AstralBladeCombat {
             AstralBladeTreasure.drop(level, victim, stats);
         }
     }
+
+    private record AssistTarget(UUID targetId, long expiresAt) {}
 
     private record BurnKey(UUID victim, UUID owner) {}
 

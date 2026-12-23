@@ -24,6 +24,8 @@ public final class SoundsAA {
     public static final DeferredHolder<SoundEvent, SoundEvent> RADIANCE_BOLT_HIT = register("radiance_prism.bolt_hit");
     public static final DeferredHolder<SoundEvent, SoundEvent> RADIANCE_BEAM_CHARGE = register("radiance_prism.beam_charge");
     public static final DeferredHolder<SoundEvent, SoundEvent> RADIANCE_BEAM_FOCUS = register("radiance_prism.beam_focus");
+    public static final DeferredHolder<SoundEvent, SoundEvent> RADIANCE_TARGET_ACQUIRE = register("radiance_prism.target_acquire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> RADIANCE_TARGET_SWITCH = register("radiance_prism.target_switch");
     public static final DeferredHolder<SoundEvent, SoundEvent> RADIANCE_BEAM_LOOP = register("radiance_prism.beam_loop");
     public static final DeferredHolder<SoundEvent, SoundEvent> RADIANCE_BEAM_RELEASE = register("radiance_prism.beam_release");
 
@@ -85,6 +87,13 @@ public final class SoundsAA {
     public static final DeferredHolder<SoundEvent, SoundEvent> STARLIGHT_ARROW_SHOOT = register("starlight_arrow.shoot");
     public static final DeferredHolder<SoundEvent, SoundEvent> STARLIGHT_ARROW_HIT = register("starlight_arrow.hit");
     public static final DeferredHolder<SoundEvent, SoundEvent> STARLIGHT_ARROW_DISSOLVE = register("starlight_arrow.dissolve");
+
+    // Where Stars Return
+    public static final DeferredHolder<SoundEvent, SoundEvent> WHERE_STARS_RETURN_GLIMMER = register("where_stars_return.glimmer");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WHERE_STARS_RETURN_STAR = register("where_stars_return.star");
+
+    // Starblessed Ankh
+    public static final DeferredHolder<SoundEvent, SoundEvent> STARBLESSED_ANKH_TRANSMUTE = register("starblessed_ankh.transmute");
 
     private static final java.util.Map<java.util.UUID, Long> INSUFFICIENT_COOLDOWN = new java.util.HashMap<>();
 

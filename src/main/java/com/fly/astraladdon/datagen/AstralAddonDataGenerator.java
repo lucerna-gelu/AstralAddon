@@ -6,6 +6,7 @@ import com.fly.astraladdon.datagen.assets.AstralAddonBlockStateProvider;
 import com.fly.astraladdon.datagen.assets.AstralAddonItemModelProvider;
 import com.fly.astraladdon.datagen.data.block.AstralAddonBlockTagsProvider;
 import com.fly.astraladdon.datagen.data.damage.AstralAddonDamageTypeTagsProvider;
+import com.fly.astraladdon.datagen.data.entity.AstralAddonEntityTagsProvider;
 import com.fly.astraladdon.datagen.data.item.AstralAddonItemTagsProvider;
 import com.fly.astraladdon.datagen.data.loot.BladeTreasureLootProvider;
 import com.fly.astraladdon.datagen.data.perks.BladeAttunementPerkProvider;
@@ -58,6 +59,8 @@ public final class AstralAddonDataGenerator {
         event.getGenerator().addProvider(event.includeServer(), new AstralAddonItemTagsProvider(
                 event.getGenerator().getPackOutput(), event.getLookupProvider(), event.getExistingFileHelper()));
         event.getGenerator().addProvider(event.includeServer(), new AstralAddonBlockTagsProvider(
+                event.getGenerator().getPackOutput(), event.getLookupProvider(), event.getExistingFileHelper()));
+        event.getGenerator().addProvider(event.includeServer(), new AstralAddonEntityTagsProvider(
                 event.getGenerator().getPackOutput(), event.getLookupProvider(), event.getExistingFileHelper()));
         event.getGenerator().addProvider(event.includeServer(), new BladeTreasureLootProvider(
                 event.getGenerator().getPackOutput(), event.getLookupProvider()));

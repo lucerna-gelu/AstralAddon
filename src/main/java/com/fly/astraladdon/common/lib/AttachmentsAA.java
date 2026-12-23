@@ -45,6 +45,9 @@ public final class AttachmentsAA {
                     .sync(ByteBufCodecs.VAR_LONG)
                     .build());
 
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> BLADE_RECALL_UNTIL =
+            REGISTER.register("blade_recall_until", () -> AttachmentType.builder(() -> 0L).build());
+
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<RadiancePrismCombat.CastState>> RADIANCE_PRISM =
             REGISTER.register("radiance_prism", () -> AttachmentType.builder(RadiancePrismCombat.CastState::new).build());
 

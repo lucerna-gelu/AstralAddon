@@ -1,6 +1,7 @@
 package com.fly.astraladdon.client.event.handler;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.effect.RadiancePrismEffects;
 import com.fly.astraladdon.client.sound.ClientSoundsAA;
 import com.fly.astraladdon.common.entity.RadianceBeamPath;
 import com.fly.astraladdon.common.entity.RadiancePrismCombat;
@@ -110,6 +111,9 @@ public final class RadiancePrismInputHandler {
         if (!client.options.keyUse.isDown()) useHeld = false;
         if (player == null || client.isPaused()) return;
 
+        if (channeling(player) && client.gameMode != null && (!client.options.keyUse.isDown() || client.screen != null)) {
+            client.gameMode.releaseUsingItem(player);
+        }
         if (client.screen == null && client.options.keyAttack.isDown()) {
             requestShot(player);
         }
@@ -121,7 +125,7 @@ public final class RadiancePrismInputHandler {
             channelBlend = Math.min(1F, channelBlend + 1F / 7F);
             int useTicks = player.getTicksUsingItem();
             float charge = Mth.clamp(useTicks / (float) RadianceBeamPath.CHARGE_TICKS, 0F, 1F);
-            boolean focused = useTicks >= RadianceBeamPath.CHARGE_TICKS;
+            boolean focused = RadiancePrismEffects.isFocused(player);
             if (focused && !wasFocused) {
                 focusLockTick = player.tickCount;
             }

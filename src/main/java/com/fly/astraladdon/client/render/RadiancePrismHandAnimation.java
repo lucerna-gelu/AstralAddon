@@ -1,5 +1,6 @@
 package com.fly.astraladdon.client.render;
 
+import com.fly.astraladdon.client.effect.RadiancePrismEffects;
 import com.fly.astraladdon.client.event.handler.RadiancePrismInputHandler;
 import com.fly.astraladdon.common.entity.RadianceBeamPath;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -45,7 +46,7 @@ public final class RadiancePrismHandAnimation implements IClientItemExtensions {
         boolean usingNow = mainArm && RadiancePrismInputHandler.channeling(player);
         float useAge = usingNow ? player.getTicksUsingItem() + partialTick : 0F;
         float charge = usingNow ? Mth.clamp(useAge / RadianceBeamPath.CHARGE_TICKS, 0F, 1F) : 0F;
-        boolean focused = usingNow && useAge >= RadianceBeamPath.CHARGE_TICKS;
+        boolean focused = usingNow && RadiancePrismEffects.isFocused(player);
 
         // Left-click homing-mote shot state (matching compact size + crisp 60-degree hexagonal turn).
         float shotAge = mainArm ? RadiancePrismInputHandler.shotAge(player, partialTick) : RadiancePrismInputHandler.SHOT_ANIM_TICKS;

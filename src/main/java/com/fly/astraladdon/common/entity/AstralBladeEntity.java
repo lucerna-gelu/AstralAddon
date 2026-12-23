@@ -28,6 +28,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
@@ -40,6 +41,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -67,9 +69,27 @@ public final class AstralBladeEntity extends Entity {
     private static final double ORBIT_RADIUS = 2.0;
     private static final double ORBIT_SPEED = 0.075;
     private static final double RETURN_SPEED = 0.55;
+    private static final double GUARD_RETURN_SPEED_MULTIPLIER = 1.65;
     private static final double RECALL_SPEED = 0.8;
     private static final double RECALL_DISTANCE = 1.35;
+    private static final double LUCERNA_HIGHLIGHT_EXTRA_RANGE = 8.0;
     private static final double STRIKE_SPEED = 1.0;
+    private static final double GUARD_STRIKE_SPEED_MULTIPLIER = 1.50;
+    private static final double MAX_GUARD_RADIUS = 12.0;
+    private static final double GUARD_RADIUS_RATIO = 0.40;
+    private static final double URGENT_GUARD_RADIUS = 6.0;
+    private static final double GUARD_INTERCEPT_DISTANCE = 8.0;
+    private static final int GUARD_RECENT_HURT_TICKS = 70;
+    private static final int URGENT_HURT_TICKS = 20;
+    private static final double OWNER_DISTANCE_WEIGHT = 0.35;
+    private static final double LOCAL_HOVER_RANGE = 14.0;
+    private static final double CROSSHAIR_BOX_INFLATE = 0.28;
+    private static final double CROSSHAIR_FOCUS_SIN = 0.208; // ~12 degrees from hitbox edge
+    private static final double CROSSHAIR_FOCUS_MIN_DOT = 0.85;
+    private static final double VIEW_CONE_INNER_DOT = 0.978; // ~12 degrees
+    private static final double VIEW_CONE_OUTER_DOT = 0.574; // ~55 degrees
+    private static final double VIEW_BEHIND_DOT = -0.174; // ~100 degrees
+    private static final double CLOSE_BLADE_NO_PENALTY_DIST = 3.5;
     private static final int MAX_STRIKE_TICKS = 30;
     private static final int ECHO_LAUNCH_TICKS = 6;
     private static final int ECHO_HOVER_TICKS = 14;
@@ -86,6 +106,12 @@ public final class AstralBladeEntity extends Entity {
     private UUID ownerId;
     @Nullable
     private LivingEntity target;
+    private CombatMode combatMode = CombatMode.SWEEP;
+    private boolean guardIntercept;
+    @Nullable
+    private UUID lastStruckTargetId;
+    @Nullable
+    private LivingEntity hoverNextTarget;
     private int strikeTicks;
     private int attackCooldown;
     private double cooldownRemainder;
@@ -114,6 +140,8 @@ public final class AstralBladeEntity extends Entity {
     public AstralBladeEntity(EntityType<? extends AstralBladeEntity> type, Level level) {
         super(type, level);
         noPhysics = true;
+        // Client ticks apply network interpolation even when the blade flies offscreen or through a wall.
+        noCulling = level.isClientSide();
     }
 
     public void initialize(ServerPlayer owner, UUID bladeId) {
@@ -167,15 +195,12 @@ public final class AstralBladeEntity extends Entity {
             updateLucerna(level, owner);
         }
 
-        boolean recalled = owner.isShiftKeyDown();
+        if (returnToOwnerIfTooFar(owner)) return;
+
+        boolean recalled = AstralBladeHandler.isRecallHeld(owner);
         entityData.set(RECALLED, recalled);
         Vec3 destination = recalled ? recallPosition(owner) : orbitPosition(owner);
         double targetRange = targetRange();
-        if (distanceToSqr(owner) > (targetRange + 4) * (targetRange + 4)) {
-            finishStrike();
-            setPos(destination);
-            return;
-        }
 
         if (recalled) {
             if (target != null || followUp != null) {
@@ -194,11 +219,22 @@ public final class AstralBladeEntity extends Entity {
         }
 
         if (target != null) {
-            if (++strikeTicks > Math.max(MAX_STRIKE_TICKS, targetRange + 8) || !canTarget(owner, target)
+            if (++strikeTicks > Math.max(MAX_STRIKE_TICKS, targetRange + 8) || !canContinueTarget(owner, target)
                     || (pierceChain != null && (!hasAttunement(BladeAttunement.BOOTES)
                         || !isWithinPierceRange(pierceChain.lastImpact, target)))) {
                 finishStrike();
             } else {
+                if (combatMode != CombatMode.GUARD && pierceChain == null) {
+                    LivingEntity urgent = findUrgentGuardTarget(level, owner);
+                    if (urgent != null && urgent != target) {
+                        target = urgent;
+                        combatMode = CombatMode.GUARD;
+                        guardIntercept = true;
+                        strikeTicks = 0;
+                        followUp = null;
+                        hoverNextTarget = null;
+                    }
+                }
                 strike(level, owner, target);
                 return;
             }
@@ -208,7 +244,8 @@ public final class AstralBladeEntity extends Entity {
         if (attackCooldown > 0) attackCooldown--;
         if (idleScanDelay > 0) idleScanDelay--;
         if (followUp != null) {
-            if (stats.cooldown() > 10 || !canTarget(owner, followUp)
+            boolean interruptedByGuard = combatMode != CombatMode.GUARD && findUrgentGuardTarget(level, owner) != null;
+            if (interruptedByGuard || stats.cooldown() > 10 || !canContinueTarget(owner, followUp)
                     || !clearPath(position(), followUp.getBoundingBox().getCenter())) {
                 followUp = null;
                 entityData.set(STRIKING, false);
@@ -228,25 +265,54 @@ public final class AstralBladeEntity extends Entity {
             }
         }
         if (attackCooldown == 0 && idleScanDelay == 0) {
-            var candidates = level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(targetRange),
-                    candidate -> canTarget(owner, candidate));
-            LivingEntity nearest = null;
-            double nearestDist = Double.MAX_VALUE;
-            for (var candidate : candidates) {
-                double dist = owner.distanceToSqr(candidate);
-                if (dist < nearestDist) {
-                    nearestDist = dist;
-                    nearest = candidate;
-                }
-            }
-            target = nearest;
-            if (target != null) {
+            hoverNextTarget = null;
+            TargetChoice choice = selectNextTarget(level, owner);
+            if (choice != null) {
+                target = choice.target();
+                combatMode = choice.mode();
+                guardIntercept = choice.guardIntercept();
                 strike(level, owner, target);
                 return;
             }
             idleScanDelay = 5;
         }
+        if (attackCooldown > 0) {
+            if (hasGuardThreat(level, owner)) {
+                hoverNextTarget = null;
+                moveToward(destination, RETURN_SPEED * GUARD_RETURN_SPEED_MULTIPLIER);
+                return;
+            }
+            if (hoverNextTarget != null && !canHoverToward(owner, hoverNextTarget)) {
+                hoverNextTarget = null;
+            }
+            if (hoverNextTarget == null && (attackCooldown == 1 || tickCount % 3 == 0)) {
+                hoverNextTarget = findLocalHoverTarget(level, owner);
+            }
+            if (hoverNextTarget != null) {
+                // Stay poised near the current cluster instead of flying back toward the owner mid-cooldown.
+                Vec3 aim = hoverNextTarget.getBoundingBox().getCenter();
+                Vec3 toAim = aim.subtract(position());
+                double dist = toAim.length();
+                if (dist > 1.0E-4 && dist < 1.8) {
+                    Vec3 standoff = aim.subtract(toAim.scale(2.2 / dist));
+                    if (clearPath(position(), standoff)) moveToward(standoff, RETURN_SPEED * 0.55);
+                }
+                turnToward(toAim, 0.35F);
+                return;
+            }
+        }
         moveToward(destination, RETURN_SPEED);
+    }
+
+    public boolean returnToOwnerIfTooFar(ServerPlayer owner) {
+        double returnRange = (stats == null ? BladeCombatStats.BASE_TARGET_RANGE : targetRange()) + 4;
+        if (isAttuning() || distanceToSqr(owner) <= returnRange * returnRange) return false;
+
+        boolean recalled = AstralBladeHandler.isRecallHeld(owner);
+        finishStrike();
+        entityData.set(RECALLED, recalled);
+        setPos(recalled ? recallPosition(owner) : orbitPosition(owner));
+        return true;
     }
 
     private Vec3 orbitPosition(ServerPlayer owner) {
@@ -281,6 +347,222 @@ public final class AstralBladeEntity extends Entity {
                 && (hasAttunement(BladeAttunement.LUCERNA) || owner.hasLineOfSight(candidate));
     }
 
+    private boolean canAssistTarget(ServerPlayer owner, LivingEntity candidate) {
+        if (candidate instanceof Player || !candidate.isAlive()
+                || owner.isAlliedTo(candidate) || candidate.isAlliedTo(owner)) {
+            return false;
+        }
+        if (candidate instanceof OwnableEntity ownable && owner.getUUID().equals(ownable.getOwnerUUID())) {
+            return false;
+        }
+        double range = targetRange();
+        return owner.distanceToSqr(candidate) <= range * range
+                && (hasAttunement(BladeAttunement.LUCERNA) || owner.hasLineOfSight(candidate));
+    }
+
+    private boolean canContinueTarget(ServerPlayer owner, LivingEntity candidate) {
+        return combatMode == CombatMode.ASSIST ? canAssistTarget(owner, candidate) : canTarget(owner, candidate);
+    }
+
+    private double guardRadius() {
+        return Math.min(MAX_GUARD_RADIUS, targetRange() * GUARD_RADIUS_RATIO);
+    }
+
+    @Nullable
+    private LivingEntity recentOwnerAttacker(ServerPlayer owner, int windowTicks) {
+        LivingEntity attacker = owner.getLastHurtByMob();
+        if (attacker == null || owner.tickCount - owner.getLastHurtByMobTimestamp() > windowTicks) return null;
+        return canTarget(owner, attacker) ? attacker : null;
+    }
+
+    @Nullable
+    private LivingEntity findUrgentGuardTarget(ServerLevel level, ServerPlayer owner) {
+        LivingEntity recent = recentOwnerAttacker(owner, URGENT_HURT_TICKS);
+        double urgentRadius = Math.min(URGENT_GUARD_RADIUS, guardRadius());
+        var close = level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(urgentRadius),
+                candidate -> owner.distanceToSqr(candidate) <= urgentRadius * urgentRadius && canTarget(owner, candidate));
+        if (recent != null && !close.contains(recent)) {
+            close = new ArrayList<>(close);
+            close.add(recent);
+        }
+        return close.isEmpty() ? null : pickBestGuard(owner, close, recent);
+    }
+
+    private boolean hasGuardThreat(ServerLevel level, ServerPlayer owner) {
+        if (recentOwnerAttacker(owner, GUARD_RECENT_HURT_TICKS) != null) return true;
+        double radius = guardRadius();
+        double radiusSqr = radius * radius;
+        var nearby = level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(radius),
+                candidate -> owner.distanceToSqr(candidate) <= radiusSqr && canTarget(owner, candidate));
+        return !nearby.isEmpty();
+    }
+
+    @Nullable
+    private TargetChoice selectNextTarget(ServerLevel level, ServerPlayer owner) {
+        double range = targetRange();
+        var candidates = level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(range),
+                candidate -> canTarget(owner, candidate));
+
+        // Tier 1: Guard — protect owner from close threats or recent attackers first.
+        LivingEntity recentAttacker = recentOwnerAttacker(owner, GUARD_RECENT_HURT_TICKS);
+        double guardRadiusSqr = Mth.square(guardRadius());
+        var guardPool = new ArrayList<LivingEntity>();
+        for (var candidate : candidates) {
+            if (candidate == recentAttacker || owner.distanceToSqr(candidate) <= guardRadiusSqr) {
+                guardPool.add(candidate);
+            }
+        }
+        if (recentAttacker != null && !guardPool.contains(recentAttacker)) {
+            guardPool.add(recentAttacker);
+        }
+        if (!guardPool.isEmpty()) {
+            LivingEntity guard = pickBestGuard(owner, guardPool, recentAttacker);
+            if (guard != null) {
+                boolean intercept = distanceToSqr(guard) > GUARD_INTERCEPT_DISTANCE * GUARD_INTERCEPT_DISTANCE;
+                return new TargetChoice(guard, CombatMode.GUARD, intercept);
+            }
+        }
+
+        // Tier 2: Assist — focus the target the owner personally attacked recently.
+        LivingEntity assist = AstralBladeCombat.ownerAssistTarget(owner);
+        if (assist != null && canAssistTarget(owner, assist)) {
+            if (hasAttunement(BladeAttunement.LUCERNA)
+                    || clearPath(position(), assist.getBoundingBox().getCenter())
+                    || distanceToSqr(owner) <= 16.0) {
+                return new TargetChoice(assist, CombatMode.ASSIST, false);
+            }
+        }
+
+        // Tier 3: Sweep — balance blade travel distance, owner proximity, and owner view/crosshair focus.
+        if (candidates.isEmpty()) return null;
+        boolean canPhase = hasAttunement(BladeAttunement.LUCERNA);
+        Vec3 ownerEye = owner.getEyePosition();
+        Vec3 ownerLook = owner.getLookAngle();
+        LivingEntity best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (var candidate : candidates) {
+            if (!canPhase && !clearPath(position(), candidate.getBoundingBox().getCenter())) continue;
+            double score = sweepScore(owner, ownerEye, ownerLook, canPhase, candidate);
+            if (score < bestScore) {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+        return best != null ? new TargetChoice(best, CombatMode.SWEEP, false) : null;
+    }
+
+    @Nullable
+    private LivingEntity pickBestGuard(ServerPlayer owner, List<LivingEntity> pool, @Nullable LivingEntity recentAttacker) {
+        boolean canPhase = hasAttunement(BladeAttunement.LUCERNA);
+        LivingEntity best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (var candidate : pool) {
+            double ownerDist = Math.sqrt(owner.distanceToSqr(candidate));
+            double bladeDist = Math.sqrt(distanceToSqr(candidate));
+            double score = ownerDist + 0.12 * bladeDist;
+            if (candidate == recentAttacker) score *= 0.55;
+            if (candidate instanceof Creeper) score *= 0.75;
+            if (!canPhase && !clearPath(position(), candidate.getBoundingBox().getCenter())) score += 18.0;
+            if (score < bestScore) {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    private double sweepScore(ServerPlayer owner, Vec3 ownerEye, Vec3 ownerLook, boolean canPhase, LivingEntity candidate) {
+        double bladeDist = Math.sqrt(distanceToSqr(candidate));
+        double ownerDist = Math.sqrt(owner.distanceToSqr(candidate));
+        double score = bladeDist + OWNER_DISTANCE_WEIGHT * ownerDist;
+        score *= viewPriorityFactor(owner, ownerEye, ownerLook, canPhase, candidate, bladeDist);
+        if (candidate.getUUID().equals(lastStruckTargetId)) score *= 0.65;
+        float health = candidate.getHealth();
+        if (health <= stats.damage() || health / Math.max(1F, candidate.getMaxHealth()) < 0.30F) {
+            score *= 0.78;
+        }
+        return score;
+    }
+
+    private double viewPriorityFactor(ServerPlayer owner, Vec3 ownerEye, Vec3 ownerLook,
+                                      boolean canPhase, LivingEntity candidate, double bladeDist) {
+        AABB box = candidate.getBoundingBox().inflate(CROSSHAIR_BOX_INFLATE);
+        Vec3 toCenter = box.getCenter().subtract(ownerEye);
+        double eyeDist = toCenter.length();
+        if (eyeDist < 1.0E-4) return 0.50;
+
+        double dot = ownerLook.dot(toCenter) / eyeDist;
+        boolean inSight = !canPhase || (dot > 0.0 && owner.hasLineOfSight(candidate));
+
+        boolean directHit = dot > 0.5 && (box.contains(ownerEye)
+                || box.clip(ownerEye, ownerEye.add(ownerLook.scale(eyeDist + 2.0))).isPresent());
+        double sinEdge = 1.0;
+        if (directHit) {
+            sinEdge = 0.0;
+        } else if (dot > CROSSHAIR_FOCUS_MIN_DOT) {
+            double proj = Math.max(0.0, toCenter.dot(ownerLook));
+            Vec3 rayPt = ownerEye.add(ownerLook.scale(proj));
+            double cx = Mth.clamp(rayPt.x, box.minX, box.maxX);
+            double cy = Mth.clamp(rayPt.y, box.minY, box.maxY);
+            double cz = Mth.clamp(rayPt.z, box.minZ, box.maxZ);
+            double distToBox = Math.sqrt(Mth.square(rayPt.x - cx) + Mth.square(rayPt.y - cy) + Mth.square(rayPt.z - cz));
+            sinEdge = distToBox / Math.max(1.0, eyeDist);
+        }
+
+        double factor;
+        if (directHit || (dot > CROSSHAIR_FOCUS_MIN_DOT && sinEdge <= CROSSHAIR_FOCUS_SIN)) {
+            double t = directHit ? 0.0 : Mth.clamp(sinEdge / CROSSHAIR_FOCUS_SIN, 0.0, 1.0);
+            double ease = t * t;
+            factor = inSight ? Mth.lerp(ease, 0.42, 0.62) : Mth.lerp(ease, 0.64, 0.78);
+        } else if (dot >= VIEW_CONE_OUTER_DOT) {
+            double t = Mth.clamp((VIEW_CONE_INNER_DOT - dot) / (VIEW_CONE_INNER_DOT - VIEW_CONE_OUTER_DOT), 0.0, 1.0);
+            factor = inSight ? Mth.lerp(t, 0.64, 0.88) : Mth.lerp(t, 0.80, 0.96);
+        } else if (dot >= VIEW_BEHIND_DOT) {
+            double t = Mth.clamp((VIEW_CONE_OUTER_DOT - dot) / (VIEW_CONE_OUTER_DOT - VIEW_BEHIND_DOT), 0.0, 1.0);
+            factor = Mth.lerp(t, inSight ? 0.88 : 0.96, 1.04);
+        } else {
+            double t = Mth.clamp((VIEW_BEHIND_DOT - dot) / (1.0 + VIEW_BEHIND_DOT), 0.0, 1.0);
+            factor = Mth.lerp(t, 1.04, 1.14);
+        }
+
+        // Never penalize a target right next to the blade tip so local cleanup stays crisp.
+        if (bladeDist <= CLOSE_BLADE_NO_PENALTY_DIST) {
+            factor = Math.min(factor, 1.0);
+        }
+        return factor;
+    }
+
+    private boolean canHoverToward(ServerPlayer owner, LivingEntity candidate) {
+        boolean valid = candidate == AstralBladeCombat.ownerAssistTarget(owner)
+                ? canAssistTarget(owner, candidate)
+                : canTarget(owner, candidate);
+        return valid && distanceToSqr(candidate) <= LOCAL_HOVER_RANGE * LOCAL_HOVER_RANGE
+                && clearPath(position(), candidate.getBoundingBox().getCenter());
+    }
+
+    @Nullable
+    private LivingEntity findLocalHoverTarget(ServerLevel level, ServerPlayer owner) {
+        LivingEntity assist = AstralBladeCombat.ownerAssistTarget(owner);
+        if (assist != null && canHoverToward(owner, assist)) return assist;
+        double rangeSqr = LOCAL_HOVER_RANGE * LOCAL_HOVER_RANGE;
+        var nearby = level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(LOCAL_HOVER_RANGE),
+                candidate -> distanceToSqr(candidate) <= rangeSqr && canTarget(owner, candidate)
+                        && clearPath(position(), candidate.getBoundingBox().getCenter()));
+        boolean canPhase = hasAttunement(BladeAttunement.LUCERNA);
+        Vec3 ownerEye = owner.getEyePosition();
+        Vec3 ownerLook = owner.getLookAngle();
+        LivingEntity best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (var candidate : nearby) {
+            double score = sweepScore(owner, ownerEye, ownerLook, canPhase, candidate);
+            if (score < bestScore) {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
     private boolean isHostileInRange(ServerPlayer owner, LivingEntity candidate) {
         double range = targetRange();
         return owner.distanceToSqr(candidate) <= range * range && isHostileTo(owner, candidate);
@@ -303,8 +585,10 @@ public final class AstralBladeEntity extends Entity {
 
     private void updateLucerna(ServerLevel level, ServerPlayer owner) {
         if (tickCount % 8 == 0 && BladeLucernaTargets.canSend(owner)) {
-            var targets = level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(targetRange()),
-                    candidate -> isHostileInRange(owner, candidate));
+            double highlightRange = targetRange() + LUCERNA_HIGHLIGHT_EXTRA_RANGE;
+            double highlightRangeSqr = highlightRange * highlightRange;
+            var targets = level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(highlightRange),
+                    candidate -> owner.distanceToSqr(candidate) <= highlightRangeSqr && isHostileTo(owner, candidate));
             int count = Math.min(targets.size(), 4096);
             var ids = new ArrayList<Integer>(count);
             for (int i = 0; i < count; i++) {
@@ -317,7 +601,8 @@ public final class AstralBladeEntity extends Entity {
     private double strikeSpeed() {
         // Most of Vicio's gain comes from cooldown. Ease into faster dashes without speeding up orbit or recall.
         double k = stats.strength(BladeAttunement.VICIO);
-        return STRIKE_SPEED * (1 + 0.9 * k / (2 + k));
+        double speed = STRIKE_SPEED * (1 + 0.9 * k / (2 + k));
+        return guardIntercept ? speed * GUARD_STRIKE_SPEED_MULTIPLIER : speed;
     }
 
     private void strike(ServerLevel level, ServerPlayer owner, LivingEntity victim) {
@@ -351,6 +636,7 @@ public final class AstralBladeEntity extends Entity {
             clearChainOutline();
             if (AstralBladeCombat.hit(this, owner, victim)) {
                 if (!isEcho()) {
+                    lastStruckTargetId = victim.isAlive() ? victim.getUUID() : null;
                     if (hasAttunement(BladeAttunement.LUCERNA) && BladeLucernaTargets.canSend(owner)) {
                         new BladeVisualEffect(BladeVisualEffect.Kind.LUCERNA_HIT, victim.getId(), aim).sendEffect(owner);
                         long now = level.getGameTime();
@@ -375,7 +661,9 @@ public final class AstralBladeEntity extends Entity {
                 }
                 if (!isEcho() && victim.isAlive() && stats.cooldown() <= 10
                         && (pierceChain == null || pierceChain.targetsHit.size() == 1)) {
+                    CombatMode preservedMode = combatMode;
                     finishStrike();
+                    combatMode = preservedMode;
                     followUp = victim;
                     pullbackDuration = attackCooldown;
                     pullback = direction.reverse().scale(Math.min(strikeSpeed(), 0.36 * attackCooldown));
@@ -594,8 +882,11 @@ public final class AstralBladeEntity extends Entity {
         }
         clearChainOutline();
         followUp = null;
+        hoverNextTarget = null;
         target = null;
         pierceChain = null;
+        guardIntercept = false;
+        combatMode = CombatMode.SWEEP;
         strikeTicks = 0;
         double cooldown = (stats == null || !Double.isFinite(stats.cooldown())
                 ? BladeCombatStats.BASE_ATTACK_COOLDOWN : stats.cooldown()) + cooldownRemainder;
@@ -732,13 +1023,14 @@ public final class AstralBladeEntity extends Entity {
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
-        if (hand != InteractionHand.MAIN_HAND || !player.isShiftKeyDown() || !isPickable()) {
+        if (hand != InteractionHand.MAIN_HAND || !isPickable()) {
             return InteractionResult.PASS;
         }
         if (level().isClientSide) {
             return visualOwner() == player.getId() ? InteractionResult.SUCCESS : InteractionResult.PASS;
         }
         if (!(player instanceof ServerPlayer owner) || !owner.getUUID().equals(ownerId)
+                || !AstralBladeHandler.isRecallHeld(owner)
                 || position().distanceToSqr(recallPosition(owner)) > 0.5 * 0.5) {
             return InteractionResult.PASS;
         }
@@ -814,6 +1106,10 @@ public final class AstralBladeEntity extends Entity {
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {}
+
+    private enum CombatMode { GUARD, ASSIST, SWEEP }
+
+    private record TargetChoice(LivingEntity target, CombatMode mode, boolean guardIntercept) {}
 
     private record EchoLaunch(Vec3 origin, Vec3 hover, UUID source) {}
 
