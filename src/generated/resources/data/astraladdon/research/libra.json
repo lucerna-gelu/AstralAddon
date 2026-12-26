@@ -1,0 +1,34 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [],
+  "key": "astraladdon:libra",
+  "lookupIndexItems": [
+    "astraladdon:libra"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.libra.text.0"
+    },
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.libra.text.1"
+    }
+  ],
+  "posX": 6.8,
+  "posY": -2.0,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:libra"
+    }
+  ],
+  "tier": "radiance"
+}

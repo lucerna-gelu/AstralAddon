@@ -27,6 +27,8 @@ public final class DamageTypesAA {
             ResourceKey.create(Registries.DAMAGE_TYPE, AstralAddon.key("star_rain"));
     public static final ResourceKey<DamageType> VOLLEY_ARROW =
             ResourceKey.create(Registries.DAMAGE_TYPE, AstralAddon.key("volley_arrow"));
+    public static final ResourceKey<DamageType> LIBRA_FATE =
+            ResourceKey.create(Registries.DAMAGE_TYPE, AstralAddon.key("libra_fate"));
 
     private DamageTypesAA() {}
 

@@ -6,6 +6,7 @@ import com.fly.astraladdon.client.event.handler.RainySeasonInputHandler;
 import com.fly.astraladdon.common.entity.RainySeasonCombat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
@@ -66,10 +67,19 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
         int frame = Math.floorMod((int) (((gameTime % CANOPY_CYCLE_TICKS) + partial) / TICKS_PER_FRAME), CANOPY_FRAMES);
 
         poses.pushPose();
-        boolean firstPerson = context == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
-                || context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
-        float liftY = firstPerson ? 0.24F * open : 0.14F * open;
-        poses.translate(0.5F, 0.04F + liftY, 0.5F);
+        if (context == ItemDisplayContext.GROUND) {
+            // Dropped on ground: slant the 3D furled parasol gracefully around its midpoint so it spins
+            // cleanly centered inside DroppedEquipmentRenderer's starlight arcs.
+            poses.translate(0.5F, 0.50F, 0.5F);
+            poses.mulPose(Axis.ZP.rotationDegrees(-36F));
+            poses.mulPose(Axis.XP.rotationDegrees(10F));
+            poses.translate(0F, -0.74F, 0F);
+        } else {
+            boolean firstPerson = context == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+                    || context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+            float liftY = firstPerson ? 0.24F * open : 0.14F * open;
+            poses.translate(0.5F, 0.04F + liftY, 0.5F);
+        }
 
         PoseStack.Pose pose = poses.last();
 

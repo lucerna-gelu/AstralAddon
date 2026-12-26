@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "astraladdon:item/dimmed_star_1"
+  }
+}

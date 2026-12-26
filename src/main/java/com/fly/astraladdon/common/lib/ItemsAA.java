@@ -5,6 +5,8 @@ import com.fly.astraladdon.common.item.AstralBladeItem;
 import com.fly.astraladdon.common.item.AstralShellItem;
 import com.fly.astraladdon.common.item.BottledStarsItem;
 import com.fly.astraladdon.common.item.CelestialMantleItem;
+import com.fly.astraladdon.common.item.GuidingStarItem;
+import com.fly.astraladdon.common.item.LibraItem;
 import com.fly.astraladdon.common.item.NightHunterCrownItem;
 import com.fly.astraladdon.common.item.StarblessedAnkhItem;
 import com.fly.astraladdon.common.item.StarlightArrowItem;
@@ -52,6 +54,12 @@ public final class ItemsAA {
 
     public static final DeferredItem<StarblessedAnkhItem> STARBLESSED_ANKH = ITEM_REGISTER.registerItem(
             "starblessed_ankh", StarblessedAnkhItem::new, new Item.Properties().stacksTo(1).fireResistant());
+
+    public static final DeferredItem<LibraItem> LIBRA = ITEM_REGISTER.registerItem(
+            "libra", LibraItem::new, new Item.Properties().stacksTo(1).fireResistant());
+
+    public static final DeferredItem<GuidingStarItem> GUIDING_STAR = ITEM_REGISTER.registerItem(
+            "guiding_star", GuidingStarItem::new, new Item.Properties().stacksTo(1).fireResistant());
 
     private ItemsAA() {}
 }

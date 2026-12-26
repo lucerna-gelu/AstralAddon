@@ -13,6 +13,7 @@ public final class DeathConstellationHandler {
     private static final int STAR_RAIN_GLOW = 0x8BE8FF;
     private static final int STARLIGHT_ARROW_GLOW = 0xB49AFF;
     private static final int BOTTLED_STAR_GLOW = 0xFFE898;
+    private static final int LIBRA_FATE_GLOW = 0xF2D88A;
 
     private DeathConstellationHandler() {}
 
@@ -32,6 +33,8 @@ public final class DeathConstellationHandler {
             glowColor = STARLIGHT_ARROW_GLOW;
         } else if (source.is(DamageTypesAA.BOTTLED_STAR)) {
             glowColor = BOTTLED_STAR_GLOW;
+        } else if (source.is(DamageTypesAA.LIBRA_FATE)) {
+            glowColor = LIBRA_FATE_GLOW;
         } else {
             return;
         }

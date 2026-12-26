@@ -27,7 +27,7 @@ hs_err_pid*
 run/
 run-data/
 
-# Local AI/agent notes
+# Local AI/agent notes & release archives
 AGENTS.md
 /dev-notes/
-/docs/releases/
+/releases/

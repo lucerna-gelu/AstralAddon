@@ -95,6 +95,21 @@ public final class SoundsAA {
     // Starblessed Ankh
     public static final DeferredHolder<SoundEvent, SoundEvent> STARBLESSED_ANKH_TRANSMUTE = register("starblessed_ankh.transmute");
 
+    // Libra
+    public static final DeferredHolder<SoundEvent, SoundEvent> LIBRA_WEIGH = register("libra.weigh");
+    public static final DeferredHolder<SoundEvent, SoundEvent> LIBRA_CAST = register("libra.cast");
+    public static final DeferredHolder<SoundEvent, SoundEvent> LIBRA_BALANCE = register("libra.balance");
+    public static final DeferredHolder<SoundEvent, SoundEvent> LIBRA_CHARGE = register("libra.charge");
+    public static final DeferredHolder<SoundEvent, SoundEvent> LIBRA_VERDICT = register("libra.verdict");
+    public static final DeferredHolder<SoundEvent, SoundEvent> LIBRA_AFTERLIFE = register("libra.afterlife");
+    public static final DeferredHolder<SoundEvent, SoundEvent> LIBRA_INNOCENT = register("libra.innocent");
+
+    // Guiding Star
+    public static final DeferredHolder<SoundEvent, SoundEvent> GUIDING_STAR_SUMMON = register("guiding_star.summon");
+    public static final DeferredHolder<SoundEvent, SoundEvent> GUIDING_STAR_REALM = register("guiding_star.realm");
+    public static final DeferredHolder<SoundEvent, SoundEvent> GUIDING_STAR_WISH = register("guiding_star.wish");
+    public static final DeferredHolder<SoundEvent, SoundEvent> GUIDING_STAR_GRANT = register("guiding_star.grant");
+
     private static final java.util.Map<java.util.UUID, Long> INSUFFICIENT_COOLDOWN = new java.util.HashMap<>();
 
     private SoundsAA() {}

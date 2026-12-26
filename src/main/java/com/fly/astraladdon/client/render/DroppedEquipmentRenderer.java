@@ -236,7 +236,8 @@ public final class DroppedEquipmentRenderer {
         BOTTLE(0xFFE898, 0xFF9B64, 0.34, 0.38F, 0.100F),
         ARROW(0xC5E5FF, 0x6C9DFF, 0.26, 0.91F, 0.135F),
         STARHAVEN(0x9CE8FF, 0xF2D98D, 0.35, 0.44F, 0.088F),
-        ANKH(0x6BF2BE, 0x7CE6FF, 0.35, 0.42F, 0.092F);
+        ANKH(0x6BF2BE, 0x7CE6FF, 0.35, 0.42F, 0.092F),
+        LIBRA(0xF2D27A, 0xDCEEFF, 0.36, 0.36F, 0.088F);
 
         private final int primary;
         private final int secondary;
@@ -263,6 +264,7 @@ public final class DroppedEquipmentRenderer {
             if (item == ItemsAA.STARLIGHT_ARROW.get()) return ARROW;
             if (item == ItemsAA.WHERE_STARS_RETURN.get()) return STARHAVEN;
             if (item == ItemsAA.STARBLESSED_ANKH.get()) return ANKH;
+            if (item == ItemsAA.LIBRA.get()) return LIBRA;
             return null;
         }
     }

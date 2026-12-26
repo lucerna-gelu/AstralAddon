@@ -103,7 +103,12 @@ public final class AstralBladeCombat {
         }
 
         float dealt = Math.max(0, healthBefore - victim.getHealth());
+        int trailBladeId = blade.isEcho() ? -1 : blade.getId();
+        int trailMask = 0;
         if (dealt > 0) {
+            if (trailBladeId >= 0 && blade.hasAttunement(BladeAttunement.DISCIDIA)) {
+                trailMask |= 1 << BladeAttunement.DISCIDIA.ordinal();
+            }
             float previousHealth = owner.getHealth();
             float previousAbsorption = owner.getAbsorptionAmount();
             double leechRatio = stats.leechRatio() + hit.leech();
@@ -117,7 +122,8 @@ public final class AstralBladeCombat {
             boolean leech = blade.hasAttunement(BladeAttunement.AEVITAS) && owner.getHealth() > previousHealth;
             blade.flashWardOrLeech(level, ward, leech);
             if (ward) {
-                BladeVisualEffect.send(level, BladeVisualEffect.Kind.WARD_GAIN, owner);
+                BladeVisualEffect.send(level, BladeVisualEffect.Kind.WARD_GAIN,
+                        owner.getBoundingBox().getCenter(), owner.getId(), trailBladeId);
                 long now = level.getGameTime();
                 Long lastWard = ARMARA_SOUND_COOLDOWN.get(owner.getUUID());
                 if (lastWard == null || now - lastWard >= 10) {
@@ -128,7 +134,7 @@ public final class AstralBladeCombat {
                 }
             }
             if (leech) {
-                BladeVisualEffect.send(level, BladeVisualEffect.Kind.LEECH_GAIN, impact, owner.getId());
+                BladeVisualEffect.send(level, BladeVisualEffect.Kind.LEECH_GAIN, impact, owner.getId(), trailBladeId);
                 long now = level.getGameTime();
                 Long lastLeech = AEVITAS_SOUND_COOLDOWN.get(owner.getUUID());
                 if (lastLeech == null || now - lastLeech >= 10) {
@@ -143,6 +149,9 @@ public final class AstralBladeCombat {
             if (blade.hasAttunement(BladeAttunement.OCTANS)
                     && victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
                             stats.slowTicks(), stats.slowLevel() - 1, false, false, true), owner)) {
+                if (trailBladeId >= 0) {
+                    trailMask |= 1 << BladeAttunement.OCTANS.ordinal();
+                }
                 boolean started = OCTANS_TARGETS.computeIfAbsent(level, key -> new HashSet<>()).add(victim.getUUID());
                 if (started) {
                     SoundsAA.play(level, impact.x, impact.y, impact.z,
@@ -154,16 +163,23 @@ public final class AstralBladeCombat {
                 }
             }
             if (blade.hasAttunement(BladeAttunement.FORNAX) && !victim.fireImmune() && !victim.isInWaterOrRain()) {
+                if (trailBladeId >= 0) {
+                    trailMask |= 1 << BladeAttunement.FORNAX.ordinal();
+                }
                 callFornaxLight(level, owner, victim, stats);
             }
         }
         if (blade.hasAttunement(BladeAttunement.HOROLOGIUM)) {
-            freezeNearby(level, owner, victim.getId(), impact, stats.freezeRadius());
+            freezeNearby(level, owner, victim.getId(), trailBladeId, impact, stats.freezeRadius());
+        }
+        if (trailMask != 0) {
+            BladeVisualEffect.send(level, BladeVisualEffect.Kind.TRAIL_PULSE, blade.position(), trailMask, trailBladeId);
         }
         return true;
     }
 
-    private static void freezeNearby(ServerLevel level, ServerPlayer owner, int victimId, Vec3 impact, float radius) {
+    private static void freezeNearby(ServerLevel level, ServerPlayer owner, int victimId, int bladeId,
+                                     Vec3 impact, float radius) {
         var targets = level.getEntitiesOfClass(LivingEntity.class, new AABB(impact, impact).inflate(radius),
                 target -> target.getBoundingBox().getCenter().distanceToSqr(impact) <= radius * radius
                         && AstralBladeEntity.isHostileTo(owner, target));
@@ -173,7 +189,7 @@ public final class AstralBladeCombat {
             timeouts.setTimeout(Math.max(BladeCombatStats.HOROLOGIUM_TICKS, timeouts.getTimeout(target)), target);
             BladeVisualEffect.send(level, BladeVisualEffect.Kind.TIME_STOP, target);
         }
-        BladeVisualEffect.sendDial(level, victimId, impact, radius);
+        BladeVisualEffect.sendDial(level, victimId, impact, bladeId, radius);
         long now = level.getGameTime();
         Long last = HOROLOGIUM_SOUND_COOLDOWN.get(owner.getUUID());
         if (last == null || now - last >= 14) {

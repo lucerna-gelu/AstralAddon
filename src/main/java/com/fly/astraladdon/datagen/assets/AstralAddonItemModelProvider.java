@@ -2,6 +2,7 @@ package com.fly.astraladdon.datagen.assets;
 
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.item.BottledStarsItem;
+import com.fly.astraladdon.common.item.GuidingStarItem;
 import net.minecraft.client.renderer.block.model.BlockModel;
 import net.minecraft.core.Direction;
 import net.minecraft.data.PackOutput;
@@ -35,6 +36,14 @@ public final class AstralAddonItemModelProvider extends ItemModelProvider {
         singleTexture("starlight_arrow", mcLoc("item/generated"), "layer0", modLoc("item/starlight_arrow"));
         singleTexture("where_stars_return", mcLoc("item/generated"), "layer0", modLoc("item/where_stars_return"));
         singleTexture("starblessed_ankh", mcLoc("item/generated"), "layer0", modLoc("item/starblessed_ankh"));
+        var guidingStar = singleTexture("guiding_star", mcLoc("item/generated"), "layer0", modLoc("item/dimmed_star"));
+        String[] starStageTextures = {"item/dimmed_star_1", "item/dimmed_star_2", "item/guiding_star"};
+        for (int stage = 1; stage <= GuidingStarItem.STAGE_RADIANT; stage++) {
+            var stageModel = singleTexture("guiding_star_" + stage, mcLoc("item/generated"),
+                    "layer0", modLoc(starStageTextures[stage - 1]));
+            guidingStar.override().predicate(GuidingStarItem.STAGE_PROPERTY, (float) stage)
+                    .model(stageModel).end();
+        }
 
         // Composite mirror model: 100% opaque extruded white-gold frame + single-slab translucent milky lens
         // so the lens never gets pixel-extruded internal cuboid seams or front/back parallax ghosting.
@@ -98,6 +107,8 @@ public final class AstralAddonItemModelProvider extends ItemModelProvider {
                 .rotation(8F, 0F, -6F).translation(1.5F, -2.2F, -1.5F).scale(0.75F).end()
                 .transform(ItemDisplayContext.HEAD)
                 .translation(0F, 11F, 0F).scale(1.0F).end()
+                .transform(ItemDisplayContext.GROUND)
+                .rotation(0F, 0F, 0F).translation(0F, 4.2F, 0F).scale(0.62F).end()
                 .end();
         getBuilder("rainy_season")
                 .guiLight(BlockModel.GuiLight.FRONT)
@@ -105,8 +116,37 @@ public final class AstralAddonItemModelProvider extends ItemModelProvider {
                 .customLoader(SeparateTransformsModelBuilder::begin)
                 .base(umbrella3d)
                 .perspective(ItemDisplayContext.GUI, umbrella2d)
-                .perspective(ItemDisplayContext.GROUND, umbrella2d)
                 .perspective(ItemDisplayContext.FIXED, umbrella2d)
+                .end();
+
+        var libraIcon = nested()
+                .parent(getExistingFile(mcLoc("item/generated")))
+                .texture("layer0", modLoc("item/libra"));
+        var libra3d = nested()
+                .parent(new ModelFile.UncheckedModelFile("builtin/entity"))
+                .guiLight(BlockModel.GuiLight.FRONT)
+                .texture("particle", modLoc("item/libra"))
+                .transforms()
+                .transform(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
+                .rotation(0F, 0F, 0F).translation(0F, 3.0F, 1.0F).scale(0.85F).end()
+                .transform(ItemDisplayContext.THIRD_PERSON_LEFT_HAND)
+                .rotation(0F, 0F, 0F).translation(0F, 3.0F, 1.0F).scale(0.85F).end()
+                .transform(ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)
+                .rotation(0F, 0F, 0F).translation(0F, 0F, 0F).scale(1.0F).end()
+                .transform(ItemDisplayContext.FIRST_PERSON_LEFT_HAND)
+                .rotation(0F, 0F, 0F).translation(0F, 0F, 0F).scale(1.0F).end()
+                .transform(ItemDisplayContext.HEAD)
+                .translation(0F, 11F, 0F).scale(1.0F).end()
+                .transform(ItemDisplayContext.GROUND)
+                .rotation(0F, 0F, 0F).translation(0F, 2.2F, 0F).scale(0.88F).end()
+                .end();
+        getBuilder("libra")
+                .guiLight(BlockModel.GuiLight.FRONT)
+                .texture("particle", modLoc("item/libra"))
+                .customLoader(SeparateTransformsModelBuilder::begin)
+                .base(libra3d)
+                .perspective(ItemDisplayContext.GUI, libraIcon)
+                .perspective(ItemDisplayContext.FIXED, libraIcon)
                 .end();
     }
 

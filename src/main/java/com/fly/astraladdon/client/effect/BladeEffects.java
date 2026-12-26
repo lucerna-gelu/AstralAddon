@@ -1,6 +1,7 @@
 package com.fly.astraladdon.client.effect;
 
 import com.fly.astraladdon.common.attunement.BladeAttunement;
+import com.fly.astraladdon.common.entity.AstralBladeEntity;
 import com.fly.astraladdon.common.visual.BladeVisualEffect;
 import hellfirepvp.astralsorcery.client.effect.EffectHelper;
 import hellfirepvp.astralsorcery.client.effect.function.FXAlphaFunction;
@@ -63,17 +64,25 @@ public final class BladeEffects {
         LivingEntity target = entity instanceof LivingEntity living && living.isAlive() ? living : null;
         switch (effect.kind()) {
             case ARMOR_PIERCE -> {
+                if (!(blade instanceof AstralBladeEntity astral && astral.isEcho())) {
+                    BladeStrikeTrail.pulse(effect.bladeId(), BladeAttunement.EVORSIO);
+                }
                 if (target == null || feedbackReady(PIERCE_FEEDBACK, target, 3)) {
                     armorShards(effect.position(), blade, random);
                 }
             }
-            case ECHO_SHATTER -> echoShatter(effect.position(), random);
+            case ECHO_SHATTER -> {
+                BladeStrikeTrail.onEchoShatter(level, effect.entityId(), effect.bladeId() == effect.entityId(), effect.position());
+                echoShatter(effect.position(), random);
+            }
             case WARD_GAIN -> {
+                BladeStrikeTrail.pulse(effect.bladeId(), BladeAttunement.ARMARA);
                 if (target != null && feedbackReady(WARD_FEEDBACK, target, 6)) {
                     wardShield(target);
                 }
             }
             case LEECH_GAIN -> {
+                BladeStrikeTrail.pulse(effect.bladeId(), BladeAttunement.AEVITAS);
                 if (target != null && feedbackReady(LEECH_FEEDBACK, target, 3)) {
                     leechMotes(effect.position(), target);
                 }
@@ -95,8 +104,12 @@ public final class BladeEffects {
                 }
             }
             case TIME_STOP -> BladeClientMarks.markTimeStop(level, effect.entityId());
-            case HOROLOGIUM_DIAL -> horologiumRing(effect.entityId(), effect.position(), effect.radius());
+            case HOROLOGIUM_DIAL -> {
+                BladeStrikeTrail.pulse(effect.bladeId(), BladeAttunement.HOROLOGIUM);
+                horologiumRing(effect.entityId(), effect.position(), effect.radius());
+            }
             case BOOTES_LINK -> {
+                BladeStrikeTrail.pulse(effect.bladeId(), BladeAttunement.BOOTES);
                 if (target != null) {
                     BladeClientMarks.markChainTarget(level, target.getId(), effect.bladeId());
                     bootesLink(effect.position(), target, blade, effect.bladeId());
@@ -104,7 +117,9 @@ public final class BladeEffects {
             }
             case BOOTES_END -> BladeClientMarks.clearChainTarget(effect.entityId(), effect.bladeId());
             case TREASURE_SPARKLE -> BladeHighlightEffects.markTreasure(level, effect.entityId(), effect.position());
-            case LUCERNA_HIT -> BladeHighlightEffects.markLucernaTarget(level, effect.entityId(), effect.position());
+            case LUCERNA_HIT -> BladeHighlightEffects.markTarget(level, effect.entityId(), effect.position(),
+                    blade instanceof AstralBladeEntity astral && astral.hasVisualAttunement(BladeAttunement.LUCERNA));
+            case TRAIL_PULSE -> BladeStrikeTrail.pulseMask(effect.bladeId(), effect.entityId());
         }
     }
 

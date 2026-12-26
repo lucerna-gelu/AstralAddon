@@ -38,6 +38,7 @@ public final class AstralAddonDataGenerator {
                 damage.register(DamageTypesAA.PRISM_BEAM, new DamageType("astraladdon.prism_beam", 0.1F));
                 damage.register(DamageTypesAA.STAR_RAIN, new DamageType("astraladdon.star_rain", 0.1F));
                 damage.register(DamageTypesAA.VOLLEY_ARROW, new DamageType("astraladdon.volley_arrow", 0.1F));
+                damage.register(DamageTypesAA.LIBRA_FATE, new DamageType("astraladdon.libra_fate", 0.0F));
             }));
         }
         event.getGenerator().addProvider(event.includeClient(), new AstralAddonItemModelProvider(

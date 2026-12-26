@@ -20,10 +20,12 @@ public record StellarManaSpendEffect(Style style, double before, double after, i
         STAR_DRIZZLE("star_drizzle", false),
         SHIELD_WEAVE("shield_weave", false),
         PURIFY_BLOOM("purify_bloom", false),
+        SCALE_EQUINOX("scale_equinox", false),
         QUIET_FADE("quiet_fade", false),
         STAR_COLLAPSE("star_collapse", true),
         STAR_SHATTER("star_shatter", true),
         STAR_RIPPLE("star_ripple", true),
+        STAR_EQUINOX("star_equinox", true),
         GLIMMER_RETURN("glimmer_return", false),
         STAR_REKINDLE("star_rekindle", true);
 

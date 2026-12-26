@@ -20,10 +20,15 @@ public final class AstralAddonDamageTypeTagsProvider extends DamageTypeTagsProvi
     protected void addTags(HolderLookup.Provider registries) {
         tag(DamageTypeTags.BYPASSES_COOLDOWN).add(DamageTypesAA.BLADE, DamageTypesAA.BLADE_ECHO, DamageTypesAA.STARFIRE,
                 DamageTypesAA.BOTTLED_STAR, DamageTypesAA.PRISM_BOLT, DamageTypesAA.PRISM_BEAM, DamageTypesAA.STAR_RAIN,
-                DamageTypesAA.VOLLEY_ARROW);
+                DamageTypesAA.VOLLEY_ARROW, DamageTypesAA.LIBRA_FATE);
+        tag(DamageTypeTags.BYPASSES_ARMOR).add(DamageTypesAA.LIBRA_FATE);
+        tag(DamageTypeTags.BYPASSES_ENCHANTMENTS).add(DamageTypesAA.LIBRA_FATE);
+        tag(DamageTypeTags.BYPASSES_EFFECTS).add(DamageTypesAA.LIBRA_FATE);
+        tag(DamageTypeTags.BYPASSES_RESISTANCE).add(DamageTypesAA.LIBRA_FATE);
+        tag(DamageTypeTags.BYPASSES_SHIELD).add(DamageTypesAA.LIBRA_FATE);
         tag(DamageTypeTags.IS_FIRE).add(DamageTypesAA.STARFIRE);
         tag(DamageTypeTags.IS_PROJECTILE).add(DamageTypesAA.PRISM_BOLT, DamageTypesAA.VOLLEY_ARROW);
         tag(DamageTypeTags.NO_KNOCKBACK).add(DamageTypesAA.STARFIRE, DamageTypesAA.PRISM_BEAM, DamageTypesAA.STAR_RAIN,
-                DamageTypesAA.VOLLEY_ARROW);
+                DamageTypesAA.VOLLEY_ARROW, DamageTypesAA.LIBRA_FATE);
     }
 }

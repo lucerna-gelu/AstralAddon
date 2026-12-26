@@ -88,6 +88,28 @@ public final class StellarResearchNodeProvider extends ResearchNodeDataProvider 
                 .addPage(new TomePageText("tome.research.node.astraladdon.starblessed_ankh.text.0"))
                 .addPage(TomePageRecipe.of(RecipeTypesAS.ALTAR_CRAFTING_TYPE.getKey(), AltarRecipesAA.STARBLESSED_ANKH))
                 .build(registrar);
+
+        // Radiance (辉耀) chapter hub: Guiding Star at (5.0, -1.0) radiating to the 6 Artifact relic slots:
+        //   Top-Right (6.8, -2.0): Axiomatic -> Libra (天秤座)
+        //   Top       (5.0, -3.0): reserved
+        //   Top-Left  (3.2, -2.0): reserved
+        //   Bot-Left  (3.2,  0.0): reserved
+        //   Bottom    (5.0,  1.0): reserved
+        //   Bot-Right (6.8,  0.0): reserved
+        ResearchNodeBuilder.create(AstralAddon.key("guiding_star"), ResearchTier.RADIANCE, 5.0F, -1.0F)
+                .addDisplayItem(ItemsAA.GUIDING_STAR)
+                .addLookupIndexItem(ItemsAA.GUIDING_STAR)
+                .addConnectedNode(AstralAddon.key("libra"))
+                .addPage(new TomePageText("tome.research.node.astraladdon.guiding_star.text.0"))
+                .addPage(new TomePageText("tome.research.node.astraladdon.guiding_star.text.1"))
+                .build(registrar);
+
+        ResearchNodeBuilder.create(AstralAddon.key("libra"), ResearchTier.RADIANCE, 6.8F, -2.0F)
+                .addDisplayItem(ItemsAA.LIBRA)
+                .addLookupIndexItem(ItemsAA.LIBRA)
+                .addPage(new TomePageText("tome.research.node.astraladdon.libra.text.0"))
+                .addPage(new TomePageText("tome.research.node.astraladdon.libra.text.1"))
+                .build(registrar);
     }
 
     @Override

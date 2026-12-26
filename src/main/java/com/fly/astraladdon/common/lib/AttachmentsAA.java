@@ -1,7 +1,9 @@
 package com.fly.astraladdon.common.lib;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.entity.LibraCombat;
 import com.fly.astraladdon.common.entity.NightHunterCombat;
+import com.fly.astraladdon.common.libra.LibraDebt;
 import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.entity.RadiancePrismCombat;
 import com.fly.astraladdon.common.entity.RainySeasonCombat;
@@ -56,6 +58,20 @@ public final class AttachmentsAA {
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<NightHunterCombat.CastState>> NIGHT_HUNTER =
             REGISTER.register("night_hunter", () -> AttachmentType.builder(NightHunterCombat.CastState::new).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<LibraDebt>> LIBRA_DEBT =
+            REGISTER.register("libra_debt", () -> AttachmentType.builder(() -> LibraDebt.EMPTY)
+                    .serialize(LibraDebt.CODEC).copyOnDeath()
+                    .sync((holder, player) -> holder == player, LibraDebt.STREAM_CODEC)
+                    .build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<LibraCombat.CastState>> LIBRA_CAST =
+            REGISTER.register("libra_cast", () -> AttachmentType.builder(LibraCombat.CastState::new).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Double>> LIBRA_FATE_LOSS =
+            REGISTER.register("libra_fate_loss", () -> AttachmentType.builder(() -> 0.0D)
+                    .serialize(Codec.DOUBLE.xmap(v -> Double.isFinite(v) ? Math.max(0.0D, Math.min(1.0D, v)) : 0.0D, v -> v))
+                    .build());
 
     private AttachmentsAA() {}
 }

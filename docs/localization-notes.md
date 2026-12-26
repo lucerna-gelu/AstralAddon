@@ -19,3 +19,4 @@
 | **星界躯壳** (`astral_shell`) | `lore.0` | 庇佑我 | Watch over me. | 原创祈愿短铭，英文选用 `Watch over me.` 以呼应本 Mod 宝典中星辰庇佑的清冷语感。 |
 | **瓶中繁星** (`bottled_stars`) | `lore.0` | 予以繁星 | Bestow the stars. | 原创祝祷短铭，四字凝练感对应英文 `Bestow the stars.`。 |
 | **星佑十字章** (`starblessed_ankh`) | `lore.0` | 自天佑之，吉无不利 | Blessed by Heaven, all brings good fortune. | 出自《周易·大有卦·上九》爻辞「自天佑之，吉无不利」。英文呼应物品名 `Starblessed Ankh` 的「天佑/星佑」意象。 |
+| **天秤座** (`libra`) | `lore.0` | 昭昭之祸，即冥冥之罚 | The ruin laid bare in daylight is the judgment passed in the unseen. | 出自清·蒲松龄《聊斋志异·卷一·妖术》篇末「异史氏曰：『鬼狱渺茫，恶人每以自解；而不知昭昭之祸，即冥冥之罚也。可勿惧哉！』」。英文严格保留「昭昭（白日明见、现世显露）」与「冥冥（幽微难见、天理阴司）」的对照，以及「祸（灾祸覆灭）」与「罚（冥冥裁决）」的因果对应。 |

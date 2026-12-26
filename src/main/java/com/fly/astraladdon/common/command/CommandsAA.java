@@ -19,6 +19,7 @@ public final class CommandsAA {
         root.then(Commands.literal("debug")
                 .then(CommandBottledStars.debug())
                 .then(CommandCreativeEquipment.debug())
+                .then(CommandGuidingStar.debug())
                 .then(CommandStellarMana.debug()));
         event.getDispatcher().register(root);
     }

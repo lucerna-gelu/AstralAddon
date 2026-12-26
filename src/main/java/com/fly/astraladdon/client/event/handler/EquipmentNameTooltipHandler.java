@@ -23,7 +23,9 @@ public final class EquipmentNameTooltipHandler {
 
         ItemStack stack = event.getItemStack();
         Component title = lines.getFirst();
-        if (stack.is(ItemsAA.ASTRAL_SHELL) || stack.is(ItemsAA.RAINY_SEASON) || stack.is(ItemsAA.RADIANCE_PRISM)
+        if (stack.is(ItemsAA.LIBRA) || stack.is(ItemsAA.GUIDING_STAR)) {
+            lines.set(0, StarfieldTooltipText.markDivine(title));
+        } else if (stack.is(ItemsAA.ASTRAL_SHELL) || stack.is(ItemsAA.RAINY_SEASON) || stack.is(ItemsAA.RADIANCE_PRISM)
                 || stack.is(ItemsAA.CELESTIAL_MANTLE) || stack.is(ItemsAA.ASTRAL_BLADE)
                 || stack.is(ItemsAA.WHERE_STARS_RETURN) || stack.is(ItemsAA.STARBLESSED_ANKH)) {
             lines.set(0, StarfieldTooltipText.mark(title));

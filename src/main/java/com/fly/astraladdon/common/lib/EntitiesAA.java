@@ -3,6 +3,7 @@ package com.fly.astraladdon.common.lib;
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.entity.AstralBladeEntity;
 import com.fly.astraladdon.common.entity.BottledStarProjectile;
+import com.fly.astraladdon.common.entity.DimmedStarItemEntity;
 import com.fly.astraladdon.common.entity.RadianceBoltProjectile;
 import com.fly.astraladdon.common.entity.RainySeasonStarProjectile;
 import com.fly.astraladdon.common.entity.StarlightArrowProjectile;
@@ -24,7 +25,7 @@ public final class EntitiesAA {
                     .fireImmune()
                     .noSave()
                     .noSummon()
-                    .clientTrackingRange(5)
+                    .clientTrackingRange(8)
                     .updateInterval(1)
                     .build(AstralAddon.key("astral_blade").toString()));
 
@@ -55,6 +56,15 @@ public final class EntitiesAA {
                     .sized(0.35F, 0.35F).noSave().noSummon()
                     .clientTrackingRange(12).updateInterval(1)
                     .build(AstralAddon.key("starlight_arrow").toString()));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<DimmedStarItemEntity>> DIMMED_STAR =
+            ENTITY_REGISTER.register("dimmed_star", () -> EntityType.Builder.<DimmedStarItemEntity>of(
+                            DimmedStarItemEntity::new, MobCategory.MISC)
+                    .sized(0.45F, 0.45F)
+                    .fireImmune()
+                    .clientTrackingRange(8)
+                    .updateInterval(4)
+                    .build(AstralAddon.key("dimmed_star").toString()));
 
     private EntitiesAA() {}
 }

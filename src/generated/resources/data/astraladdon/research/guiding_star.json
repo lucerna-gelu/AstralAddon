@@ -1,0 +1,36 @@
+{
+  "backgroundTexture": {
+    "location": "screen",
+    "path": [
+      "tome",
+      "research_frame_wood"
+    ]
+  },
+  "conditions": [],
+  "connections": [
+    "astraladdon:libra"
+  ],
+  "key": "astraladdon:guiding_star",
+  "lookupIndexItems": [
+    "astraladdon:guiding_star"
+  ],
+  "pages": [
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.guiding_star.text.0"
+    },
+    {
+      "type": "astralsorcery:text",
+      "textKey": "tome.research.node.astraladdon.guiding_star.text.1"
+    }
+  ],
+  "posX": 5.0,
+  "posY": -1.0,
+  "renderItemStacks": [
+    {
+      "count": 1,
+      "id": "astraladdon:guiding_star"
+    }
+  ],
+  "tier": "radiance"
+}

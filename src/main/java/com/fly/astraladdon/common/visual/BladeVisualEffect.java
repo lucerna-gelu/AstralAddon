@@ -35,8 +35,8 @@ public record BladeVisualEffect(Kind kind, int entityId, Vec3 position, int blad
         this(kind, entityId, position, -1, 0);
     }
 
-    public static void sendDial(ServerLevel level, int victimId, Vec3 impact, float radius) {
-        new BladeVisualEffect(Kind.HOROLOGIUM_DIAL, victimId, impact, -1, radius)
+    public static void sendDial(ServerLevel level, int victimId, Vec3 impact, int bladeId, float radius) {
+        new BladeVisualEffect(Kind.HOROLOGIUM_DIAL, victimId, impact, bladeId, radius)
                 .sendToNearby(level, BlockPos.containing(impact));
     }
 
@@ -65,7 +65,8 @@ public record BladeVisualEffect(Kind kind, int entityId, Vec3 position, int blad
 
     public enum Kind {
         ARMOR_PIERCE, STARFIRE_EMBERS, ECHO_SHATTER, TIME_STOP, FORNAX_DESCENT, FORNAX_IMPACT, OCTANS_SLOW,
-        HOROLOGIUM_DIAL, BOOTES_LINK, BOOTES_END, WARD_GAIN, LEECH_GAIN, TREASURE_SPARKLE, LUCERNA_HIT;
+        HOROLOGIUM_DIAL, BOOTES_LINK, BOOTES_END, WARD_GAIN, LEECH_GAIN, TREASURE_SPARKLE, LUCERNA_HIT,
+        TRAIL_PULSE;
 
         private static final Kind[] VALUES = values();
 

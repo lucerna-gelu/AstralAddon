@@ -1,0 +1,26 @@
+{
+  "parent": "minecraft:item/generated",
+  "overrides": [
+    {
+      "model": "astraladdon:item/guiding_star_1",
+      "predicate": {
+        "astraladdon:star_stage": 1.0
+      }
+    },
+    {
+      "model": "astraladdon:item/guiding_star_2",
+      "predicate": {
+        "astraladdon:star_stage": 2.0
+      }
+    },
+    {
+      "model": "astraladdon:item/guiding_star_3",
+      "predicate": {
+        "astraladdon:star_stage": 3.0
+      }
+    }
+  ],
+  "textures": {
+    "layer0": "astraladdon:item/dimmed_star"
+  }
+}

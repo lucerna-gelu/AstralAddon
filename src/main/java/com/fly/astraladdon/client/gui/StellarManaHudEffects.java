@@ -22,6 +22,8 @@ final class StellarManaHudEffects {
     private static final int DRIZZLE_TOTAL_TICKS = 14;
     private static final int SHIELD_TOTAL_TICKS = 11;
     private static final int PURIFY_TOTAL_TICKS = 13;
+    private static final int SCALE_EQUINOX_TOTAL_TICKS = 13;
+    private static final int STAR_EQUINOX_TOTAL_TICKS = 18;
     private static final int QUIET_TOTAL_TICKS = 8;
     private static final int RETURN_TOTAL_TICKS = 13;
     private static final int REKINDLE_TOTAL_TICKS = 18;
@@ -83,6 +85,7 @@ final class StellarManaHudEffects {
                 case STAR_DRIZZLE -> drawStarDrizzle(gui, originX, originY, effect, age);
                 case GLIMMER_RETURN -> drawGlimmerReturn(gui, originX, originY, effect, age);
                 case PURIFY_BLOOM -> drawPurifyBloom(gui, originX, originY, effect, age);
+                case SCALE_EQUINOX -> drawScaleEquinox(gui, originX, originY, effect, age);
                 case QUIET_FADE -> drawQuietFade(gui, originX, originY, effect, age);
                 default -> {}
             }
@@ -101,6 +104,7 @@ final class StellarManaHudEffects {
             case STAR_COLLAPSE -> drawCollapseDust(gui, x, y, burst, age);
             case STAR_SHATTER -> drawShatterRays(gui, x, y, burst, age);
             case STAR_RIPPLE -> drawRippleRing(gui, x, y, burst, age);
+            case STAR_EQUINOX -> drawStarEquinox(gui, x, y, burst, age);
             case STAR_REKINDLE -> drawStarRekindle(gui, x, y, burst, age);
             default -> {}
         }
@@ -132,6 +136,13 @@ final class StellarManaHudEffects {
                 float fade = 1F - pulse;
                 int size = 6 + Math.round(11 * fade * burst.strength());
                 drawFourPointStar(gui, x, y, size, 0.84F, 0.92F, 1F, fade * fade * 0.85F * burst.strength());
+            }
+            case STAR_EQUINOX -> {
+                float pulse = age / 10F;
+                if (pulse >= 1F) return;
+                float fade = 1F - pulse;
+                int size = 7 + Math.round(13 * fade * burst.strength());
+                drawFourPointStar(gui, x, y, size, 0.97F, 0.90F, 0.68F, fade * burst.strength());
             }
             case STAR_REKINDLE -> {
                 float p = (age - 3F) / 10F;
@@ -346,6 +357,71 @@ final class StellarManaHudEffects {
         }
     }
 
+    private static void drawScaleEquinox(GuiGraphics gui, int originX, int originY, GlimmerEffect effect, float age) {
+        float p = Mth.clamp(age / SCALE_EQUINOX_TOTAL_TICKS, 0F, 1F);
+        float fade = 1F - p;
+        float split = 1F - fade * fade;
+        int lineAlpha = age < 5.5F ? (int) (220 * effect.strength() * (1F - age / 5.5F)) : 0;
+        int twinAlpha = (int) (215 * effect.strength() * Math.min(1F, age / 1.5F) * fade * fade);
+        for (int a = 0; a < effect.anchors().size(); a++) {
+            var anchor = effect.anchors().get(a);
+            int cx = originX + anchor.x();
+            int cy = originY + anchor.y();
+            if (lineAlpha > 6) {
+                pixel(gui, cx, cy, lineAlpha << 24 | 0xF7FBFF);
+                pixel(gui, cx - 1, cy, (lineAlpha * 3 / 4) << 24 | 0xF2D27A);
+                pixel(gui, cx + 1, cy, (lineAlpha * 3 / 4) << 24 | 0xD2E8FF);
+            }
+            if (twinAlpha > 4) {
+                int span = Math.round(1.0F + split * 4.5F);
+                pixel(gui, cx - span, cy, twinAlpha << 24 | 0xF2D27A);
+                pixel(gui, cx + span, cy, twinAlpha << 24 | 0xD2E8FF);
+                if (span >= 2) {
+                    int tail = twinAlpha / 2;
+                    pixel(gui, cx - span + 1, cy, tail << 24 | 0xFFE9A8);
+                    pixel(gui, cx + span - 1, cy, tail << 24 | 0xF5FAFF);
+                }
+            }
+        }
+    }
+
+    private static void drawStarEquinox(GuiGraphics gui, int x, int y, StarBurst burst, float age) {
+        float p = Mth.clamp(age / STAR_EQUINOX_TOTAL_TICKS, 0F, 1F);
+        float fade = 1F - p;
+        float ease = 1F - fade * fade;
+
+        // Horizontal moon-white & gold equinox hairline across the extinguished Bright Star
+        int slashAlpha = (int) (240 * burst.strength() * fade);
+        if (slashAlpha > 4) {
+            int half = Math.round((4.0F + ease * 13.5F) * burst.strength());
+            for (int dx = -half; dx <= half; dx++) {
+                float edge = 1F - Math.abs(dx) / (float) Math.max(1, half + 1);
+                int a = (int) (slashAlpha * edge);
+                if (a <= 4) continue;
+                int rgb = Math.abs(dx) <= 2 ? 0xF7FBFF : (dx < 0 ? 0xF2D27A : 0xD2E8FF);
+                pixel(gui, x + dx, y, a << 24 | rgb);
+            }
+        }
+
+        // Twin gold & silver stars sweeping from tilted angle into exact horizontal balance
+        int twinAlpha = (int) (220 * burst.strength() * fade * fade);
+        if (twinAlpha > 4) {
+            float angle = 0.78F * (1F - ease);
+            float radius = (4.5F + ease * 8.5F) * burst.strength();
+            int gx = Math.round(-Mth.cos(angle) * radius);
+            int gy = Math.round(Mth.sin(angle) * radius);
+            int sx = -gx;
+            int sy = -gy;
+            pixel(gui, x + gx, y + gy, twinAlpha << 24 | 0xFFE69A);
+            pixel(gui, x + sx, y + sy, twinAlpha << 24 | 0xDCEEFF);
+            int halo = twinAlpha / 2;
+            if (halo > 4) {
+                pixel(gui, x + gx - 1, y + gy, halo << 24 | 0xF2D27A);
+                pixel(gui, x + sx + 1, y + sy, halo << 24 | 0xB8DCFF);
+            }
+        }
+    }
+
     private static void drawCollapseDust(GuiGraphics gui, int x, int y, StarBurst burst, float age) {
         boolean gathering = age < COLLAPSE_TICKS;
         float progress = gathering ? age / COLLAPSE_TICKS : (age - COLLAPSE_TICKS) / (COLLAPSE_TOTAL_TICKS - COLLAPSE_TICKS);
@@ -475,6 +551,7 @@ final class StellarManaHudEffects {
                 case STAR_DRIZZLE -> DRIZZLE_TOTAL_TICKS;
                 case SHIELD_WEAVE -> SHIELD_TOTAL_TICKS;
                 case PURIFY_BLOOM -> PURIFY_TOTAL_TICKS;
+                case SCALE_EQUINOX -> SCALE_EQUINOX_TOTAL_TICKS;
                 case GLIMMER_RETURN -> RETURN_TOTAL_TICKS;
                 case QUIET_FADE -> QUIET_TOTAL_TICKS;
                 default -> SPARK_TOTAL_TICKS;
@@ -491,6 +568,7 @@ final class StellarManaHudEffects {
             return switch (style) {
                 case STAR_SHATTER -> SHATTER_TOTAL_TICKS;
                 case STAR_RIPPLE -> RIPPLE_TOTAL_TICKS;
+                case STAR_EQUINOX -> STAR_EQUINOX_TOTAL_TICKS;
                 case STAR_REKINDLE -> REKINDLE_TOTAL_TICKS;
                 default -> COLLAPSE_TOTAL_TICKS;
             };

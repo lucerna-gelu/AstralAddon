@@ -36,6 +36,18 @@
           -1.5
         ]
       },
+      "ground": {
+        "scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "translation": [
+          0,
+          4.2,
+          0
+        ]
+      },
       "head": {
         "translation": [
           0,
@@ -77,12 +89,6 @@
   "loader": "neoforge:separate_transforms",
   "perspectives": {
     "fixed": {
-      "parent": "minecraft:item/generated",
-      "textures": {
-        "layer0": "astraladdon:item/rainy_season"
-      }
-    },
-    "ground": {
       "parent": "minecraft:item/generated",
       "textures": {
         "layer0": "astraladdon:item/rainy_season"

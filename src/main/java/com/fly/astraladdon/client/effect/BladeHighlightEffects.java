@@ -38,13 +38,13 @@ public final class BladeHighlightEffects {
         }
     }
 
-    public static void markLucernaTarget(ClientLevel current, int id, Vec3 origin) {
+    public static void markTarget(ClientLevel current, int id, Vec3 origin, boolean lucerna) {
         useLevel(current);
         var star = TARGET_STARS.get(id);
         if (star == null || star.isRemoved() || star.isRemovalRequested()) {
-            TARGET_STARS.put(id, BladeStarEffect.spawnLucerna(current, id, origin));
+            TARGET_STARS.put(id, BladeStarEffect.spawnTarget(current, id, origin, lucerna));
         } else {
-            star.refreshLock();
+            star.refreshLock(lucerna);
         }
     }
 

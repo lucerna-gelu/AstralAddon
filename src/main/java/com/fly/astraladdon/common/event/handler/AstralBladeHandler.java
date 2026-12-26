@@ -93,6 +93,7 @@ public final class AstralBladeHandler {
         if (entity instanceof AstralBladeEntity blade) {
             // After a teleport the player can tick while the blade's old chunk no longer ticks entities.
             blade.returnToOwnerIfTooFar(player);
+            blade.ensureTracked(level, player, false);
         } else if (entity == null && spawnBlade(player, bindings, bladeId, null) && player.tickCount > 5) {
             SoundsAA.play(level, player.getX(), player.getEyeY(), player.getZ(),
                     SoundsAA.ASTRAL_BLADE_RELEASE, SoundSource.PLAYERS, 0.84F, 1.0F);

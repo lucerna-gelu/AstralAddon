@@ -82,6 +82,11 @@ public final class EquipmentLoreTooltipHandler {
                     "item.astraladdon.bottled_stars.lore.0"
             };
         }
+        if (item == ItemsAA.LIBRA.get()) {
+            return new String[]{
+                    "item.astraladdon.libra.lore.0"
+            };
+        }
         return null;
     }
 }

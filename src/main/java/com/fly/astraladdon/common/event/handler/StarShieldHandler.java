@@ -1,6 +1,7 @@
 package com.fly.astraladdon.common.event.handler;
 
 import com.fly.astraladdon.common.item.CelestialMantleItem;
+import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.starlight.StarShield;
@@ -37,7 +38,8 @@ public final class StarShieldHandler {
 
     public static void onDamage(LivingDamageEvent.Pre event) {
         if (!(event.getEntity() instanceof ServerPlayer player)
-                || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+                || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                || event.getSource().is(DamageTypesAA.LIBRA_FATE)) return;
 
         // NeoForge applies vanilla absorption after this event. Leave that part of the damage intact.
         float damage = event.getNewDamage();

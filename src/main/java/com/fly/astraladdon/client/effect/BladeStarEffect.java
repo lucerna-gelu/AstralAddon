@@ -24,6 +24,7 @@ public final class BladeStarEffect extends EntityVisualFX {
     private static final int TREASURE_LIFETIME = 18;
     private static final int TARGET_LIFETIME = 10;
     private static final double TREASURE_RADIUS = 0.48;
+    private static final int DEFAULT_TARGET_TINT = 0xEAF3FF;
     private static final int LUCERNA_TINT = 0xFFE79A;
     private static final int TREASURE_TINT = 0xFFBC73;
 
@@ -33,6 +34,7 @@ public final class BladeStarEffect extends EntityVisualFX {
     private final boolean throughWalls;
     private ClientLevel level;
     private int entityId;
+    private int targetTint = DEFAULT_TARGET_TINT;
 
     private BladeStarEffect(Vector3 position, boolean throughWalls) {
         super(position);
@@ -53,14 +55,15 @@ public final class BladeStarEffect extends EntityVisualFX {
         star.setMaxAge(TREASURE_LIFETIME);
     }
 
-    static BladeStarEffect spawnLucerna(ClientLevel level, int targetId, Vec3 origin) {
+    static BladeStarEffect spawnTarget(ClientLevel level, int targetId, Vec3 origin, boolean lucerna) {
         var star = EffectHelper.of(LUCERNA).spawn(new Vector3(origin));
         star.track(level, targetId);
-        star.refreshLock();
+        star.refreshLock(lucerna);
         return star;
     }
 
-    void refreshLock() {
+    void refreshLock(boolean lucerna) {
+        targetTint = lucerna ? LUCERNA_TINT : DEFAULT_TARGET_TINT;
         setMaxAge(getAge() + TARGET_LIFETIME);
     }
 
@@ -113,7 +116,7 @@ public final class BladeStarEffect extends EntityVisualFX {
             center.multiply(projectionScale);
             radius *= projectionScale;
         }
-        int tint = throughWalls ? LUCERNA_TINT : TREASURE_TINT;
+        int tint = throughWalls ? targetTint : TREASURE_TINT;
         // Skip the transparent padding so the star stays centered in the same quad.
         PixelStar.draw(vertices, camera, center, radius, Math.round(255 * fade) << 24 | tint,
                 2F * StellarManaSky.FOUR_POINT_STAR_ANCHOR);
