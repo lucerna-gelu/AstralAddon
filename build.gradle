@@ -18,6 +18,10 @@ repositories {
         url = 'https://maven.theillusivec4.top/'
         content { includeGroup 'top.theillusivec4.curios' }
     }
+    maven {
+        url = 'https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1'
+        content { includeGroup 'me.djtheredstoner' }
+    }
 }
 
 base {
@@ -41,6 +45,9 @@ neoForge {
 
             // Enable enhanced HotSwap when running with JetBrains Runtime 21 (ignored on standard JDKs).
             jvmArguments.addAll '-XX:+IgnoreUnrecognizedVMOptions', '-XX:+AllowEnhancedClassRedefinition'
+
+            // Log into your official Minecraft account in dev client (pass -Pdevauth=false to disable).
+            systemProperty 'devauth.enabled', providers.gradleProperty('devauth').orElse('true').get()
 
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
@@ -114,6 +121,7 @@ dependencies {
     implementation files(astralsorcery_jar)
     localRuntime "hellfirepvp.observerlib:ObserverLib:${observerlib_version}"
     implementation "top.theillusivec4.curios:curios-neoforge:${curios_version}"
+    localRuntime "me.djtheredstoner:DevAuth-neoforge:${devauth_version}"
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
