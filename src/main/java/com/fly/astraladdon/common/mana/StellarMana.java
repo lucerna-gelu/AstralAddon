@@ -1,6 +1,7 @@
 package com.fly.astraladdon.common.mana;
 
 import com.fly.astraladdon.common.config.CreativeEquipmentRules;
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import hellfirepvp.astralsorcery.common.research.ResearchManager;
@@ -32,14 +33,14 @@ public record StellarMana(
     public static final int PROGRESSION_LIMIT = MAX_DISPLAY_STARS * MANA_PER_STAR;
     public static final int RECOVERY_DELAY = 200;
     public static final StellarMana INITIAL = new StellarMana(
-            INITIAL_CAPACITY, INITIAL_CAPACITY, INITIAL_STARS, INITIAL_STARS, false, 0, 0, 0, 0, false);
+            INITIAL_CAPACITY, INITIAL_CAPACITY, INITIAL_STARS, INITIAL_STARS, true, 0, 0, 0, 0, false);
 
     public static final Codec<StellarMana> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.DOUBLE.fieldOf("mana").forGetter(StellarMana::mana),
             Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("capacity", INITIAL_CAPACITY).forGetter(StellarMana::capacity),
             Codec.DOUBLE.optionalFieldOf("stars").forGetter(state -> Optional.of(state.stars())),
             Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("star_capacity").forGetter(state -> Optional.of(state.starCapacity())),
-            Codec.BOOL.optionalFieldOf("show_numbers", false).forGetter(StellarMana::showNumbers),
+            Codec.BOOL.optionalFieldOf("show_numbers", true).forGetter(StellarMana::showNumbers),
             Codec.LONG.optionalFieldOf("recover_after", 0L).forGetter(StellarMana::recoverAfter),
             Codec.LONG.optionalFieldOf("stars_recover_after").forGetter(state -> Optional.of(state.starsRecoverAfter())),
             Codec.LONG.optionalFieldOf("sky_order_seed", 0L).forGetter(StellarMana::skyOrderSeed),
@@ -74,8 +75,8 @@ public record StellarMana(
         buf.writeBoolean(state.showNumbers);
         buf.writeVarLong(state.recoverAfter);
         buf.writeVarLong(state.starsRecoverAfter);
-        buf.writeVarLong(state.skyOrderSeed);
-        buf.writeVarLong(state.glimmerOrderSeed);
+        buf.writeLong(state.skyOrderSeed);
+        buf.writeLong(state.glimmerOrderSeed);
         buf.writeBoolean(state.capacityOverridden);
     }
 
@@ -88,8 +89,8 @@ public record StellarMana(
                 buf.readBoolean(),
                 buf.readVarLong(),
                 buf.readVarLong(),
-                buf.readVarLong(),
-                buf.readVarLong(),
+                buf.readLong(),
+                buf.readLong(),
                 buf.readBoolean());
     }
 
@@ -134,7 +135,7 @@ public record StellarMana(
     }
 
     public StellarMana delayRecovery(long now) {
-        long target = now + RECOVERY_DELAY;
+        long target = now + ModConfigAA.manaRecoveryDelayTicks();
         if (recoverAfter >= target) {
             return this;
         }
@@ -143,7 +144,7 @@ public record StellarMana(
     }
 
     public StellarMana delayStarsRecovery(long now) {
-        long target = now + RECOVERY_DELAY;
+        long target = now + ModConfigAA.manaRecoveryDelayTicks();
         if (starsRecoverAfter >= target) {
             return this;
         }

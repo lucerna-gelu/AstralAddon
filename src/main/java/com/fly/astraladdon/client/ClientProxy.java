@@ -8,6 +8,7 @@ import com.fly.astraladdon.client.effect.BladeHighlightEffects;
 import com.fly.astraladdon.client.effect.BladeStarEffect;
 import com.fly.astraladdon.client.effect.BladeStrikeTrail;
 import com.fly.astraladdon.client.effect.BottledStarsWave;
+import com.fly.astraladdon.client.effect.DeathConstellationEffects;
 import com.fly.astraladdon.client.effect.DimmedStarCeremonyEffects;
 import com.fly.astraladdon.client.effect.DroppedEquipmentEffects;
 import com.fly.astraladdon.client.effect.GuidingStarEffects;
@@ -16,25 +17,30 @@ import com.fly.astraladdon.client.effect.LucernaLight;
 import com.fly.astraladdon.client.effect.RadiancePrismEffects;
 import com.fly.astraladdon.client.effect.RadianceTargetMotes;
 import com.fly.astraladdon.client.effect.RainySeasonEffects;
+import com.fly.astraladdon.client.effect.SpectralPlayerLayer;
 import com.fly.astraladdon.client.effect.StarShieldEffects;
 import com.fly.astraladdon.client.effect.StarShieldOrbit;
 import com.fly.astraladdon.client.effect.StarlightArrowTrail;
 import com.fly.astraladdon.client.effect.WhereStarsReturnEffects;
 import com.fly.astraladdon.client.event.handler.BladeInputHandler;
+import com.fly.astraladdon.client.event.handler.EquipmentLoreTooltipHandler;
 import com.fly.astraladdon.client.event.handler.LibraInputHandler;
+import com.fly.astraladdon.client.event.handler.NightHunterCrownInputHandler;
 import com.fly.astraladdon.client.gui.BladeDirectionHud;
 import com.fly.astraladdon.client.gui.DimmedStarHud;
 import com.fly.astraladdon.client.gui.GuidingStarHud;
+import com.fly.astraladdon.client.gui.SpectralScreenOverlay;
 import com.fly.astraladdon.client.gui.StellarManaHud;
 import com.fly.astraladdon.client.gui.StellarShieldHud;
 import com.fly.astraladdon.client.lib.CustomModelsAA;
 import com.fly.astraladdon.client.render.AstralShellGlint;
 import com.fly.astraladdon.client.render.DimmedStarEntityRenderer;
+import com.fly.astraladdon.client.render.DivineWhisperText;
 import com.fly.astraladdon.client.render.DroppedEquipmentRenderer;
+import com.fly.astraladdon.client.render.EntityTexturePalette;
 import com.fly.astraladdon.client.render.LibraItemRenderer;
 import com.fly.astraladdon.client.render.RadiancePrismHandAnimation;
 import com.fly.astraladdon.client.render.RainySeasonItemRenderer;
-import com.fly.astraladdon.client.render.DivineWhisperText;
 import com.fly.astraladdon.client.render.StarfieldTooltipText;
 import com.fly.astraladdon.client.render.StellarManaSky;
 import com.fly.astraladdon.client.render.entity.AstralBladeRenderer;
@@ -42,21 +48,30 @@ import com.fly.astraladdon.client.render.entity.BottledStarRenderer;
 import com.fly.astraladdon.client.render.entity.RadianceBoltRenderer;
 import com.fly.astraladdon.client.render.entity.RainySeasonStarRenderer;
 import com.fly.astraladdon.client.render.entity.StarlightArrowRenderer;
+import com.fly.astraladdon.client.sound.ClientSoundsAA;
 import com.fly.astraladdon.client.util.tooltip.BladeAttunementsClientComponent;
 import com.fly.astraladdon.common.event.handler.AstralShellHandler;
+import com.fly.astraladdon.common.guidingstar.Sovereign;
 import com.fly.astraladdon.common.item.BottledStarsItem;
 import com.fly.astraladdon.common.item.GuidingStarItem;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.network.ClientPacketBridge;
+import com.fly.astraladdon.common.network.GuidingStarFeedbackPacket;
 import com.fly.astraladdon.common.util.tooltip.BladeAttunementsTooltip;
 import hellfirepvp.astralsorcery.client.lib.EffectTemplatesAS;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.core.Direction;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -64,6 +79,7 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -86,8 +102,45 @@ public final class ClientProxy {
     }
 
     @SubscribeEvent
-    public static void registerVisualEffects(FMLClientSetupEvent event) {
+    public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
+            ClientPacketBridge.register(
+                    packet -> {
+                        SoundSource[] values = SoundSource.values();
+                        SoundSource source = (packet.sourceOrdinal() >= 0 && packet.sourceOrdinal() < values.length)
+                                ? values[packet.sourceOrdinal()] : SoundSource.PLAYERS;
+                        if (packet.personal()) {
+                            ClientSoundsAA.playNetworkPersonal(packet.soundId(), source, packet.pitch());
+                        } else {
+                            ClientSoundsAA.playNetworkWorld(packet.soundId(), source,
+                                    new Vec3(packet.x(), packet.y(), packet.z()), packet.pitch());
+                        }
+                    },
+                    DimmedStarCeremonyEffects::handle,
+                    packet -> {
+                        switch (packet.kind()) {
+                            case GuidingStarFeedbackPacket.KIND_WHISPER -> {
+                                if (packet.flag()) {
+                                    GuidingStarHud.showSovereignWhisper(packet.textA(), packet.intA());
+                                } else {
+                                    GuidingStarHud.showLocalWhisper(packet.textA(), packet.textB());
+                                }
+                            }
+                            case GuidingStarFeedbackPacket.KIND_DISSOLVE -> GuidingStarEffects.spawnStructureDissolve(
+                                    new Vec3(packet.x(), packet.y(), packet.z()),
+                                    Direction.from2DDataValue(packet.intA()),
+                                    packet.seed(),
+                                    packet.intC(),
+                                    packet.intB(),
+                                    packet.flag());
+                            case GuidingStarFeedbackPacket.KIND_TOUCHDOWN -> GuidingStarEffects.spawnTouchdownRing(
+                                    new Vec3(packet.x(), packet.y(), packet.z()));
+                        }
+                    },
+                    () -> {
+                        var lvl = Minecraft.getInstance().level;
+                        return lvl != null ? lvl.getGameTime() : -1L;
+                    });
             AstralShellHandler.setClientPlayerResolver((level, id) ->
                     Minecraft.getInstance().isSameThread() ? level.getPlayerByUUID(id) : null);
             NeoForge.EVENT_BUS.addListener(ClientProxy::onClientLogout);
@@ -96,6 +149,15 @@ public final class ClientProxy {
             EffectTemplatesAS.ALL_EFFECT_TEMPLATES.add(BottledStarsWave.TEMPLATE);
             EffectTemplatesAS.ALL_EFFECT_TEMPLATES.add(StarShieldOrbit.TEMPLATE);
             EffectTemplatesAS.ALL_EFFECT_TEMPLATES.add(RadianceTargetMotes.TEMPLATE);
+            registerItemProperties();
+        });
+    }
+
+    @SubscribeEvent
+    public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((ResourceManagerReloadListener) manager -> {
+            EntityTexturePalette.clear();
+            EquipmentLoreTooltipHandler.clearCache();
         });
     }
 
@@ -109,6 +171,8 @@ public final class ClientProxy {
         BladeAfterimages.tick(null);
         BladeStrikeTrail.clear();
         BladeDirectionHud.clear();
+        BladeInputHandler.clear();
+        NightHunterCrownInputHandler.clear();
         StarShieldEffects.clear();
         StarlightArrowTrail.clear();
         StellarManaSky.clear();
@@ -121,30 +185,39 @@ public final class ClientProxy {
         GuidingStarEffects.clear();
         GuidingStarHud.clear();
         DimmedStarCeremonyEffects.clear();
+        DeathConstellationEffects.clear();
+        ClientSoundsAA.clear();
+        Sovereign.clearClient();
+    }
+
+    private static void registerItemProperties() {
+        ItemProperties.register(ItemsAA.BOTTLED_STARS.get(), BottledStarsItem.STARS_PROPERTY,
+                (stack, level, entity, seed) -> {
+                    if (BottledStarsItem.isTomeIcon(stack)) {
+                        return BottledStarsItem.PREVIEW_STARS / (float) BottledStarsItem.MAX_VISIBLE_STARS;
+                    }
+                    if (!(entity instanceof Player player)) {
+                        // The dropped item renderer supplies the item's entity ID as its model seed.
+                        return level != null && level.getEntity(seed) instanceof ItemEntity drop && drop.getItem() == stack
+                                ? BottledStarsItem.PREVIEW_STARS / (float) BottledStarsItem.MAX_VISIBLE_STARS : 0F;
+                    }
+                    if (!StellarMana.canUseEquipment(player)) return 0F;
+                    var mana = player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA);
+                    if (mana == null) return 0F;
+                    int count = Math.min(BottledStarsItem.MAX_VISIBLE_STARS, Mth.floor(mana.stars()));
+                    return count / (float) BottledStarsItem.MAX_VISIBLE_STARS;
+                });
+        ItemProperties.register(ItemsAA.GUIDING_STAR.get(), GuidingStarItem.STAGE_PROPERTY,
+                (stack, level, entity, seed) -> (float) GuidingStarItem.getStage(stack));
     }
 
     @SubscribeEvent
-    public static void registerItemProperties(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> {
-            ItemProperties.register(ItemsAA.BOTTLED_STARS.get(), BottledStarsItem.STARS_PROPERTY,
-                    (stack, level, entity, seed) -> {
-                        if (BottledStarsItem.isTomeIcon(stack)) {
-                            return BottledStarsItem.PREVIEW_STARS / (float) BottledStarsItem.MAX_VISIBLE_STARS;
-                        }
-                        if (!(entity instanceof Player player)) {
-                            // The dropped item renderer supplies the item's entity ID as its model seed.
-                            return level != null && level.getEntity(seed) instanceof ItemEntity drop && drop.getItem() == stack
-                                    ? BottledStarsItem.PREVIEW_STARS / (float) BottledStarsItem.MAX_VISIBLE_STARS : 0F;
-                        }
-                        if (!StellarMana.isUnlocked(player)) return 0F;
-                        var mana = player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA);
-                        if (mana == null) return 0F;
-                        int count = Math.min(BottledStarsItem.MAX_VISIBLE_STARS, Mth.floor(mana.stars()));
-                        return count / (float) BottledStarsItem.MAX_VISIBLE_STARS;
-                    });
-            ItemProperties.register(ItemsAA.GUIDING_STAR.get(), GuidingStarItem.STAGE_PROPERTY,
-                    (stack, level, entity, seed) -> (float) GuidingStarItem.getStage(stack));
-        });
+    public static void addSpectralLayer(EntityRenderersEvent.AddLayers event) {
+        for (var skin : event.getSkins()) {
+            if (event.getSkin(skin) instanceof PlayerRenderer renderer) {
+                renderer.addLayer(new SpectralPlayerLayer(renderer));
+            }
+        }
     }
 
     @SubscribeEvent
@@ -159,6 +232,7 @@ public final class ClientProxy {
 
     @SubscribeEvent
     public static void registerGuiLayers(RegisterGuiLayersEvent event) {
+        event.registerBelow(VanillaGuiLayers.CROSSHAIR, AstralAddon.key("spectral_edge"), SpectralScreenOverlay::render);
         event.registerBelow(VanillaGuiLayers.CROSSHAIR, AstralAddon.key("dimmed_star_hover"), DimmedStarHud::render);
         event.registerAbove(VanillaGuiLayers.CROSSHAIR, AstralAddon.key("blade_direction"), BladeDirectionHud::render);
         event.registerAbove(VanillaGuiLayers.HOTBAR, AstralAddon.key("stellar_mana"), StellarManaHud::render);
@@ -185,6 +259,9 @@ public final class ClientProxy {
     @SubscribeEvent
     public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
         AstralBladeRenderer.registerRenderBuffers(event);
+        BottledStarRenderer.registerRenderBuffers(event);
+        RainySeasonStarRenderer.registerRenderBuffers(event);
+        StarlightArrowRenderer.registerRenderBuffers(event);
         AstralShellGlint.registerRenderBuffers(event);
         DroppedEquipmentRenderer.registerBuffers(event);
         WhereStarsReturnEffects.registerBuffers(event);

@@ -28,7 +28,8 @@ public record PrismStarsComponent(int stars, int rolls) implements DynamicToolti
     @Override
     public void addTooltips(ItemStack stack, Consumer<Component> tooltipAdder, AttributeTooltipContext context) {
         if (stars > 0) {
-            tooltipAdder.accept(Component.translatable("item.astraladdon.prism_stars", stars)
+            String key = stars == 1 ? "item.astraladdon.prism_stars.single" : "item.astraladdon.prism_stars";
+            tooltipAdder.accept(Component.translatable(key, stars)
                     .withStyle(style -> style.withColor(ChatFormatting.GOLD).withItalic(false)));
         }
     }

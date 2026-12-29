@@ -27,7 +27,7 @@ public record GuidingStarActionPacket(int action) implements CustomPacketPayload
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar(AstralAddon.MODID).playToServer(TYPE, CODEC, GuidingStarActionPacket::handle);
+        event.registrar("1").playToServer(TYPE, CODEC, GuidingStarActionPacket::handle);
     }
 
     private static void handle(GuidingStarActionPacket packet, IPayloadContext context) {

@@ -32,7 +32,7 @@ public final class LibraItem extends Item {
             if (!LibraCombat.beginGrandChannel(serverPlayer)) {
                 return InteractionResultHolder.fail(stack);
             }
-        } else if (!StellarManaHandler.hasStars(player, 1)) {
+        } else if (!StellarManaHandler.hasStars(player, LibraCombat.grandStarCost())) {
             return InteractionResultHolder.fail(stack);
         }
         player.startUsingItem(hand);

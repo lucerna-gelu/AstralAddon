@@ -70,9 +70,21 @@ public final class DimmedStarCeremonyEffects {
                     .particleShaderTarget()
                     .build());
 
+    private static final int MAX_WAVES = 64;
+    private static final int MAX_RIBBONS = 64;
     private static final List<WaveRing> WAVES = new ArrayList<>();
     private static final List<SpiralRibbon> RIBBONS = new ArrayList<>();
     private static ClientLevel currentLevel;
+
+    private static void addWave(WaveRing wave) {
+        if (WAVES.size() >= MAX_WAVES) WAVES.removeFirst();
+        WAVES.add(wave);
+    }
+
+    private static void addRibbon(SpiralRibbon ribbon) {
+        if (RIBBONS.size() >= MAX_RIBBONS) RIBBONS.removeFirst();
+        RIBBONS.add(ribbon);
+    }
 
     static {
         for (int i = 0; i < WAVE_SEGMENTS; i++) {
@@ -120,7 +132,7 @@ public final class DimmedStarCeremonyEffects {
     private static void playArtifactAwaken(Vec3 playerPos, RandomSource rng) {
         Vec3 center = playerPos.add(0, 0.9, 0);
         spawnTwinHelix(center, ICE_WHITE, WARM_GOLD, 16, 0.72, 1.45, 22, rng);
-        WAVES.add(new WaveRing(playerPos.add(0, 0.12, 0), 0xB8E4FF, 0.4, 2.6, 0.18, 18,
+        addWave(new WaveRing(playerPos.add(0, 0.12, 0), 0xB8E4FF, 0.4, 2.6, 0.18, 18,
                 currentLevel.getGameTime(), 0.72F));
     }
 
@@ -130,7 +142,7 @@ public final class DimmedStarCeremonyEffects {
         ColorWrapper col = GuidingStarItem.REQUIRED_LUMENS.get(lumenIdx).get().getColor(clientTick);
         int rgb = col.getColor() & 0xFFFFFF;
 
-        WAVES.add(new WaveRing(pos.add(0, -0.05, 0), rgb, 0.16, completed ? 1.55 : 1.05,
+        addWave(new WaveRing(pos.add(0, -0.05, 0), rgb, 0.16, completed ? 1.55 : 1.05,
                 0.12, completed ? 18 : 13, now, completed ? 0.78F : 0.48F));
 
         if (completed) {
@@ -142,11 +154,13 @@ public final class DimmedStarCeremonyEffects {
     }
 
     private static void playLumenMergeStart(ClientLevel level, int entityId, Vec3 startPos, long now, RandomSource rng) {
-        PlayableSoundInstance.of(SoundsAS.ATTUNEMENT_ALTAR_ITEM_START)
-                .pos(new Vector3(startPos))
-                .volume(0.75F)
-                .pitch(1.08F)
-                .play();
+        if (com.fly.astraladdon.common.lib.SoundsAA.isClientEnabled()) {
+            PlayableSoundInstance.of(SoundsAS.ATTUNEMENT_ALTAR_ITEM_START)
+                    .pos(new Vector3(startPos))
+                    .volume(0.75F)
+                    .pitch(1.08F)
+                    .play();
+        }
 
         Entity raw = level.getEntity(entityId);
         float baseTime = raw != null ? raw.tickCount : 0F;
@@ -154,13 +168,14 @@ public final class DimmedStarCeremonyEffects {
         int n = GuidingStarItem.REQUIRED_LUMENS.size();
         for (int i = 0; i < n; i++) {
             int rgb = GuidingStarItem.REQUIRED_LUMENS.get(i).get().getColor(clientTick).getColor() & 0xFFFFFF;
-            RIBBONS.add(new SpiralRibbon(entityId, startPos, i, n, rgb, baseTime,
+            addRibbon(new SpiralRibbon(entityId, startPos, i, n, rgb, baseTime,
                     now, DimmedStarItemEntity.LUMEN_MERGE_TRANSMUTE_TICK, false));
         }
 
         // Twin-helix luminous buildup right before the Stage 2 bloom
+        final ClientLevel originLevel = level;
         ClientProxy.scheduleEffectTask(132, () -> {
-            if (currentLevel == null) return;
+            if (currentLevel == null || currentLevel != originLevel) return;
             Entity e = currentLevel.getEntity(entityId);
             Vec3 center = e != null ? e.position().add(0, 0.35, 0) : startPos.add(0, 0.75, 0);
             spawnTwinHelix(center, ICE_WHITE, WARM_GOLD, 24, 0.68, 1.35, 48, rng);
@@ -168,15 +183,17 @@ public final class DimmedStarCeremonyEffects {
     }
 
     private static void playLumenMergeBurst(Vec3 pos, long now, RandomSource rng) {
-        PlayableSoundInstance.of(SoundsAS.ATTUNEMENT_ALTAR_ITEM_FINISH)
-                .pos(new Vector3(pos))
-                .volume(0.90F)
-                .pitch(1.18F)
-                .play();
+        if (com.fly.astraladdon.common.lib.SoundsAA.isClientEnabled()) {
+            PlayableSoundInstance.of(SoundsAS.ATTUNEMENT_ALTAR_ITEM_FINISH)
+                    .pos(new Vector3(pos))
+                    .volume(0.90F)
+                    .pitch(1.18F)
+                    .play();
+        }
 
-        // Smooth geometric ice-blue expanding starlight wave (zero pixels)
-        WAVES.add(new WaveRing(pos.add(0, -0.15, 0), 0xA8DCFF, 0.35, 3.85, 0.24, 28, now, 0.92F));
-        WAVES.add(new WaveRing(pos.add(0, -0.10, 0), 0xF0FAFF, 0.20, 2.20, 0.18, 20, now, 0.78F));
+        // Smooth geometric ice-blue expanding starlight wave
+        addWave(new WaveRing(pos.add(0, -0.15, 0), 0xA8DCFF, 0.35, 3.85, 0.24, 28, now, 0.92F));
+        addWave(new WaveRing(pos.add(0, -0.10, 0), 0xF0FAFF, 0.20, 2.20, 0.18, 20, now, 0.78F));
 
         // Crisp 14-block translucent ice-blue Astral starlight spire
         spawnTransferBeam(new Vector3(pos.add(0, -0.4, 0)), new Vector3(pos.add(0, 14.0, 0)), ICE_WHITE, 0.34, 0.76F, 40);
@@ -207,15 +224,17 @@ public final class DimmedStarCeremonyEffects {
             BlockPos crystalPos = points.getFirst();
             spawnTransferBeam(Vector3.atCenter(crystalPos), new Vector3(starPos), col, 0.18, 0.85F, 26);
         }
-        WAVES.add(new WaveRing(starPos.add(0, -0.05, 0), rgb, 0.22, 1.65, 0.16, 18, now, 0.82F));
+        addWave(new WaveRing(starPos.add(0, -0.05, 0), rgb, 0.22, 1.65, 0.16, 18, now, 0.82F));
     }
 
     private static void playFiveStarStart(ClientLevel level, int entityId, Vec3 startPos, List<BlockPos> crystals, long now) {
-        PlayableSoundInstance.of(SoundsAS.ATTUNEMENT_ALTAR_ITEM_START)
-                .pos(new Vector3(startPos))
-                .volume(0.85F)
-                .pitch(0.95F)
-                .play();
+        if (com.fly.astraladdon.common.lib.SoundsAA.isClientEnabled()) {
+            PlayableSoundInstance.of(SoundsAS.ATTUNEMENT_ALTAR_ITEM_START)
+                    .pos(new Vector3(startPos))
+                    .volume(0.85F)
+                    .pitch(0.95F)
+                    .play();
+        }
 
         Entity raw = level.getEntity(entityId);
         float baseTime = raw != null ? raw.tickCount : 0F;
@@ -225,13 +244,14 @@ public final class DimmedStarCeremonyEffects {
         for (int i = 0; i < n; i++) {
             BaseConstellation cst = DimmedStarItemEntity.BRIGHT_CONSTELLATIONS.get(i).get();
             int rgb = cst.getConstellationColor().brighter().getColor() & 0xFFFFFF;
-            RIBBONS.add(new SpiralRibbon(entityId, startPos, i, n, rgb, baseTime,
+            addRibbon(new SpiralRibbon(entityId, startPos, i, n, rgb, baseTime,
                     now, DimmedStarItemEntity.FIVE_STAR_TRANSMUTE_TICK, true));
         }
+        final ClientLevel originLevel = level;
         int[] beamWaves = {0, 65, 130};
         for (int waveDelay : beamWaves) {
             Runnable fireWave = () -> {
-                if (currentLevel == null) return;
+                if (currentLevel == null || currentLevel != originLevel) return;
                 Entity e = currentLevel.getEntity(entityId);
                 Vec3 target = e != null ? e.position().add(0, 0.38, 0) : startPos.add(0, 1.0, 0);
                 for (int i = 0; i < Math.min(n, crystals.size()); i++) {
@@ -247,14 +267,14 @@ public final class DimmedStarCeremonyEffects {
             }
         }
 
-        // 2. Three escalating white-gold celestial sky pillars descending from zenith (echoing BladeAttunementEffects!)
+        // 2. Three escalating white-gold celestial sky pillars descending from zenith
         int[] pillarDelays = {144, 176, 208};
         double[] pillarWidths = {0.28, 0.52, 0.86};
         for (int k = 0; k < pillarDelays.length; k++) {
             double width = pillarWidths[k];
             ColorWrapper pillarCol = k == 2 ? PURE_WHITE : (k == 1 ? WARM_GOLD : ICE_WHITE);
             ClientProxy.scheduleEffectTask(pillarDelays[k], () -> {
-                if (currentLevel == null) return;
+                if (currentLevel == null || currentLevel != originLevel) return;
                 Entity e = currentLevel.getEntity(entityId);
                 Vec3 apex = e != null ? e.position().add(0, 0.35, 0) : startPos.add(0, 1.40, 0);
                 spawnTransferBeam(new Vector3(apex.add(0, 36.0, 0)), new Vector3(apex), pillarCol, width, 0.78F, 48);
@@ -263,15 +283,17 @@ public final class DimmedStarCeremonyEffects {
     }
 
     private static void playFiveStarBurst(Vec3 pos, long now, RandomSource rng) {
-        PlayableSoundInstance.of(SoundsAS.ATTUNEMENT_ALTAR_ITEM_FINISH)
-                .pos(new Vector3(pos))
-                .volume(1.0F)
-                .pitch(1.08F)
-                .play();
+        if (com.fly.astraladdon.common.lib.SoundsAA.isClientEnabled()) {
+            PlayableSoundInstance.of(SoundsAS.ATTUNEMENT_ALTAR_ITEM_FINISH)
+                    .pos(new Vector3(pos))
+                    .volume(1.0F)
+                    .pitch(1.08F)
+                    .play();
+        }
 
         // Dual smooth geometric starlight shockwaves: outer ice-white (5.5) + inner champagne-gold (3.2)
-        WAVES.add(new WaveRing(pos.add(0, -0.20, 0), 0xEAF6FF, 0.45, 5.50, 0.32, 34, now, 0.96F));
-        WAVES.add(new WaveRing(pos.add(0, -0.12, 0), 0xF5DC86, 0.25, 3.25, 0.24, 28, now, 0.92F));
+        addWave(new WaveRing(pos.add(0, -0.20, 0), 0xEAF6FF, 0.45, 5.50, 0.32, 34, now, 0.96F));
+        addWave(new WaveRing(pos.add(0, -0.12, 0), 0xF5DC86, 0.25, 3.25, 0.24, 28, now, 0.92F));
 
         // Delicate Astral native celestial lightning arcs (inspired by ShootingStarExplosion)
         Vector3 origin = new Vector3(pos);

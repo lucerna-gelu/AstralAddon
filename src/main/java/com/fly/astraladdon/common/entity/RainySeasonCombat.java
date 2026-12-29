@@ -1,11 +1,13 @@
 package com.fly.astraladdon.common.entity;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.event.handler.StellarManaHandler;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.RainySeasonEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
 import net.minecraft.core.BlockPos;
@@ -40,14 +42,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class RainySeasonCombat {
     public static final int OPEN_TICKS = 6;
-    public static final int GLIMMER_COST = 4;
     public static final int GLIMMER_COST_INTERVAL = 10;
 
     public static final double RAIN_RADIUS = 20.0;
     // Stars fall from this height above the field center; there is no lower limit.
     public static final double RAIN_MAX_Y = 5.5;
     public static final int RAIN_HIT_INTERVAL = 6;
-    public static final float RAIN_DAMAGE = 4.5F;
 
     // Practically unlimited: bounded only by what the client can see and track.
     public static final double LOCK_RANGE = 160.0;
@@ -57,20 +57,27 @@ public final class RainySeasonCombat {
     public static final int LOCK_CHARGE_TICKS = 36;
     public static final int LOCK_COOLDOWN_TICKS = 16;
 
-    public static final float STAR_IMPACT_DAMAGE = 40.0F;
     public static final double STAR_IMPACT_RADIUS = 10.0;
 
     public static final double DOWNPOUR_RADIUS = 10.0;
     public static final double DOWNPOUR_MAX_Y = 6.0;
     public static final int DOWNPOUR_DURATION = 300;
     public static final int DOWNPOUR_HIT_INTERVAL = 4;
-    public static final float DOWNPOUR_DAMAGE = 5.0F;
     private static final int HIT_SOUND_COOLDOWN = 4;
+    private static final int RAIN_TOGGLE_SOUND_COOLDOWN = 8;
 
     private static final AtomicInteger NEXT_DOWNPOUR_ID = new AtomicInteger(1);
     private static final Map<ServerLevel, List<DownpourField>> DOWNPOURS = new HashMap<>();
 
     private RainySeasonCombat() {}
+
+    public static double rainGlimmerCost() {
+        return ModConfigAA.rainySeasonRainGlimmerCostPerHalfSec();
+    }
+
+    public static int meteorStarCost() {
+        return ModConfigAA.rainySeasonMeteorStarCost();
+    }
 
     public static boolean canUse(Player player) {
         return StellarMana.canUseEquipment(player);
@@ -79,12 +86,13 @@ public final class RainySeasonCombat {
     public static final class CastState {
         private boolean raining;
         private int rainAge;
-        private long lastRainToggleTick = Long.MIN_VALUE;
-        private long lastHitSoundTick = Long.MIN_VALUE;
+        private long lastRainToggleTick = CooldownTracker.UNSET;
+        private long lastRainSoundTick = CooldownTracker.UNSET;
+        private long lastHitSoundTick = CooldownTracker.UNSET;
         private int lockedTargetId = -1;
         private int lockTicks;
         private long nextLockAllowed;
-        private long lastLockPacketTick = Long.MIN_VALUE;
+        private long lastLockPacketTick = CooldownTracker.UNSET;
 
         void resetLock() {
             lockedTargetId = -1;
@@ -113,26 +121,32 @@ public final class RainySeasonCombat {
                 || !canUse(player)) {
             return;
         }
-        if (StellarManaHandler.availableGlimmer(player) < GLIMMER_COST) {
+        if (StellarManaHandler.availableGlimmer(player) + 1.0E-6 < rainGlimmerCost()) {
             SoundsAA.playInsufficient(player);
             return;
         }
         cast.raining = true;
         cast.rainAge = 0;
         cast.lastRainToggleTick = now;
-        if (!isLocking(player)) {
+        if (!isLocking(player) && CooldownTracker.ready(now, cast.lastRainSoundTick, RAIN_TOGGLE_SOUND_COOLDOWN)) {
+            cast.lastRainSoundTick = now;
             SoundsAA.play(player.serverLevel(), player.getX(), player.getEyeY(), player.getZ(),
                     SoundsAA.RAINY_SEASON_OPEN, SoundSource.PLAYERS, 0.80F, 1.0F);
         }
     }
 
     private static void stopRain(ServerPlayer player, CastState cast) {
+        long now = player.serverLevel().getGameTime();
+        boolean hadActiveRain = cast.rainAge > 0;
         cast.raining = false;
         cast.rainAge = 0;
-        cast.lastRainToggleTick = player.serverLevel().getGameTime();
-        RainySeasonEffect.umbrellaEnd(player.getId(), player.position())
-                .sendToNearby(player.serverLevel(), player.blockPosition());
-        if (!isLocking(player)) {
+        cast.lastRainToggleTick = now;
+        if (hadActiveRain) {
+            RainySeasonEffect.umbrellaEnd(player.getId(), player.position())
+                    .sendToNearby(player.serverLevel(), player.blockPosition());
+        }
+        if (!isLocking(player) && hadActiveRain && CooldownTracker.ready(now, cast.lastRainSoundTick, RAIN_TOGGLE_SOUND_COOLDOWN)) {
+            cast.lastRainSoundTick = now;
             SoundsAA.play(player.serverLevel(), player.getX(), player.getEyeY(), player.getZ(),
                     SoundsAA.RAINY_SEASON_CLOSE, SoundSource.PLAYERS, 0.72F, 1.0F);
         }
@@ -174,16 +188,16 @@ public final class RainySeasonCombat {
         }
         int age = cast.rainAge;
         if (age % GLIMMER_COST_INTERVAL == 0 && !StellarManaHandler.spend(
-                player, GLIMMER_COST, StellarManaSpendEffect.Style.STAR_DRIZZLE)) {
+                player, rainGlimmerCost(), StellarManaSpendEffect.Style.STAR_DRIZZLE)) {
             stopRain(player, cast);
             return;
         }
         ServerLevel level = player.serverLevel();
         if (age >= OPEN_TICKS) {
             long now = level.getGameTime();
-            boolean allowSound = now - cast.lastHitSoundTick >= HIT_SOUND_COOLDOWN;
+            boolean allowSound = CooldownTracker.ready(now, cast.lastHitSoundTick, HIT_SOUND_COOLDOWN);
             if (strikeField(level, player, player.position(),
-                    RAIN_RADIUS, RAIN_MAX_Y, age, RAIN_HIT_INTERVAL, RAIN_DAMAGE, allowSound) && allowSound) {
+                    RAIN_RADIUS, RAIN_MAX_Y, age, RAIN_HIT_INTERVAL, ModConfigAA.rainySeasonRainDamage(), allowSound) && allowSound) {
                 cast.lastHitSoundTick = now;
             }
             if (age % 2 == 0) {
@@ -195,7 +209,7 @@ public final class RainySeasonCombat {
     }
 
     public static boolean beginLockChannel(ServerPlayer player) {
-        if (!StellarManaHandler.hasStars(player, 1)) {
+        if (!StellarManaHandler.hasStars(player, meteorStarCost())) {
             SoundsAA.playInsufficient(player);
             return false;
         }
@@ -226,7 +240,7 @@ public final class RainySeasonCombat {
             return;
         }
         long now = player.serverLevel().getGameTime();
-        if (now < cast.nextLockAllowed || !StellarManaHandler.hasStars(player, 1)) {
+        if (now < cast.nextLockAllowed || !StellarManaHandler.hasStars(player, meteorStarCost())) {
             cast.resetLock();
             return;
         }
@@ -261,7 +275,8 @@ public final class RainySeasonCombat {
         var cast = player.getData(AttachmentsAA.RAINY_SEASON);
         if (cast.lockedTargetId < 0) return;
         long now = level.getGameTime();
-        if (now < cast.nextLockAllowed || !StellarManaHandler.hasStars(player, 1)) {
+        int starCost = meteorStarCost();
+        if (now < cast.nextLockAllowed || !StellarManaHandler.hasStars(player, starCost)) {
             cast.resetLock();
             return;
         }
@@ -273,7 +288,7 @@ public final class RainySeasonCombat {
 
         cast.lockTicks++;
         if (cast.lockTicks >= LOCK_CHARGE_TICKS) {
-            if (StellarManaHandler.spendStars(player, 1, StellarManaSpendEffect.Style.STAR_RIPPLE)) {
+            if (StellarManaHandler.spendStars(player, starCost, StellarManaSpendEffect.Style.STAR_RIPPLE)) {
                 RainySeasonStarProjectile.launch(level, player, target);
                 SoundsAA.play(level, player.getX(), player.getEyeY(), player.getZ(),
                         SoundsAA.RAINY_SEASON_STAR_CAST, SoundSource.PLAYERS, 0.88F, 1.05F);
@@ -321,10 +336,10 @@ public final class RainySeasonCombat {
             }
 
             long now = level.getGameTime();
-            boolean allowSound = now - field.lastHitSoundTick >= HIT_SOUND_COOLDOWN;
+            boolean allowSound = CooldownTracker.ready(now, field.lastHitSoundTick, HIT_SOUND_COOLDOWN);
             if (strikeField(level, owner, field.anchorPos,
                     DOWNPOUR_RADIUS, DOWNPOUR_MAX_Y,
-                    field.age, DOWNPOUR_HIT_INTERVAL, DOWNPOUR_DAMAGE, allowSound) && allowSound) {
+                    field.age, DOWNPOUR_HIT_INTERVAL, ModConfigAA.rainySeasonDownpourDamage(), allowSound) && allowSound) {
                 field.lastHitSoundTick = now;
             }
             if (field.age % 2 == 0) {

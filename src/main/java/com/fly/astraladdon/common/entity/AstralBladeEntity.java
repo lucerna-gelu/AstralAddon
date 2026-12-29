@@ -1,11 +1,14 @@
 package com.fly.astraladdon.common.entity;
 
+import com.fly.astraladdon.common.guidingstar.GuidingStarRitual;
 import com.fly.astraladdon.common.attunement.BladeAttunement;
 import com.fly.astraladdon.common.attunement.BladeCombatStats;
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.recipe.attunement.BladeAttunementRecipe;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.BladeLucernaTargets;
 import com.fly.astraladdon.common.visual.BladeVisualEffect;
 import com.fly.astraladdon.mixin.BladeChunkMapAccessor;
@@ -30,6 +33,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
@@ -65,6 +70,28 @@ public final class AstralBladeEntity extends Entity {
             SynchedEntityData.defineId(AstralBladeEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Optional<BlockPos>> ATTUNEMENT_ALTAR =
             SynchedEntityData.defineId(AstralBladeEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    private static final EntityDataAccessor<Boolean> DARK_TWIN =
+            SynchedEntityData.defineId(AstralBladeEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> SOVEREIGN =
+            SynchedEntityData.defineId(AstralBladeEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> VOID_HIDDEN =
+            SynchedEntityData.defineId(AstralBladeEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final int AERIAL_CLEAVE_COOLDOWN_TICKS = 80;
+    private static final int AERIAL_CLEAVE_MIN_COOLDOWN_TICKS = 44;
+    private static final double AERIAL_CLEAVE_HEIGHT = 5.5;
+    private static final int AERIAL_CLEAVE_ASCEND_TICKS = 2;
+    private static final int AERIAL_CLEAVE_CHARGE_TICKS = 5;
+    private static final int AERIAL_CLEAVE_SLAM_TICKS = 2;
+    private static final float AERIAL_CLEAVE_RADIUS = 6.0F;
+    private static final double AERIAL_CLEAVE_PULL_RADIUS = AERIAL_CLEAVE_RADIUS + 5.0;
+    private static final float AERIAL_CLEAVE_DAMAGE_MULT = 1.8F;
+    private static final double RIFT_BLINK_MIN_DIST = 6.0;
+    private static final double RIFT_TRAVEL_EQUIV_DIST = RIFT_BLINK_MIN_DIST + 4.0;
+    private static final double DARK_OWNER_DISTANCE_WEIGHT = 0.15;
+    private static final double RIFT_ORBIT_RETURN_DIST = 5.5;
+    private static final int RIFT_FLY_IN_TICKS = 6;
+    private static final int RIFT_VOID_TICKS = 6;
+    private static final int RIFT_EMERGE_TICKS = 4;
     private static final byte WARD_FLASH = 80;
     private static final byte LEECH_FLASH = 81;
     private static final byte BOTH_FLASHES = 82;
@@ -160,11 +187,25 @@ public final class AstralBladeEntity extends Entity {
     private Vec3 flightVelocity = Vec3.ZERO;
     private float lerpYaw;
     private float lerpPitch;
+    private static final CooldownTracker ECHO_SLASH_COOLDOWN = new CooldownTracker();
+    private static final CooldownTracker ECHO_SHATTER_COOLDOWN = new CooldownTracker();
+
+    public static void clearSoundCooldowns() {
+        ECHO_SLASH_COOLDOWN.clear();
+        ECHO_SHATTER_COOLDOWN.clear();
+    }
+
     private long wardFlash = -100;
     private long leechFlash = -100;
-    private long lastLucernaSoundTick = Long.MIN_VALUE;
-    private long lastSlashSoundTick = Long.MIN_VALUE;
-    private long lastPelotrioSoundTick = Long.MIN_VALUE;
+    private long lastLucernaSoundTick = CooldownTracker.UNSET;
+    private long lastSlashSoundTick = CooldownTracker.UNSET;
+    private long lastPelotrioSoundTick = CooldownTracker.UNSET;
+    private long lastRiftSoundTick = -100000L;
+    private long lastAerialCleaveTick = -100000L;
+    @Nullable
+    private AerialCleave aerialCleave;
+    @Nullable
+    private RiftTransition riftTransition;
     private int untrackedTicks;
     private boolean hasOrbitBaseY;
     private double lastGroundY;
@@ -181,9 +222,88 @@ public final class AstralBladeEntity extends Entity {
     public void initialize(ServerPlayer owner, UUID bladeId) {
         ownerId = owner.getUUID();
         entityData.set(VISUAL_OWNER, owner.getId());
+        entityData.set(DARK_TWIN, false);
+        entityData.set(SOVEREIGN, AstralBladeBindings.get(owner.serverLevel().getServer()).isCrowned(ownerId));
         setUUID(bladeId);
         resetOrbitBaseY(owner);
         setPos(orbitPosition(owner));
+    }
+
+    public void initializeDarkTwin(ServerPlayer owner) {
+        ownerId = owner.getUUID();
+        entityData.set(VISUAL_OWNER, owner.getId());
+        entityData.set(DARK_TWIN, true);
+        entityData.set(SOVEREIGN, true);
+        resetOrbitBaseY(owner);
+        ServerLevel level = owner.serverLevel();
+        AstralBladeBindings bindings = AstralBladeBindings.get(level.getServer());
+        stats = bindings.darkTwinStats(owner);
+        entityData.set(VISUAL_ATTUNEMENTS, stats.mask());
+
+        Vec3 courtyardPos = GuidingStarRitual.courtyardBladePosition(owner, true);
+        if (courtyardPos != null) {
+            entityData.set(VOID_HIDDEN, false);
+            setPos(courtyardPos);
+            setOldPosAndRot();
+            return;
+        }
+
+        Vec3 spawnPos = orbitPosition(owner);
+        Vec3 initialFace = owner.getLookAngle();
+        LivingEntity initialTarget = null;
+        if (!AstralBladeHandler.isRecallHeld(owner) && stats.damage() > 0 && Double.isFinite(stats.cooldown())) {
+            TargetChoice choice = selectNextTarget(level, owner);
+            if (choice != null) {
+                initialTarget = choice.target();
+                combatMode = choice.mode();
+                guardIntercept = choice.guardIntercept();
+                rememberEngaged(initialTarget);
+                spawnPos = computeRiftArrivalPos(owner, initialTarget);
+                initialFace = initialTarget.getBoundingBox().getCenter().subtract(spawnPos);
+            }
+        }
+        // Start hidden inside the tearing void rift; emerges cleanly once the rift opens.
+        entityData.set(VOID_HIDDEN, true);
+        Vec3 dir = initialFace.lengthSqr() > 1.0E-4 ? initialFace.normalize() : new Vec3(0, 0, 1);
+        riftTransition = RiftTransition.emerge(initialTarget, spawnPos, dir);
+        setPos(spawnPos);
+        face(dir);
+        setOldPosAndRot();
+    }
+
+    public void announceDarkTwinArrival(ServerLevel level) {
+        if (!isDarkTwin()) return;
+        lastRiftSoundTick = level.getGameTime();
+        BladeVisualEffect.send(level, BladeVisualEffect.Kind.RIFT_ARRIVE, position(), getId(), getId());
+        SoundsAA.play(level, getX(), getY(), getZ(),
+                SoundsAA.ASTRAL_BLADE_RIFT, SoundSource.PLAYERS,
+                0.62F, 1.00F + random.nextFloat() * 0.14F);
+    }
+
+    public void vanishIntoRift() {
+        if (isRemoved()) return;
+        if (riftTransition != null && riftTransition.kind == RiftKind.VANISH) return;
+        if (level() instanceof ServerLevel level) {
+            clearChainOutline();
+            target = null;
+            followUp = null;
+            passThrough = null;
+            turnaround = null;
+            pierceChain = null;
+            Vec3 look = getLookAngle();
+            Vec3 dir = look.lengthSqr() > 1.0E-4 ? look.normalize() : new Vec3(0, 0, 1);
+            Vec3 portalPos = position().add(dir.scale(0.95));
+            riftTransition = RiftTransition.vanish(position(), portalPos, dir);
+            entityData.set(VOID_HIDDEN, false);
+            entityData.set(STRIKING, true);
+            entityData.set(VISUAL_TARGET, -1);
+            BladeVisualEffect.send(level, BladeVisualEffect.Kind.RIFT_VANISH, portalPos, getId(), getId());
+            SoundsAA.play(level, portalPos.x, portalPos.y, portalPos.z,
+                    SoundsAA.ASTRAL_BLADE_RIFT, SoundSource.PLAYERS,
+                    0.56F, 0.82F + random.nextFloat() * 0.10F);
+            return;
+        }
+        discard();
     }
 
     @Override
@@ -210,16 +330,44 @@ public final class AstralBladeEntity extends Entity {
         }
         AstralBladeBindings bindings = AstralBladeBindings.get(level.getServer());
         UUID bladeId = bindings.getBlade(ownerId);
-        if (bladeId == null || bindings.getStowedItem(ownerId) != null
+        boolean crowned = bindings.isCrowned(ownerId);
+        entityData.set(SOVEREIGN, crowned);
+        if (isDarkTwin() && !isEcho()) {
+            if (riftTransition != null && riftTransition.kind == RiftKind.VANISH) {
+                tickRiftTransition(level, owner);
+                return;
+            }
+            if (!crowned || bladeId == null || bindings.getStowedItem(ownerId) != null) {
+                vanishIntoRift();
+                return;
+            }
+            AstralBladeEntity trackedTwin = bindings.getActiveDarkTwin(ownerId);
+            if (trackedTwin == null) {
+                bindings.trackActiveDarkTwin(ownerId, this);
+            } else if (trackedTwin != this) {
+                discard();
+                return;
+            }
+        } else if (bladeId == null || bindings.getStowedItem(ownerId) != null
                 || (!isEcho() && !bladeId.equals(getUUID()))) {
             discard();
             return;
         }
-        stats = bindings.combatStats(owner);
+        if (hasCustomName()) setCustomName(null);
+        stats = isDarkTwin() ? bindings.darkTwinStats(owner) : bindings.combatStats(owner);
         entityData.set(VISUAL_ATTUNEMENTS, stats.mask());
 
         if (isEcho()) {
-            if (echoLaunch == null || !bladeId.equals(volley.bladeId) || !hasAttunement(BladeAttunement.PELOTRIO)) {
+            boolean validVolley = false;
+            if (volley != null) {
+                if (isDarkTwin()) {
+                    AstralBladeEntity twin = bindings.getActiveDarkTwin(ownerId);
+                    validVolley = crowned && twin != null && twin.getUUID().equals(volley.bladeId);
+                } else {
+                    validVolley = bladeId.equals(volley.bladeId);
+                }
+            }
+            if (echoLaunch == null || !validVolley || !hasAttunement(BladeAttunement.PELOTRIO)) {
                 discard();
             } else {
                 tickEcho(level, owner);
@@ -232,7 +380,34 @@ public final class AstralBladeEntity extends Entity {
             stopAttunement();
         }
 
-        if (hasAttunement(BladeAttunement.LUCERNA)) {
+        Vec3 ceremonial = GuidingStarRitual.courtyardBladePosition(owner, isDarkTwin());
+        if (ceremonial != null) {
+            if (riftTransition != null) {
+                riftTransition = null;
+                entityData.set(VOID_HIDDEN, false);
+            }
+            if (target != null || followUp != null || passThrough != null || turnaround != null || aerialCleave != null) {
+                finishStrike();
+            }
+            Vec3 step = ceremonial.subtract(position());
+            boolean fastOrbit = GuidingStarRitual.isCourtyardBladeFastOrbit(owner, isDarkTwin());
+            boolean upright = GuidingStarRitual.isCoronationBladeUpright(owner);
+            if (entityData.get(STRIKING) != fastOrbit) {
+                entityData.set(STRIKING, fastOrbit);
+            }
+            entityData.set(RECALLED, false);
+            setDeltaMovement(upright || step.lengthSqr() > 36.0 ? Vec3.ZERO : step);
+            setPos(ceremonial);
+            if (upright || step.lengthSqr() < 1.0E-4) {
+                setYRot((getYRot() + 4.5F) % 360.0F);
+                setXRot(0.0F);
+            } else {
+                setYRot((float) Math.toDegrees(Math.atan2(-step.x, step.z)));
+                setXRot((float) -Math.toDegrees(Math.atan2(step.y, step.horizontalDistance())));
+            }
+            return;
+        }
+        if (!isDarkTwin() && hasAttunement(BladeAttunement.LUCERNA)) {
             updateLucerna(level, owner);
         }
 
@@ -243,12 +418,29 @@ public final class AstralBladeEntity extends Entity {
         if (!ensureTracked(level, owner, true)) return;
 
         boolean recalled = AstralBladeHandler.isRecallHeld(owner);
-        entityData.set(RECALLED, recalled);
-        Vec3 destination = recalled ? recallPosition(owner) : orbitPosition(owner);
+        entityData.set(RECALLED, !isDarkTwin() && recalled);
+        Vec3 destination = recalled && !isDarkTwin() ? recallPosition(owner) : orbitPosition(owner);
         double targetRange = targetRange();
 
         if (recalled) {
-            if (target != null || followUp != null || passThrough != null || turnaround != null) {
+            if (isDarkTwin()) {
+                if (target != null || followUp != null || passThrough != null || turnaround != null || aerialCleave != null) {
+                    finishStrike();
+                }
+                engagedMemory.clear();
+                // Let any in-progress void rift finish cleanly (redirecting combat rifts to mirror orbit)
+                // instead of cancelling & respawning a new rift every tick!
+                if (riftTransition != null) {
+                    if (riftTransition.kind == RiftKind.TRAVEL) {
+                        riftTransition.targetEntity = null;
+                    }
+                    tickRiftTransition(level, owner);
+                    return;
+                }
+                moveOrRiftToOrbit(level, owner, destination);
+                return;
+            }
+            if (target != null || followUp != null || passThrough != null || turnaround != null || aerialCleave != null) {
                 finishStrike();
             }
             engagedMemory.clear();
@@ -256,9 +448,23 @@ public final class AstralBladeEntity extends Entity {
             return;
         }
 
+        if (riftTransition != null) {
+            tickRiftTransition(level, owner);
+            return;
+        }
+
+        if (aerialCleave != null) {
+            tickAerialCleave(level, owner);
+            return;
+        }
+
         if (!Double.isFinite(stats.cooldown()) || stats.damage() <= 0 || !AstralBladeCombat.canAffordStrike(owner)) {
             if (target != null || followUp != null || passThrough != null || turnaround != null) finishStrike();
-            moveReturnToOrbit(destination, RETURN_SPEED);
+            if (isDarkTwin()) {
+                moveOrRiftToOrbit(level, owner, destination);
+            } else {
+                moveReturnToOrbit(destination, RETURN_SPEED);
+            }
             return;
         }
 
@@ -359,6 +565,9 @@ public final class AstralBladeEntity extends Entity {
                 target = followUp;
                 followUp = null;
                 passHitTargets.clear();
+                if (isDarkTwin() && maybeBeginRiftToTarget(level, owner, target)) {
+                    return;
+                }
                 strike(level, owner, target);
                 return;
             }
@@ -367,11 +576,23 @@ public final class AstralBladeEntity extends Entity {
             hoverNextTarget = null;
             TargetChoice choice = selectNextTarget(level, owner);
             if (choice != null) {
+                if (isAerialCleaveReady(level)) {
+                    combatMode = choice.mode();
+                    LivingEntity anchor = selectAerialCleaveAnchor(level, owner, choice.target());
+                    if (anchor != null) {
+                        rememberEngaged(anchor);
+                        beginAerialCleave(level, owner, anchor);
+                        return;
+                    }
+                }
                 target = choice.target();
                 combatMode = choice.mode();
                 guardIntercept = choice.guardIntercept();
                 passHitTargets.clear();
                 rememberEngaged(target);
+                if (isDarkTwin() && maybeBeginRiftToTarget(level, owner, target)) {
+                    return;
+                }
                 strike(level, owner, target);
                 return;
             }
@@ -391,7 +612,11 @@ public final class AstralBladeEntity extends Entity {
                     }
                     entityData.set(STRIKING, false);
                     entityData.set(VISUAL_TARGET, -1);
-                    moveReturnToOrbit(destination, RETURN_SPEED * GUARD_RETURN_SPEED_MULTIPLIER);
+                    if (isDarkTwin()) {
+                        moveOrRiftToOrbit(level, owner, destination);
+                    } else {
+                        moveReturnToOrbit(destination, RETURN_SPEED * GUARD_RETURN_SPEED_MULTIPLIER);
+                    }
                     return;
                 }
             }
@@ -418,19 +643,39 @@ public final class AstralBladeEntity extends Entity {
             entityData.set(STRIKING, false);
             entityData.set(VISUAL_TARGET, -1);
         }
-        moveReturnToOrbit(destination, RETURN_SPEED);
+        if (isDarkTwin()) {
+            moveOrRiftToOrbit(level, owner, destination);
+        } else {
+            moveReturnToOrbit(destination, RETURN_SPEED);
+        }
     }
 
     public boolean returnToOwnerIfTooFar(ServerPlayer owner) {
         double returnRange = (stats == null ? BladeCombatStats.BASE_TARGET_RANGE : targetRange()) + 5.5;
-        if (isAttuning() || distanceToSqr(owner) <= returnRange * returnRange) return false;
+        if (isAttuning() || GuidingStarRitual.courtyardBladePosition(owner, isDarkTwin()) != null
+                || distanceToSqr(owner) <= returnRange * returnRange) return false;
 
         boolean recalled = AstralBladeHandler.isRecallHeld(owner);
+        if (riftTransition != null && riftTransition.kind != RiftKind.VANISH) {
+            riftTransition = null;
+            entityData.set(VOID_HIDDEN, false);
+        }
         finishStrike();
         engagedMemory.clear();
         resetOrbitBaseY(owner);
-        entityData.set(RECALLED, recalled);
-        Vec3 destination = recalled ? recallPosition(owner) : orbitPosition(owner);
+        entityData.set(RECALLED, !isDarkTwin() && recalled);
+        Vec3 destination = recalled && !isDarkTwin() ? recallPosition(owner) : orbitPosition(owner);
+        if (isDarkTwin() && level() instanceof ServerLevel level) {
+            Vec3 dir = owner.getLookAngle().lengthSqr() > 1.0E-4 ? owner.getLookAngle().normalize() : new Vec3(0, 0, 1);
+            setPos(destination);
+            face(dir);
+            setOldPosAndRot();
+            hasImpulse = true;
+            entityData.set(VOID_HIDDEN, true);
+            riftTransition = RiftTransition.emerge(null, destination, dir);
+            announceDarkTwinArrival(level);
+            return true;
+        }
         setPos(destination);
         setOldPosAndRot();
         hasImpulse = true;
@@ -509,7 +754,7 @@ public final class AstralBladeEntity extends Entity {
 
     private Vec3 orbitPosition(ServerPlayer owner) {
         double baseY = orbitBaseY(owner);
-        Vec3 desired = orbitPoint(owner, baseY, 0);
+        Vec3 desired = orbitPoint(owner, baseY, isDarkTwin() ? Math.PI : 0.0);
         if (hasAttunement(BladeAttunement.LUCERNA)) {
             return desired;
         }
@@ -844,9 +1089,20 @@ public final class AstralBladeEntity extends Entity {
     private double sweepScore(ServerPlayer owner, Vec3 ownerEye, Vec3 ownerLook, boolean canPhase, LivingEntity candidate) {
         double bladeDist = Math.sqrt(distanceToSqr(candidate));
         double ownerDist = Math.sqrt(owner.distanceToSqr(candidate));
-        double score = bladeDist + OWNER_DISTANCE_WEIGHT * ownerDist;
+        // Dark Twin rifts across any distance > 6 blocks in constant time: keep local-cluster melee
+        // cleanup cheap (<= 6), cap long-distance travel cost flat, and lighten owner-tether weight.
+        double score = isDarkTwin()
+                ? (Math.min(bladeDist, RIFT_TRAVEL_EQUIV_DIST) + DARK_OWNER_DISTANCE_WEIGHT * ownerDist)
+                : (bladeDist + OWNER_DISTANCE_WEIGHT * ownerDist);
         score *= viewPriorityFactor(owner, ownerEye, ownerLook, canPhase, candidate, bladeDist);
         if (candidate.getUUID().equals(lastStruckTargetId)) score *= 0.65;
+        if (isDarkTwin()) {
+            var bindings = AstralBladeBindings.get(owner.serverLevel().getServer());
+            var whiteSword = bindings.getActiveEntity(bindings.getBlade(owner.getUUID()));
+            if (whiteSword != null && whiteSword.currentTargetId() == candidate.getId()) {
+                score *= 1.45;
+            }
+        }
         float health = candidate.getHealth();
         if (health <= stats.damage() || health / Math.max(1F, candidate.getMaxHealth()) < 0.30F) {
             score *= 0.78;
@@ -984,7 +1240,12 @@ public final class AstralBladeEntity extends Entity {
 
     private void updateLucerna(ServerLevel level, ServerPlayer owner) {
         if (tickCount % 8 == 0 && BladeLucernaTargets.canSend(owner)) {
-            double highlightRange = targetRange() + LUCERNA_HIGHLIGHT_EXTRA_RANGE;
+            double effectiveRange = targetRange();
+            if (entityData.get(SOVEREIGN)) {
+                effectiveRange = Math.max(effectiveRange,
+                        AstralBladeBindings.get(level.getServer()).darkTwinStats(owner).targetRange());
+            }
+            double highlightRange = effectiveRange + LUCERNA_HIGHLIGHT_EXTRA_RANGE;
             double highlightRangeSqr = highlightRange * highlightRange;
             var targets = level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(highlightRange),
                     candidate -> owner.distanceToSqr(candidate) <= highlightRangeSqr && isHostileTo(owner, candidate));
@@ -1013,6 +1274,9 @@ public final class AstralBladeEntity extends Entity {
     }
 
     private void strike(ServerLevel level, ServerPlayer owner, LivingEntity victim) {
+        if (isDarkTwin() && !isEcho() && pierceChain == null && maybeBeginRiftToTarget(level, owner, victim)) {
+            return;
+        }
         Vec3 from = position();
         Vec3 aim = victim.getBoundingBox().getCenter();
         Vec3 offset = aim.subtract(from);
@@ -1051,7 +1315,8 @@ public final class AstralBladeEntity extends Entity {
         if (distToTarget <= speed) {
             clearChainOutline();
             if (isEcho()) {
-                if (AstralBladeCombat.hit(this, owner, victim)) {
+                if (AstralBladeCombat.hit(this, owner, victim)
+                        && ECHO_SLASH_COOLDOWN.tryAcquire(owner.getUUID(), level.getGameTime(), 2)) {
                     SoundsAA.play(level, aim.x, aim.y, aim.z,
                             SoundsAA.ASTRAL_BLADE_SLASH, SoundSource.PLAYERS,
                             0.36F, 1.22F + random.nextFloat() * 0.14F);
@@ -1062,6 +1327,15 @@ public final class AstralBladeEntity extends Entity {
             passHitTargets.add(victim.getUUID());
             if (applyBladeHit(level, owner, victim, aim)) {
                 lastStruckTargetId = victim.isAlive() ? victim.getUUID() : null;
+                if (isAerialCleaveReady(level)) {
+                    LivingEntity cleaveAnchor = selectAerialCleaveAnchor(level, owner,
+                            victim.isAlive() ? victim : findLocalHoverTarget(level, owner));
+                    if (cleaveAnchor != null) {
+                        rememberEngaged(cleaveAnchor);
+                        beginAerialCleave(level, owner, cleaveAnchor);
+                        return;
+                    }
+                }
                 if (hasAttunement(BladeAttunement.BOOTES) && continuePiercing(level, owner, victim, aim)) {
                     return;
                 }
@@ -1087,7 +1361,7 @@ public final class AstralBladeEntity extends Entity {
         }
         if (BladeLucernaTargets.canSend(owner)) {
             new BladeVisualEffect(BladeVisualEffect.Kind.LUCERNA_HIT, victim.getId(), impact, getId(), 0).sendEffect(owner);
-            if (hasAttunement(BladeAttunement.LUCERNA) && now - lastLucernaSoundTick >= 12) {
+            if (hasAttunement(BladeAttunement.LUCERNA) && CooldownTracker.ready(now, lastLucernaSoundTick, 12)) {
                 lastLucernaSoundTick = now;
                 SoundsAA.playPersonal(owner, SoundsAA.ASTRAL_BLADE_LUCERNA, SoundSource.PLAYERS,
                         0.46F, 0.96F + random.nextFloat() * 0.12F);
@@ -1682,6 +1956,8 @@ public final class AstralBladeEntity extends Entity {
             echo.echoDelay = i * 2;
             echo.ownerId = owner.getUUID();
             echo.entityData.set(ECHO, true);
+            echo.entityData.set(DARK_TWIN, isDarkTwin());
+            echo.entityData.set(SOVEREIGN, isSovereign());
             echo.entityData.set(VISUAL_OWNER, owner.getId());
             echo.entityData.set(VISUAL_ATTUNEMENTS, visualAttunements());
             double angle = start + i * Math.TAU / count;
@@ -1695,7 +1971,7 @@ public final class AstralBladeEntity extends Entity {
         if (count > 0) {
             sendTrailPulse(level, BladeAttunement.PELOTRIO);
             long now = level.getGameTime();
-            if (now - lastPelotrioSoundTick >= 2) {
+            if (CooldownTracker.ready(now, lastPelotrioSoundTick, 2)) {
                 lastPelotrioSoundTick = now;
                 SoundsAA.play(level, origin.x, origin.y, origin.z,
                         SoundsAA.ASTRAL_BLADE_PELOTRIO, SoundSource.PLAYERS,
@@ -1834,14 +2110,18 @@ public final class AstralBladeEntity extends Entity {
             if (level() instanceof ServerLevel level) {
                 BladeVisualEffect.send(level, BladeVisualEffect.Kind.ECHO_SHATTER,
                         getBoundingBox().getCenter(), getId(), isStriking() ? getId() : -1);
-                SoundsAA.play(level, getX(), getY(), getZ(),
-                        SoundsAA.ASTRAL_BLADE_ECHO_SHATTER, SoundSource.PLAYERS,
-                        0.42F, 1.04F + random.nextFloat() * 0.20F);
+                UUID soundKey = ownerId != null ? ownerId : getUUID();
+                if (ECHO_SHATTER_COOLDOWN.tryAcquire(soundKey, level.getGameTime(), 3)) {
+                    SoundsAA.play(level, getX(), getY(), getZ(),
+                            SoundsAA.ASTRAL_BLADE_ECHO_SHATTER, SoundSource.PLAYERS,
+                            0.42F, 1.04F + random.nextFloat() * 0.20F);
+                }
             }
             discard();
             return;
         }
         clearChainOutline();
+        aerialCleave = null;
         passThrough = null;
         turnaround = null;
         passHitTargets.clear();
@@ -1943,6 +2223,395 @@ public final class AstralBladeEntity extends Entity {
         return entityData.get(ECHO);
     }
 
+    public boolean isDarkTwin() {
+        return entityData.get(DARK_TWIN);
+    }
+
+    public boolean isSovereign() {
+        return entityData.get(SOVEREIGN);
+    }
+
+    public boolean isVoidHidden() {
+        return entityData.get(VOID_HIDDEN);
+    }
+
+    public int currentTargetId() {
+        return target != null && target.isAlive() ? target.getId() : -1;
+    }
+
+    private int aerialCleaveCooldownTicks() {
+        if (stats == null) return AERIAL_CLEAVE_COOLDOWN_TICKS;
+        // Base 4.0s (80t) at Sovereign's 1-layer Vicio baseline; additional Vicio sockets & focus
+        // smoothly compress cooldown down toward 2.2s (44t).
+        double extraVicio = Math.max(0.0, stats.strength(BladeAttunement.VICIO) - 1.0);
+        double reduction = extraVicio / (extraVicio + 1.2);
+        return Math.max(AERIAL_CLEAVE_MIN_COOLDOWN_TICKS,
+                (int) Math.round(Mth.lerp(reduction, AERIAL_CLEAVE_COOLDOWN_TICKS, AERIAL_CLEAVE_MIN_COOLDOWN_TICKS)));
+    }
+
+    private boolean isAerialCleaveReady(ServerLevel level) {
+        return !isEcho() && !isDarkTwin() && isSovereign() && aerialCleave == null
+                && level.getGameTime() - lastAerialCleaveTick >= aerialCleaveCooldownTicks();
+    }
+
+    @Nullable
+    private LivingEntity selectAerialCleaveAnchor(ServerLevel level, ServerPlayer owner, @Nullable LivingEntity preferred) {
+        double range = targetRange();
+        var candidates = level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(range),
+                candidate -> canTarget(owner, candidate));
+        if (preferred != null && preferred.isAlive() && !candidates.contains(preferred) && canContinueTarget(owner, preferred)) {
+            candidates = new ArrayList<>(candidates);
+            candidates.add(preferred);
+        }
+        if (candidates.isEmpty()) return null;
+        if (candidates.size() == 1) return candidates.getFirst();
+
+        double directR2 = Mth.square(AERIAL_CLEAVE_RADIUS);
+        double pullR2 = Mth.square(AERIAL_CLEAVE_PULL_RADIUS);
+        double guardR2 = Mth.square(guardRadius());
+        LivingEntity best = candidates.getFirst();
+        double bestScore = Double.NEGATIVE_INFINITY;
+        for (LivingEntity c : candidates) {
+            Vec3 center = c.position();
+            int directCount = 0;
+            int pullCount = 0;
+            for (LivingEntity other : candidates) {
+                double d2 = other.position().distanceToSqr(center);
+                if (d2 <= directR2) {
+                    directCount++;
+                } else if (d2 <= pullR2) {
+                    pullCount++;
+                }
+            }
+            // Prioritize the densest enemy cluster (direct cleave hits weighted highest, plus pull-in zone).
+            double score = directCount * 3.0 + pullCount * 1.2;
+            if (c == preferred) score += 0.8;
+            if (owner.distanceToSqr(c) <= guardR2) score += 0.5;
+            score -= Math.sqrt(distanceToSqr(c)) * 0.02;
+            if (score > bestScore) {
+                bestScore = score;
+                best = c;
+            }
+        }
+        return best;
+    }
+
+    private void pullEnemiesTowardCleave(ServerLevel level, ServerPlayer owner, AerialCleave state) {
+        Vec3 center = state.targetGround;
+        double pullR2 = Mth.square(AERIAL_CLEAVE_PULL_RADIUS);
+        var nearby = level.getEntitiesOfClass(LivingEntity.class,
+                new AABB(center, center).inflate(AERIAL_CLEAVE_PULL_RADIUS, 7.0, AERIAL_CLEAVE_PULL_RADIUS),
+                e -> e.isAlive() && !(e instanceof Player) && !(e instanceof EnderDragon) && !e.isPassenger()
+                        && e.position().distanceToSqr(center) <= pullR2
+                        && (isHostileTo(owner, e) || (e == state.anchor && canContinueTarget(owner, e))));
+        for (LivingEntity mob : nearby) {
+            Vec3 toCenter = center.subtract(mob.position());
+            Vec3 horiz = new Vec3(toCenter.x, 0.0, toCenter.z);
+            double horizDist = horiz.length();
+            if (horizDist <= 1.25) {
+                Vec3 vel = mob.getDeltaMovement();
+                mob.setDeltaMovement(vel.x * 0.65, vel.y, vel.z * 0.65);
+                mob.hurtMarked = true;
+                continue;
+            }
+            double kbRes = mob.getAttribute(Attributes.KNOCKBACK_RESISTANCE) != null
+                    ? Mth.clamp(mob.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.0, 1.0)
+                    : 0.0;
+            double resist = 1.0 - 0.45 * kbRes;
+            double pullSpeed = Mth.clamp(0.24 + (horizDist - 1.25) * 0.055, 0.24, 0.72) * resist;
+            Vec3 dir = horiz.scale(1.0 / horizDist);
+            Vec3 vel = mob.getDeltaMovement();
+            double vx = Mth.lerp(0.62, vel.x, dir.x * pullSpeed);
+            double vz = Mth.lerp(0.62, vel.z, dir.z * pullSpeed);
+            double vy = mob.onGround()
+                    ? Math.max(vel.y, 0.11 * resist)
+                    : Mth.lerp(0.25, vel.y, Mth.clamp(toCenter.y * 0.18, -0.35, 0.22));
+            mob.setDeltaMovement(vx, vy, vz);
+            mob.hurtMarked = true;
+        }
+    }
+
+    private void beginAerialCleave(ServerLevel level, ServerPlayer owner, LivingEntity anchor) {
+        lastAerialCleaveTick = level.getGameTime();
+        clearChainOutline();
+        passThrough = null;
+        turnaround = null;
+        passHitTargets.clear();
+        followUp = null;
+        hoverNextTarget = null;
+        target = null;
+        pierceChain = null;
+        guardIntercept = false;
+        strikeTicks = 0;
+
+        Vec3 ground = anchor.position();
+        aerialCleave = new AerialCleave(anchor, position(), ground);
+        entityData.set(STRIKING, true);
+        entityData.set(VISUAL_TARGET, anchor.getId());
+    }
+
+    private void tickAerialCleave(ServerLevel level, ServerPlayer owner) {
+        AerialCleave state = aerialCleave;
+        if (state == null) return;
+        if (state.anchor != null && state.anchor.isAlive() && state.anchor.level() == level
+                && owner.distanceToSqr(state.anchor) <= Mth.square(targetRange() + 6.0)) {
+            state.targetGround = state.anchor.position();
+        }
+        Vec3 apex = state.targetGround.add(0.0, AERIAL_CLEAVE_HEIGHT, 0.0);
+        state.ticks++;
+        int chargeEnd = AERIAL_CLEAVE_ASCEND_TICKS + AERIAL_CLEAVE_CHARGE_TICKS;
+        int slamEnd = chargeEnd + AERIAL_CLEAVE_SLAM_TICKS;
+
+        if (state.ticks <= AERIAL_CLEAVE_ASCEND_TICKS) {
+            double t = state.ticks / (double) AERIAL_CLEAVE_ASCEND_TICKS;
+            double inv = 1.0 - t;
+            double ease = 1.0 - inv * inv * inv;
+            Vec3 next = state.startPos.lerp(apex, ease);
+            Vec3 step = next.subtract(position());
+            flightVelocity = step;
+            setPos(next);
+            turnToward(state.targetGround.subtract(next), 0.75F);
+            if (state.ticks == AERIAL_CLEAVE_ASCEND_TICKS) {
+                BladeVisualEffect.sendRadius(level, BladeVisualEffect.Kind.AERIAL_CLEAVE_CHARGE,
+                        apex, state.anchor != null ? state.anchor.getId() : -1, getId(), AERIAL_CLEAVE_RADIUS);
+            }
+            return;
+        }
+
+        if (state.ticks <= chargeEnd) {
+            double ct = (state.ticks - AERIAL_CLEAVE_ASCEND_TICKS) / (double) AERIAL_CLEAVE_CHARGE_TICKS;
+            Vec3 poised = apex.add(0.0, 0.35 * Math.sin(ct * Math.PI * 0.5), 0.0);
+            flightVelocity = poised.subtract(position());
+            setPos(poised);
+            setXRot(Mth.lerp(0.65F, getXRot(), 89.0F));
+            setYRot((getYRot() + 28.0F) % 360.0F);
+            pullEnemiesTowardCleave(level, owner, state);
+            return;
+        }
+
+        double st = (state.ticks - chargeEnd) / (double) AERIAL_CLEAVE_SLAM_TICKS;
+        double slamEase = st * st;
+        Vec3 slamEndPos = state.targetGround.add(0.0, 0.55, 0.0);
+        Vec3 next = apex.lerp(slamEndPos, slamEase);
+        flightVelocity = next.subtract(position());
+        setPos(next);
+        setXRot(89.0F);
+
+        if (state.ticks >= slamEnd) {
+            Vec3 impact = state.targetGround.add(0.0, 0.35, 0.0);
+            BladeVisualEffect.sendRadius(level, BladeVisualEffect.Kind.AERIAL_CLEAVE_IMPACT,
+                    impact, -1, getId(), AERIAL_CLEAVE_RADIUS);
+            SoundsAA.play(level, impact.x, impact.y, impact.z,
+                    SoundsAA.ASTRAL_BLADE_CLEAVE, SoundSource.PLAYERS,
+                    0.96F, 0.94F + random.nextFloat() * 0.12F);
+            double rSqr = Mth.square(AERIAL_CLEAVE_RADIUS);
+            var victims = level.getEntitiesOfClass(LivingEntity.class,
+                    new AABB(impact, impact).inflate(AERIAL_CLEAVE_RADIUS),
+                    e -> e.isAlive() && e.getBoundingBox().getCenter().distanceToSqr(impact) <= rSqr
+                            && (isHostileTo(owner, e) || (e == state.anchor && canContinueTarget(owner, e))));
+            for (LivingEntity victim : victims) {
+                if (AstralBladeCombat.hit(this, owner, victim, ModConfigAA.sovereignCleaveDamageMultiplier())) {
+                    rememberEngagedIfAbsent(victim);
+                }
+            }
+            aerialCleave = null;
+            lastAerialCleaveTick = level.getGameTime();
+            entityData.set(STRIKING, false);
+            entityData.set(VISUAL_TARGET, -1);
+            attackCooldown = Math.max(4, Math.min(8, (int) Math.ceil(stats.cooldown())));
+            idleScanDelay = 0;
+        }
+    }
+
+    private boolean maybeBeginRiftToTarget(ServerLevel level, ServerPlayer owner, LivingEntity victim) {
+        if (!isDarkTwin() || riftTransition != null) return false;
+        double distSqr = position().distanceToSqr(victim.getBoundingBox().getCenter());
+        if (distSqr <= RIFT_BLINK_MIN_DIST * RIFT_BLINK_MIN_DIST) return false;
+        Vec3 arrival = computeRiftArrivalPos(owner, victim);
+        beginRiftTravel(level, victim, arrival);
+        return true;
+    }
+
+    private void moveOrRiftToOrbit(ServerLevel level, ServerPlayer owner, Vec3 orbitDestination) {
+        double distSqr = position().distanceToSqr(orbitDestination);
+        if (riftTransition == null && distSqr > RIFT_ORBIT_RETURN_DIST * RIFT_ORBIT_RETURN_DIST) {
+            beginRiftTravel(level, null, orbitDestination);
+            return;
+        }
+        moveReturnToOrbit(orbitDestination, RETURN_SPEED);
+    }
+
+    private void beginRiftTravel(ServerLevel level, @Nullable LivingEntity targetEntity, Vec3 initialArrival) {
+        clearChainOutline();
+        passThrough = null;
+        turnaround = null;
+        followUp = null;
+        pierceChain = null;
+        Vec3 start = position();
+        Vec3 toDest = initialArrival.subtract(start);
+        Vec3 dir = toDest.lengthSqr() > 1.0E-4 ? toDest.normalize() : new Vec3(0, 0, 1);
+        Vec3 departRift = start.add(dir.scale(1.05));
+        riftTransition = RiftTransition.travel(targetEntity, start, departRift, initialArrival);
+        entityData.set(VOID_HIDDEN, false);
+        entityData.set(STRIKING, true);
+        face(dir);
+        BladeVisualEffect.send(level, BladeVisualEffect.Kind.RIFT_DEPART, departRift, getId(), getId());
+        long now = level.getGameTime();
+        if (now - lastRiftSoundTick >= 4) {
+            lastRiftSoundTick = now;
+            SoundsAA.play(level, departRift.x, departRift.y, departRift.z,
+                    SoundsAA.ASTRAL_BLADE_RIFT, SoundSource.PLAYERS,
+                    0.56F, 0.90F + random.nextFloat() * 0.12F);
+        }
+    }
+
+    private void tickRiftTransition(ServerLevel level, ServerPlayer owner) {
+        RiftTransition state = riftTransition;
+        if (state == null) return;
+        state.ticks++;
+
+        switch (state.kind) {
+            case VANISH -> {
+                if (state.ticks <= 5) {
+                    double t = state.ticks / 5.0;
+                    Vec3 next = state.startPos.lerp(state.departRiftPos, t * t);
+                    flightVelocity = next.subtract(position());
+                    setPos(next);
+                    face(state.exitDir);
+                } else {
+                    entityData.set(VOID_HIDDEN, true);
+                    entityData.set(STRIKING, false);
+                    discard();
+                }
+            }
+            case EMERGE -> {
+                int openWait = 5;
+                if (state.ticks <= openWait) {
+                    entityData.set(VOID_HIDDEN, true);
+                    entityData.set(STRIKING, false);
+                    return;
+                }
+                if (state.ticks == openWait + 1) {
+                    entityData.set(VOID_HIDDEN, false);
+                    if (state.targetEntity != null && state.targetEntity.isAlive() && canContinueTarget(owner, state.targetEntity)) {
+                        target = state.targetEntity;
+                        state.exitDir = state.targetEntity.getBoundingBox().getCenter().subtract(state.arrivalRiftPos);
+                        if (state.exitDir.lengthSqr() > 1.0E-4) state.exitDir = state.exitDir.normalize();
+                        entityData.set(STRIKING, true);
+                        entityData.set(VISUAL_TARGET, target.getId());
+                    }
+                    face(state.exitDir);
+                }
+                int emergeStep = state.ticks - openWait;
+                Vec3 endPos = state.arrivalRiftPos.add(state.exitDir.scale(0.85));
+                double t = Mth.clamp(emergeStep / (double) RIFT_EMERGE_TICKS, 0.0, 1.0);
+                Vec3 next = state.arrivalRiftPos.lerp(endPos, 1.0 - (1.0 - t) * (1.0 - t));
+                flightVelocity = next.subtract(position());
+                setPos(next);
+                face(state.exitDir);
+                if (emergeStep >= RIFT_EMERGE_TICKS) {
+                    riftTransition = null;
+                }
+            }
+            case TRAVEL -> {
+                int voidEnd = RIFT_FLY_IN_TICKS + RIFT_VOID_TICKS;
+                int totalEnd = voidEnd + RIFT_EMERGE_TICKS;
+                if (state.ticks <= RIFT_FLY_IN_TICKS) {
+                    // Fly smoothly INTO the opening departure void rift.
+                    double t = state.ticks / (double) RIFT_FLY_IN_TICKS;
+                    double ease = t * t;
+                    Vec3 next = state.startPos.lerp(state.departRiftPos, ease);
+                    flightVelocity = next.subtract(position());
+                    setPos(next);
+                    turnToward(state.departRiftPos.subtract(state.startPos), 0.75F);
+                    if (state.ticks == RIFT_FLY_IN_TICKS) {
+                        entityData.set(VOID_HIDDEN, true);
+                        entityData.set(STRIKING, false);
+                        flightVelocity = Vec3.ZERO;
+                    }
+                    return;
+                }
+                if (state.ticks <= voidEnd) {
+                    entityData.set(VOID_HIDDEN, true);
+                    entityData.set(STRIKING, false);
+                    // Halfway through void transit, tear open the arrival rift beside the live target (or mirror orbit).
+                    if (state.ticks == RIFT_FLY_IN_TICKS + 2) {
+                        boolean ownerRecalling = AstralBladeHandler.isRecallHeld(owner);
+                        LivingEntity live = ownerRecalling ? null : state.targetEntity;
+                        if (!ownerRecalling && (live == null || !live.isAlive() || !canContinueTarget(owner, live))) {
+                            TargetChoice fallback = selectNextTarget(level, owner);
+                            live = fallback != null ? fallback.target() : null;
+                            state.targetEntity = live;
+                        } else if (ownerRecalling) {
+                            state.targetEntity = null;
+                        }
+                        if (live != null) {
+                            state.arrivalRiftPos = computeRiftArrivalPos(owner, live);
+                            Vec3 aim = live.getBoundingBox().getCenter().subtract(state.arrivalRiftPos);
+                            state.exitDir = aim.lengthSqr() > 1.0E-4 ? aim.normalize() : new Vec3(0, 0, 1);
+                        } else {
+                            state.arrivalRiftPos = orbitPosition(owner);
+                            Vec3 look = owner.getLookAngle();
+                            state.exitDir = look.lengthSqr() > 1.0E-4 ? look.normalize() : new Vec3(0, 0, 1);
+                        }
+                        BladeVisualEffect.send(level, BladeVisualEffect.Kind.RIFT_ARRIVE,
+                                state.arrivalRiftPos, getId(), getId());
+                        long now = level.getGameTime();
+                        if (now - lastRiftSoundTick >= 3) {
+                            lastRiftSoundTick = now;
+                            SoundsAA.play(level, state.arrivalRiftPos.x, state.arrivalRiftPos.y, state.arrivalRiftPos.z,
+                                    SoundsAA.ASTRAL_BLADE_RIFT, SoundSource.PLAYERS,
+                                    0.60F, 1.04F + random.nextFloat() * 0.14F);
+                        }
+                    }
+                    return;
+                }
+                if (state.ticks == voidEnd + 1) {
+                    setPos(state.arrivalRiftPos);
+                    face(state.exitDir);
+                    setOldPosAndRot();
+                    hasImpulse = true;
+                    entityData.set(VOID_HIDDEN, false);
+                    if (state.targetEntity != null && state.targetEntity.isAlive() && canContinueTarget(owner, state.targetEntity)) {
+                        target = state.targetEntity;
+                        strikeTicks = 0;
+                        entityData.set(STRIKING, true);
+                        entityData.set(VISUAL_TARGET, target.getId());
+                    } else {
+                        target = null;
+                        entityData.set(STRIKING, false);
+                        entityData.set(VISUAL_TARGET, -1);
+                    }
+                }
+                int emergeStep = state.ticks - voidEnd;
+                Vec3 endPos = state.arrivalRiftPos.add(state.exitDir.scale(0.90));
+                double t = Mth.clamp(emergeStep / (double) RIFT_EMERGE_TICKS, 0.0, 1.0);
+                Vec3 next = state.arrivalRiftPos.lerp(endPos, 1.0 - (1.0 - t) * (1.0 - t));
+                flightVelocity = next.subtract(position());
+                setPos(next);
+                face(state.exitDir);
+                if (state.ticks >= totalEnd) {
+                    riftTransition = null;
+                }
+            }
+        }
+    }
+
+    private Vec3 computeRiftArrivalPos(ServerPlayer owner, LivingEntity victim) {
+        Vec3 center = victim.getBoundingBox().getCenter();
+        double baseAngle = random.nextDouble() * Math.TAU;
+        double radius = Math.max(1.85, victim.getBbWidth() * 0.5 + 1.55);
+        for (int attempt = 0; attempt < 6; attempt++) {
+            double angle = baseAngle + attempt * (Math.TAU / 6.0);
+            Vec3 candidate = center.add(Math.cos(angle) * radius, 0.45 + random.nextDouble() * 0.45, Math.sin(angle) * radius);
+            if (clearPath(candidate, center)) {
+                return candidate;
+            }
+        }
+        Vec3 above = center.add(0.0, Math.max(1.3, victim.getBbHeight() * 0.75 + 0.6), 0.0);
+        return clearPath(above, center) ? above : center.add(0.0, 0.8, 0.0);
+    }
+
     public void startAttunement(BlockPos altar) {
         finishStrike();
         entityData.set(RECALLED, false);
@@ -1955,6 +2624,16 @@ public final class AstralBladeEntity extends Entity {
 
     public boolean isAttuning() {
         return entityData.get(ATTUNEMENT_ALTAR).isPresent();
+    }
+
+    public void beginCoronation(ServerPlayer owner) {
+        stopAttunement();
+        finishStrike();
+        engagedMemory.clear();
+        entityData.set(RECALLED, false);
+        setPos(orbitPosition(owner));
+        setOldPosAndRot();
+        ensureTracked(owner.serverLevel(), owner, false);
     }
 
     public void stopAttunement() {
@@ -2057,7 +2736,7 @@ public final class AstralBladeEntity extends Entity {
 
     @Override
     public boolean isPickable() {
-        return isRecalled() && !isRemoved();
+        return !isDarkTwin() && isRecalled() && !isRemoved();
     }
 
     @Override
@@ -2073,6 +2752,7 @@ public final class AstralBladeEntity extends Entity {
                 || position().distanceToSqr(recallPosition(owner)) > 0.5 * 0.5) {
             return InteractionResult.PASS;
         }
+        if (GuidingStarRitual.coronationPosition(owner) != null) return InteractionResult.FAIL;
         InteractionResult ritual = BladeAttunementRecipe.tryStart(owner, this);
         if (ritual != InteractionResult.PASS) {
             return ritual;
@@ -2138,6 +2818,9 @@ public final class AstralBladeEntity extends Entity {
         builder.define(VISUAL_OWNER, -1);
         builder.define(VISUAL_TARGET, -1);
         builder.define(ATTUNEMENT_ALTAR, Optional.empty());
+        builder.define(DARK_TWIN, false);
+        builder.define(SOVEREIGN, false);
+        builder.define(VOID_HIDDEN, false);
     }
 
     @Override
@@ -2220,6 +2903,57 @@ public final class AstralBladeEntity extends Entity {
     }
 
     private record EchoLaunch(Vec3 origin, Vec3 hover, UUID source) {}
+
+    private static final class AerialCleave {
+        @Nullable
+        private final LivingEntity anchor;
+        private final Vec3 startPos;
+        private Vec3 targetGround;
+        private int ticks;
+
+        private AerialCleave(@Nullable LivingEntity anchor, Vec3 startPos, Vec3 targetGround) {
+            this.anchor = anchor;
+            this.startPos = startPos;
+            this.targetGround = targetGround;
+        }
+    }
+
+    private enum RiftKind { TRAVEL, EMERGE, VANISH }
+
+    private static final class RiftTransition {
+        private final RiftKind kind;
+        @Nullable
+        private LivingEntity targetEntity;
+        private final Vec3 startPos;
+        private final Vec3 departRiftPos;
+        private Vec3 arrivalRiftPos;
+        private Vec3 exitDir;
+        private int ticks;
+
+        private RiftTransition(RiftKind kind, @Nullable LivingEntity targetEntity,
+                               Vec3 startPos, Vec3 departRiftPos, Vec3 arrivalRiftPos, Vec3 exitDir) {
+            this.kind = kind;
+            this.targetEntity = targetEntity;
+            this.startPos = startPos;
+            this.departRiftPos = departRiftPos;
+            this.arrivalRiftPos = arrivalRiftPos;
+            this.exitDir = exitDir;
+        }
+
+        private static RiftTransition travel(@Nullable LivingEntity target, Vec3 start, Vec3 departRift, Vec3 arrivalRift) {
+            Vec3 d = arrivalRift.subtract(start);
+            return new RiftTransition(RiftKind.TRAVEL, target, start, departRift, arrivalRift,
+                    d.lengthSqr() > 1.0E-4 ? d.normalize() : new Vec3(0, 0, 1));
+        }
+
+        private static RiftTransition emerge(@Nullable LivingEntity target, Vec3 arrivalRift, Vec3 exitDir) {
+            return new RiftTransition(RiftKind.EMERGE, target, arrivalRift, arrivalRift, arrivalRift, exitDir);
+        }
+
+        private static RiftTransition vanish(Vec3 start, Vec3 portalPos, Vec3 dir) {
+            return new RiftTransition(RiftKind.VANISH, null, start, portalPos, portalPos, dir);
+        }
+    }
 
     private static final class EchoVolley {
         private final UUID bladeId;

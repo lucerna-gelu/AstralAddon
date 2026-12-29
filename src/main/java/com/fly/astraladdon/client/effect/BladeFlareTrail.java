@@ -17,26 +17,41 @@ import net.neoforged.fml.LogicalSide;
 
 public final class BladeFlareTrail {
     private static final BladeAttunement[] STARS = BladeAttunement.values();
+    private static final ColorWrapper WHITE_FLARE_1 = ColorWrapper.of(255, 242, 204);
+    private static final ColorWrapper WHITE_FLARE_2 = ColorWrapper.of(214, 236, 255);
+    private static final ColorWrapper DARK_FLARE_1 = ColorWrapper.of(108, 66, 214);
+    private static final ColorWrapper DARK_FLARE_2 = ColorWrapper.of(58, 36, 128);
 
     private BladeFlareTrail() {}
 
     public static void emit(AstralBladeEntity blade) {
+        if (blade.isVoidHidden()) {
+            return;
+        }
+        var previous = blade.getPosition(0.0F);
+        if (blade.position().distanceToSqr(previous) > 16.0) {
+            return;
+        }
         var random = blade.getRandom();
         int lifetime = 30 + random.nextInt(15);
         float scale = 0.15F + random.nextFloat() * 0.1F;
         // The sword renders between its previous and current tick positions.
-        var previous = blade.getPosition(0.0F);
         var forward = new Vector3(blade.position().subtract(previous).normalize());
         var anchor = new Vector3(previous).subtract(forward.copy().multiply(0.08F));
         var offset = Vector3.random(random).multiply(0.08F);
         var position = trailPosition(anchor, forward, offset);
         var particles = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
 
+        ColorWrapper primaryColor = blade.isDarkTwin()
+                ? (random.nextInt(3) == 0 ? DARK_FLARE_1 : DARK_FLARE_2)
+                : blade.isSovereign()
+                ? (random.nextInt(3) == 0 ? WHITE_FLARE_1 : WHITE_FLARE_2)
+                : sampleFlareColor(ownerFlareColor(blade), random);
         // Match the following flare's two particles, their fade and their upward drift.
         particles.spawn(position)
                 .setScale(scale)
                 .alpha(FXAlphaFunction.FADE_OUT)
-                .color(FXColorFunction.constant(sampleFlareColor(ownerFlareColor(blade), random)))
+                .color(FXColorFunction.constant(primaryColor))
                 .setGravity(Vector3.y(0.00035F))
                 .setMaxAge(lifetime);
 

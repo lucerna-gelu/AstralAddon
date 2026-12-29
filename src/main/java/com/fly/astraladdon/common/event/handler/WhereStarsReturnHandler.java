@@ -1,8 +1,10 @@
 package com.fly.astraladdon.common.event.handler;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import hellfirepvp.astralsorcery.common.integration.IntegrationCurios;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -55,12 +57,16 @@ public final class WhereStarsReturnHandler {
 
         float maxHealth = Math.max(1F, victim.getMaxHealth());
         boolean weakPassive = maxHealth <= 10F && !(victim instanceof Enemy);
-        double glimmerTotal = weakPassive
+        double glimmerTotal = (weakPassive
                 ? Mth.clamp(6.0 + 0.6 * maxHealth, 6.0, 12.0)
-                : Mth.clamp(12.0 + 4.0 * Math.sqrt(maxHealth), 12.0, 160.0);
-        double starAmount = weakPassive
+                : Mth.clamp(12.0 + 4.0 * Math.sqrt(maxHealth), 12.0, 160.0))
+                * ModConfigAA.whereStarsReturnGlimmerMultiplier();
+        double starAmount = (weakPassive
                 ? 0.0
-                : Mth.clamp(0.10 + 0.04 * Math.sqrt(maxHealth), 0.10, 2.0);
+                : Mth.clamp(0.10 + 0.04 * Math.sqrt(maxHealth), 0.10, 2.0))
+                * ModConfigAA.whereStarsReturnStarMultiplier();
+
+        if (glimmerTotal <= 1.0E-6 && starAmount <= 1.0E-6) return null;
 
         double distance = Math.sqrt(absorber.distanceToSqr(victim));
         int flightTicks = Mth.clamp((int) Math.round(14.0 + distance * 0.65), 14, 42);
@@ -68,14 +74,16 @@ public final class WhereStarsReturnHandler {
         long baseArrival = now + DETACH_TICKS + flightTicks;
 
         var state = PLAYER_STATES.computeIfAbsent(absorber.getUUID(), ignored -> new PlayerReturnState());
-        double glimmerPerStar = glimmerTotal / COMPANION_COUNT;
-        for (int i = 0; i < COMPANION_COUNT; i++) {
-            state.pending.add(new PendingStar(baseArrival + (long) i * COMPANION_STAGGER, glimmerPerStar, 0.0));
+        if (glimmerTotal > 1.0E-6) {
+            double glimmerPerStar = glimmerTotal / COMPANION_COUNT;
+            for (int i = 0; i < COMPANION_COUNT; i++) {
+                state.pending.add(new PendingStar(baseArrival + (long) i * COMPANION_STAGGER, glimmerPerStar, 0.0));
+            }
         }
-        if (starAmount > 0.0) {
+        if (starAmount > 1.0E-6) {
             state.pending.add(new PendingStar(baseArrival + MAIN_STAR_DELAY, 0.0, starAmount));
         }
-        return new Claim(absorber, flightTicks, starAmount > 0.0);
+        return new Claim(absorber, flightTicks, starAmount > 1.0E-6);
     }
 
     @Nullable
@@ -84,7 +92,8 @@ public final class WhereStarsReturnHandler {
             return killer;
         }
         ServerPlayer nearest = null;
-        double bestDist = ABSORB_RADIUS_SQR;
+        double radius = ModConfigAA.whereStarsReturnAbsorbRadius();
+        double bestDist = radius * radius;
         for (ServerPlayer candidate : level.players()) {
             double dist = candidate.distanceToSqr(victim);
             if (dist <= bestDist && hasCharm(candidate)) {
@@ -157,13 +166,15 @@ public final class WhereStarsReturnHandler {
             }
         }
 
-        if (absorbedGlimmer && now - state.lastGlimmerChime >= 3) {
-            state.chimeStep = now - state.lastGlimmerChime <= 16 ? (state.chimeStep + 1) % CHIME_PITCHES.length : 0;
+        if (absorbedGlimmer && CooldownTracker.ready(now, state.lastGlimmerChime, 3)) {
+            boolean chaining = state.lastGlimmerChime != CooldownTracker.UNSET
+                    && now >= state.lastGlimmerChime && now - state.lastGlimmerChime <= 16;
+            state.chimeStep = chaining ? (state.chimeStep + 1) % CHIME_PITCHES.length : 0;
             state.lastGlimmerChime = now;
             SoundsAA.playPersonal(player, SoundsAA.WHERE_STARS_RETURN_GLIMMER, SoundSource.PLAYERS,
                     0.34F, CHIME_PITCHES[state.chimeStep]);
         }
-        if (absorbedStar && now - state.lastStarChime >= 4) {
+        if (absorbedStar && CooldownTracker.ready(now, state.lastStarChime, 4)) {
             state.lastStarChime = now;
             SoundsAA.playPersonal(player, SoundsAA.WHERE_STARS_RETURN_STAR, SoundSource.PLAYERS, 0.52F, 1.0F);
         }

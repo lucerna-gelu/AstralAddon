@@ -1,6 +1,6 @@
 package com.fly.astraladdon.common.event.handler;
 
-import com.fly.astraladdon.common.config.CreativeEquipmentRules;
+import com.fly.astraladdon.common.guidingstar.Sovereign;
 import com.fly.astraladdon.common.entity.AstralBladeBindings;
 import com.fly.astraladdon.common.entity.AstralBladeCombat;
 import com.fly.astraladdon.common.entity.AstralBladeEntity;
@@ -13,9 +13,9 @@ import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.perk.BladeAttunementPerks;
 import com.fly.astraladdon.common.perk.BladePlayerBonuses;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import hellfirepvp.astralsorcery.common.component.CrystalAttributesComponent;
 import hellfirepvp.astralsorcery.common.event.RecipeEvent;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -35,6 +35,8 @@ import java.util.UUID;
 public final class AstralBladeHandler {
     public static final String RECALL_KEY = "key.astraladdon.recall_blade";
     private static final int RECALL_INPUT_TIMEOUT = 30;
+    private static final int RECALL_SOUND_COOLDOWN_TICKS = 10;
+    private static final CooldownTracker RECALL_SOUND_COOLDOWN = new CooldownTracker();
 
     private AstralBladeHandler() {}
 
@@ -46,8 +48,21 @@ public final class AstralBladeHandler {
         var bindings = AstralBladeBindings.get(player.serverLevel().getServer());
         UUID owner = player.getUUID();
         if (bindings.getBlade(owner) != null && bindings.getStowedItem(owner) == null) {
+            boolean wasHeld = isRecallHeld(player);
             player.setData(AttachmentsAA.BLADE_RECALL_UNTIL, (long) player.tickCount + RECALL_INPUT_TIMEOUT);
+            if (!wasHeld && RECALL_SOUND_COOLDOWN.tryAcquire(owner, player.serverLevel().getGameTime(), RECALL_SOUND_COOLDOWN_TICKS)) {
+                SoundsAA.play(player.serverLevel(), player.getX(), player.getEyeY(), player.getZ(),
+                        SoundsAA.ASTRAL_BLADE_RECALL_START, SoundSource.PLAYERS, 0.60F, 1.0F);
+            }
         }
+    }
+
+    public static void clearCooldowns() {
+        RECALL_SOUND_COOLDOWN.clear();
+    }
+
+    public static void removeCooldown(UUID playerId) {
+        RECALL_SOUND_COOLDOWN.remove(playerId);
     }
 
     public static boolean isRecallHeld(ServerPlayer player) {
@@ -83,8 +98,9 @@ public final class AstralBladeHandler {
         }
         ServerLevel level = player.serverLevel();
         AstralBladeCombat.tickWard(player);
-        if (!canUse(player)) return;
         AstralBladeBindings bindings = AstralBladeBindings.get(level.getServer());
+        Sovereign.tick(player, bindings);
+        if (!canUse(player)) return;
         UUID ownerId = player.getUUID();
         UUID bladeId = bindings.getBlade(ownerId);
         if (bladeId == null || bindings.getStowedItem(ownerId) != null) return;
@@ -97,6 +113,10 @@ public final class AstralBladeHandler {
         } else if (entity == null && spawnBlade(player, bindings, bladeId, null) && player.tickCount > 5) {
             SoundsAA.play(level, player.getX(), player.getEyeY(), player.getZ(),
                     SoundsAA.ASTRAL_BLADE_RELEASE, SoundSource.PLAYERS, 0.84F, 1.0F);
+        }
+
+        if (bindings.isCrowned(ownerId)) {
+            ensureDarkTwin(player, bindings);
         }
     }
 
@@ -116,7 +136,7 @@ public final class AstralBladeHandler {
     }
 
     public static boolean canUse(ServerPlayer player) {
-        return !CreativeEquipmentRules.requiresCosts(player) || StellarMana.canUseEquipment(player);
+        return StellarMana.canUseEquipment(player);
     }
 
     public static boolean throwBlade(ServerPlayer player, ItemStack stack, Vec3 from) {
@@ -127,7 +147,8 @@ public final class AstralBladeHandler {
         }
         var bindings = AstralBladeBindings.get(player.serverLevel().getServer());
         UUID owner = player.getUUID();
-        if (AstralBladeItem.isUnbound(stack)) {
+        boolean firstBind = AstralBladeItem.isUnbound(stack);
+        if (firstBind) {
             if (!bindings.bind(owner, CrystalAttributesComponent.defaultEmpty())) {
                 player.displayClientMessage(Component.translatable("message.astraladdon.astral_blade.already_bound"), true);
                 return false;
@@ -139,8 +160,12 @@ public final class AstralBladeHandler {
         }
         // The binding is active now. onPlayerTick retries if the entity cannot spawn this tick.
         spawnBlade(player, bindings, bindings.getBlade(owner), from);
+        if (bindings.isCrowned(owner)) {
+            ensureDarkTwin(player, bindings);
+        }
         SoundsAA.play(player.serverLevel(), from.x, from.y, from.z,
-                SoundsAA.ASTRAL_BLADE_RELEASE, SoundSource.PLAYERS, 0.84F, 1.0F);
+                firstBind ? SoundsAA.ASTRAL_BLADE_FIRST_BIND : SoundsAA.ASTRAL_BLADE_RELEASE,
+                SoundSource.PLAYERS, 0.84F, 1.0F);
         return true;
     }
 
@@ -163,6 +188,7 @@ public final class AstralBladeHandler {
         var stack = AstralBladeItem.create(ownerId, player.getGameProfile().getName(), itemId,
                 bindings.getSlots(ownerId, activeBlade), bindings.getAttributes(ownerId, activeBlade),
                 BladeAttunementPerks.capacity(player), BladePlayerBonuses.capture(player));
+        if (bindings.isCrowned(ownerId)) AstralBladeItem.markCrowned(stack, bindings.bonus(ownerId));
         if (!bindings.stow(ownerId, activeBlade, itemId)) {
             return false;
         }
@@ -171,6 +197,11 @@ public final class AstralBladeHandler {
         inventory.setChanged();
         SoundsAA.play(player.serverLevel(), blade.getX(), blade.getY(), blade.getZ(),
                 SoundsAA.ASTRAL_BLADE_STOW, SoundSource.PLAYERS, 0.76F, 1.0F);
+        AstralBladeEntity darkTwin = bindings.getActiveDarkTwin(ownerId);
+        if (darkTwin != null) {
+            darkTwin.vanishIntoRift();
+            bindings.clearActiveDarkTwin(ownerId);
+        }
         blade.discard();
         return true;
     }
@@ -211,6 +242,9 @@ public final class AstralBladeHandler {
         Entity entity = findActiveBlade(player.serverLevel(), bindings, bladeId);
         boolean active = entity instanceof AstralBladeEntity || entity == null && spawnBlade(player, bindings, bladeId, null);
         if (active) {
+            if (bindings.isCrowned(owner)) {
+                ensureDarkTwin(player, bindings);
+            }
             SoundsAA.play(player.serverLevel(), player.getX(), player.getEyeY(), player.getZ(),
                     SoundsAA.ASTRAL_BLADE_RELEASE, SoundSource.PLAYERS, 0.84F, 1.0F);
         }
@@ -228,6 +262,28 @@ public final class AstralBladeHandler {
             return null;
         }
         return blade;
+    }
+
+    private static void ensureDarkTwin(ServerPlayer player, AstralBladeBindings bindings) {
+        ServerLevel level = player.serverLevel();
+        UUID ownerId = player.getUUID();
+        AstralBladeEntity twin = bindings.getActiveDarkTwin(ownerId);
+        if (twin != null) {
+            if (twin.level() != level) {
+                twin.discard();
+                bindings.clearActiveDarkTwin(ownerId);
+            } else {
+                twin.returnToOwnerIfTooFar(player);
+                twin.ensureTracked(level, player, false);
+                return;
+            }
+        }
+        AstralBladeEntity created = EntitiesAA.ASTRAL_BLADE.get().create(level);
+        if (created == null) return;
+        created.initializeDarkTwin(player);
+        if (!level.addFreshEntity(created)) return;
+        bindings.trackActiveDarkTwin(ownerId, created);
+        created.announceDarkTwinArrival(level);
     }
 
     private static boolean spawnBlade(ServerPlayer player, AstralBladeBindings bindings, UUID bladeId, @Nullable Vec3 from) {

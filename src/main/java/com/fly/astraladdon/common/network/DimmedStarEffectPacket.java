@@ -1,7 +1,6 @@
 package com.fly.astraladdon.common.network;
 
 import com.fly.astraladdon.AstralAddon;
-import com.fly.astraladdon.client.effect.DimmedStarCeremonyEffects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -113,10 +112,10 @@ public record DimmedStarEffectPacket(
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar(AstralAddon.MODID).playToClient(TYPE, CODEC, DimmedStarEffectPacket::handle);
+        event.registrar("1").playToClient(TYPE, CODEC, DimmedStarEffectPacket::handle);
     }
 
     private static void handle(DimmedStarEffectPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> DimmedStarCeremonyEffects.handle(packet));
+        context.enqueueWork(() -> ClientPacketBridge.handleDimmedStarEffect(packet));
     }
 }

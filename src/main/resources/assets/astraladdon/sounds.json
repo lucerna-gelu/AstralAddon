@@ -85,6 +85,14 @@
     "subtitle": "subtitle.astraladdon.astral_blade.release",
     "sounds": []
   },
+  "astral_blade.first_bind": {
+    "subtitle": "subtitle.astraladdon.astral_blade.first_bind",
+    "sounds": []
+  },
+  "astral_blade.recall_start": {
+    "subtitle": "subtitle.astraladdon.astral_blade.recall_start",
+    "sounds": []
+  },
   "astral_blade.stow": {
     "subtitle": "subtitle.astraladdon.astral_blade.stow",
     "sounds": []
@@ -137,12 +145,24 @@
     "subtitle": "subtitle.astraladdon.astral_blade.mineralis",
     "sounds": []
   },
+  "astral_blade.cleave": {
+    "subtitle": "subtitle.astraladdon.astral_blade.cleave",
+    "sounds": []
+  },
+  "astral_blade.rift": {
+    "subtitle": "subtitle.astraladdon.astral_blade.rift",
+    "sounds": []
+  },
   "starlight_cache.open": {
     "subtitle": "subtitle.astraladdon.starlight_cache.open",
     "sounds": []
   },
   "stellar_mana.star_restore": {
     "subtitle": "subtitle.astraladdon.stellar_mana.star_restore",
+    "sounds": []
+  },
+  "stellar_mana.glimmer_full": {
+    "subtitle": "subtitle.astraladdon.stellar_mana.glimmer_full",
     "sounds": []
   },
   "stellar_mana.insufficient": {
@@ -183,11 +203,45 @@
   },
   "rainy_season.star_fall": {
     "subtitle": "subtitle.astraladdon.rainy_season.star_fall",
-    "sounds": []
+    "sounds": [
+      {
+        "name": "minecraft:item/elytra/elytra_loop",
+        "attenuation_distance": 160
+      }
+    ]
   },
   "rainy_season.star_impact": {
     "subtitle": "subtitle.astraladdon.rainy_season.star_impact",
     "sounds": []
+  },
+  "rainy_season.star_impact_mace": {
+    "subtitle": "subtitle.astraladdon.rainy_season.star_impact",
+    "sounds": [
+      {
+        "name": "minecraft:item/mace/smash_ground_heavy",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "rainy_season.star_impact_thunder": {
+    "sounds": [
+      {
+        "name": "minecraft:item/trident/thunder1",
+        "attenuation_distance": 160
+      },
+      {
+        "name": "minecraft:item/trident/thunder2",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "rainy_season.star_impact_twinkle": {
+    "sounds": [
+      {
+        "name": "minecraft:fireworks/twinkle1",
+        "attenuation_distance": 160
+      }
+    ]
   },
   "night_hunter_crown.mode_switch": {
     "subtitle": "subtitle.astraladdon.night_hunter_crown.mode_switch",
@@ -219,6 +273,126 @@
   },
   "starblessed_ankh.transmute": {
     "subtitle": "subtitle.astraladdon.starblessed_ankh.transmute",
+    "sounds": []
+  },
+  "libra.weigh": {
+    "subtitle": "subtitle.astraladdon.libra.weigh",
+    "sounds": []
+  },
+  "libra.cast": {
+    "subtitle": "subtitle.astraladdon.libra.cast",
+    "sounds": []
+  },
+  "libra.balance": {
+    "subtitle": "subtitle.astraladdon.libra.balance",
+    "sounds": []
+  },
+  "libra.charge": {
+    "subtitle": "subtitle.astraladdon.libra.charge",
+    "sounds": []
+  },
+  "libra.charge_cancel": {
+    "subtitle": "subtitle.astraladdon.libra.charge_cancel",
+    "sounds": []
+  },
+  "libra.verdict": {
+    "subtitle": "subtitle.astraladdon.libra.verdict",
+    "sounds": []
+  },
+  "libra.afterlife": {
+    "subtitle": "subtitle.astraladdon.libra.afterlife",
+    "sounds": []
+  },
+  "libra.innocent": {
+    "subtitle": "subtitle.astraladdon.libra.innocent",
+    "sounds": []
+  },
+  "guiding_star.summon": {
+    "subtitle": "subtitle.astraladdon.guiding_star.summon",
+    "sounds": []
+  },
+  "guiding_star.step": {
+    "subtitle": "subtitle.astraladdon.guiding_star.step",
+    "sounds": []
+  },
+  "guiding_star.courtyard": {
+    "subtitle": "subtitle.astraladdon.guiding_star.courtyard",
+    "sounds": []
+  },
+  "guiding_star.whisper": {
+    "subtitle": "subtitle.astraladdon.guiding_star.whisper",
+    "sounds": []
+  },
+  "guiding_star.realm": {
+    "subtitle": "subtitle.astraladdon.guiding_star.realm",
+    "sounds": []
+  },
+  "guiding_star.wish": {
+    "subtitle": "subtitle.astraladdon.guiding_star.wish",
+    "sounds": []
+  },
+  "guiding_star.grant": {
+    "subtitle": "subtitle.astraladdon.guiding_star.grant",
+    "sounds": []
+  },
+  "guiding_star.reject": {
+    "subtitle": "subtitle.astraladdon.guiding_star.reject",
+    "sounds": []
+  },
+  "guiding_star.return": {
+    "subtitle": "subtitle.astraladdon.guiding_star.return",
+    "sounds": []
+  },
+  "guiding_star.dissolve": {
+    "subtitle": "subtitle.astraladdon.guiding_star.dissolve",
+    "sounds": []
+  },
+  "guiding_star.touchdown": {
+    "subtitle": "subtitle.astraladdon.guiding_star.touchdown",
+    "sounds": []
+  },
+  "dimmed_star.awaken": {
+    "subtitle": "subtitle.astraladdon.dimmed_star.awaken",
+    "sounds": []
+  },
+  "dimmed_star.lumen_absorb": {
+    "subtitle": "subtitle.astraladdon.dimmed_star.lumen_absorb",
+    "sounds": []
+  },
+  "dimmed_star.lumen_complete": {
+    "subtitle": "subtitle.astraladdon.dimmed_star.lumen_complete",
+    "sounds": []
+  },
+  "dimmed_star.constellation_call": {
+    "subtitle": "subtitle.astraladdon.dimmed_star.constellation_call",
+    "sounds": []
+  },
+  "coronation.start": {
+    "subtitle": "subtitle.astraladdon.coronation.start",
+    "sounds": []
+  },
+  "coronation.pillar_seat": {
+    "subtitle": "subtitle.astraladdon.coronation.pillar_seat",
+    "sounds": []
+  },
+  "coronation.converge": {
+    "subtitle": "subtitle.astraladdon.coronation.converge",
+    "sounds": []
+  },
+  "coronation.climax": {
+    "subtitle": "subtitle.astraladdon.coronation.climax",
+    "sounds": []
+  },
+  "spectral.adapt_step": {
+    "subtitle": "subtitle.astraladdon.spectral.adapt_step",
+    "sounds": []
+  },
+  "spectral.adapt_complete": {
+    "subtitle": "subtitle.astraladdon.spectral.adapt_complete",
+    "sounds": []
+  },
+  "spectral.phase_pass": {
+    "subtitle": "subtitle.astraladdon.spectral.phase_pass",
     "sounds": []
   }
 }

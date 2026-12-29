@@ -5,6 +5,10 @@ uniform vec4 ColorModulator;
 uniform int MaskMode;
 uniform float Phase;
 uniform float Alpha;
+uniform vec3 AccentColor;
+uniform vec3 CoreColor;
+uniform vec2 TextSpan;
+uniform float RelicBoost;
 
 in vec4 vertexColor;
 in vec2 glyphUv;
@@ -34,35 +38,46 @@ float stars(vec2 position, float density, float size) {
     float seed = hash(cell);
     vec2 center = 0.22 + 0.56 * vec2(hash(cell + 3.2), hash(cell + 9.7));
     float dist = length(fract(position) - center) / size;
-    float glow = exp(-8.0 * dist * dist);
-    float core = exp(-42.0 * dist * dist);
-    float twinkle = 0.72 + 0.28 * sin(TAU * (2.0 * Phase + seed));
-    return step(1.0 - density, seed) * (0.40 * glow + 0.60 * core) * twinkle;
+    float glow = exp(-10.0 * dist * dist);
+    float core = exp(-40.0 * dist * dist);
+    float twinkle = 0.65 + 0.35 * sin(TAU * (3.0 * Phase + seed));
+    return step(1.0 - density, seed) * (0.35 * glow + 0.65 * core) * twinkle;
 }
 
-vec3 divineLight(vec2 position) {
-    vec2 drift = vec2(6.0 * Phase, 0.22 * sin(TAU * Phase));
-    float silk = cloudNoise(position * vec2(0.068, 0.14) - drift, 8.0);
-    float wisps = cloudNoise(position * vec2(0.15, 0.28) - 1.8 * drift + vec2(2.7, 4.3), 8.0);
-    float ribbon = 0.5 + 0.5 * sin(position.x * 0.11 + position.y * 0.22 - 2.0 * TAU * Phase + 2.0 * silk);
+vec3 divineLight(vec2 pos) {
+    float spanX = max(TextSpan.x, 12.0);
+    float spanY = max(TextSpan.y, 8.0);
+    float u = clamp(pos.x / spanX, 0.0, 1.0);
+    float v = clamp(pos.y / spanY, 0.0, 1.0);
 
-    // Sacred luminous white palette: pearl alabaster -> moonlight silver -> warm champagne-white -> pure blazing white
-    vec3 pearl = vec3(0.80, 0.87, 0.98);
-    vec3 silver = vec3(0.92, 0.96, 1.00);
-    vec3 champagne = vec3(1.00, 0.96, 0.88);
-    vec3 pureWhite = vec3(1.00, 1.00, 1.00);
+    // 1. High-contrast flowing silk-light ribbons inside the glyph strokes (clearly visible!)
+    vec2 drift = vec2(7.5 * Phase, 0.28 * sin(TAU * Phase));
+    float silk = cloudNoise(pos * vec2(0.085, 0.17) - drift, 8.0);
+    float wisps = cloudNoise(pos * vec2(0.18, 0.30) - 1.7 * drift + vec2(2.7, 4.3), 8.0);
+    float ribbon = 0.5 + 0.5 * sin(pos.x * 0.14 + pos.y * 0.28 - 2.0 * TAU * Phase + 2.6 * silk);
 
-    vec3 base = mix(pearl, silver, smoothstep(0.18, 0.82, silk));
-    base = mix(base, mix(champagne, pureWhite, wisps), smoothstep(0.18, 0.92, 0.62 * ribbon + 0.38 * wisps));
+    // Deliberately deep-enough celestial valleys vs incandescent white crests so the flow reads clearly at a glance
+    vec3 valley = mix(AccentColor * 0.56, vec3(0.46, 0.66, 0.96), 0.35 * (1.0 - RelicBoost));
+    vec3 midTone = mix(AccentColor * 0.92, CoreColor, 0.38);
+    vec3 crest = mix(CoreColor, vec3(1.0), 0.72);
 
-    // Gentle sacred radiance wave sweeping across the script
-    float wave = 0.5 + 0.5 * sin(position.x * 0.055 - TAU * Phase * 2.0);
-    base = mix(base, pureWhite, 0.28 * pow(wave, 3.0));
+    float flowField = clamp(0.55 * ribbon + 0.45 * wisps, 0.0, 1.0);
+    vec3 base = mix(valley, midTone, smoothstep(0.14, 0.58, silk));
+    base = mix(base, crest, smoothstep(0.32, 0.86, flowField));
 
-    // Fine incandescent diamond stars twinkling inside the white divine glyph strokes
-    float glint = stars(position / 4.2 - vec2(12.0 * Phase, 0.10 * sin(TAU * Phase)), 0.56, 0.56);
-    glint += 0.85 * stars(position / 7.5 - vec2(12.0 * Phase, 0.0) + vec2(4.1, 2.3), 0.50, 0.48);
-    return mix(base, pureWhite, clamp(glint * 0.95, 0.0, 1.0));
+    // Gentle vertical polish so upper strokes stay luminous while lower strokes carry richer flowing color
+    base = mix(base, crest, (1.0 - smoothstep(0.0, 0.65, v)) * 0.22);
+
+    // 2. Bold diagonal specular starlight wave sweeping continuously across the full inscription
+    float sweepCycle = fract(Phase * (2.2 + 0.4 * RelicBoost));
+    float sweepCenter = sweepCycle * 1.85 - 0.42;
+    float diagDist = abs((u - v * 0.18) - sweepCenter);
+    float sheen = exp(-diagDist * diagDist * (46.0 - 10.0 * RelicBoost));
+    base = mix(base, vec3(1.0), clamp(sheen * (0.82 + 0.15 * RelicBoost), 0.0, 0.98));
+
+    // 3. Crisp twinkling internal pixel starlight glints
+    float glint = stars(pos / 4.2 - vec2(10.0 * Phase, 0.10 * sin(TAU * Phase)), 0.48 + 0.12 * RelicBoost, 0.54);
+    return mix(base, vec3(1.0), clamp(glint * (0.85 + 0.15 * RelicBoost), 0.0, 1.0));
 }
 
 void main() {
@@ -75,9 +90,10 @@ void main() {
     float alpha = coverage * vertexColor.a * ColorModulator.a * Alpha;
     if (alpha < 0.01) discard;
 
-    // Drop shadow rendered as a soft dark-astral ink veil so pure divine white stays crisp even over white marble
+    // Crisp dark-astral drop shadow for clean contrast on white marble & night sky
     if (vertexColor.r < 0.5) {
-        fragColor = vec4(vec3(0.08, 0.13, 0.25) * ColorModulator.rgb, alpha * 0.72);
+        vec3 inkShadow = mix(vec3(0.03, 0.06, 0.14), AccentColor * 0.14, 0.22 * RelicBoost);
+        fragColor = vec4(inkShadow * ColorModulator.rgb, alpha * 0.86);
         return;
     }
 

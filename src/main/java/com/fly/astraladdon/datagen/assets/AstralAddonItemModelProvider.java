@@ -84,6 +84,10 @@ public final class AstralAddonItemModelProvider extends ItemModelProvider {
 
         withExistingParent("astral_blade", mcLoc("item/handheld"))
                 .texture("layer0", modLoc("item/astral_blade"));
+        withExistingParent("astral_blade_white", mcLoc("item/handheld"))
+                .texture("layer0", modLoc("item/astral_blade_white"));
+        withExistingParent("astral_blade_dark", mcLoc("item/handheld"))
+                .texture("layer0", modLoc("item/astral_blade_dark"));
         withExistingParent("astral_blade_glow", mcLoc("item/handheld"))
                 .texture("layer0", modLoc("item/astral_blade_glow"));
         withExistingParent("astral_blade_edge", mcLoc("item/handheld"))

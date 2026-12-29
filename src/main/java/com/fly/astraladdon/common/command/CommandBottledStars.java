@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.command;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.event.handler.BottledStarsHandler;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -24,7 +25,8 @@ final class CommandBottledStars {
             return 0;
         }
         if (!BottledStarsHandler.activate(player)) {
-            source.sendFailure(Component.translatable("command.astraladdon.bottled_stars.unavailable", 1));
+            source.sendFailure(Component.translatable("command.astraladdon.bottled_stars.unavailable",
+                    ModConfigAA.bottledStarsRescueStarCost()));
             return 0;
         }
         source.sendSuccess(() -> Component.translatable("command.astraladdon.bottled_stars.triggered"), false);

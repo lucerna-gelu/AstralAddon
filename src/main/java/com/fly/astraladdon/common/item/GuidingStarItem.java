@@ -6,6 +6,7 @@ import com.fly.astraladdon.common.guidingstar.GuidingStarRitual;
 import com.fly.astraladdon.common.lib.DataComponentsAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
+import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.network.DimmedStarEffectPacket;
 import com.fly.astraladdon.common.network.GuidingStarFeedbackPacket;
 import hellfirepvp.astralsorcery.common.entity.item.ItemEntityArtifact;
@@ -14,7 +15,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -161,9 +161,8 @@ public final class GuidingStarItem extends Item {
             ItemStack slot = target.getInventory().getItem(i);
             if (slot.is(ItemsAA.GUIDING_STAR) && getStage(slot) == STAGE_DIM) {
                 target.getInventory().setItem(i, withStage(slot, STAGE_GLIMMER));
-                target.playNotifySound(SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 0.85F, 1.20F);
-                target.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85F, 1.25F);
-                PacketDistributor.sendToPlayersNear(level, null, target.getX(), target.getY(), target.getZ(), 48.0,
+                SoundsAA.playPersonal(target, SoundsAA.DIMMED_STAR_AWAKEN, SoundSource.PLAYERS, 0.85F, 1.0F);
+                PacketDistributor.sendToPlayersNear(level, target, target.getX(), target.getY(), target.getZ(), 48.0,
                         DimmedStarEffectPacket.artifactAwaken(target.position()));
                 PacketDistributor.sendToPlayer(target, DimmedStarEffectPacket.artifactAwaken(target.position()));
                 return true;
@@ -226,7 +225,7 @@ public final class GuidingStarItem extends Item {
                 PacketDistributor.sendToPlayer(serverPlayer, GuidingStarFeedbackPacket.whisper(
                         "guiding_star.astraladdon.trial." + stage + ".whisper",
                         "guiding_star.astraladdon.trial." + stage + ".hint"));
-                serverPlayer.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.72F,
+                SoundsAA.playPersonal(serverPlayer, SoundsAA.GUIDING_STAR_WHISPER, SoundSource.PLAYERS, 0.72F,
                         1.05F + stage * 0.12F);
                 serverPlayer.getCooldowns().addCooldown(this, 30);
             }

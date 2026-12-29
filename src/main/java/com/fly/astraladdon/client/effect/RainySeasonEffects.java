@@ -10,6 +10,7 @@ import com.fly.astraladdon.client.sound.ClientSoundsAA;
 import com.fly.astraladdon.common.entity.RainySeasonCombat;
 import com.fly.astraladdon.common.entity.RainySeasonStarProjectile;
 import com.fly.astraladdon.common.lib.ItemsAA;
+import com.fly.astraladdon.common.lib.SoundBindingsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.visual.RainySeasonEffect;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -96,7 +97,8 @@ public final class RainySeasonEffects {
     private static final List<ImpactFlash> IMPACT_FLASHES = new ArrayList<>();
     private static final List<Spark> SPARKS = new ArrayList<>();
     private static final Map<Integer, ClientSoundsAA.TrackingSound> STAR_FALL_SOUNDS = new HashMap<>();
-    private static ClientSoundsAA.TrackingSound rainLoopSound;
+    private static final List<ClientSoundsAA.TrackingSound> RAIN_LOOP_SOUNDS = new ArrayList<>();
+    private static long nextRainLayerTick = Long.MIN_VALUE;
     private static Vec3 rainLoopAnchor = Vec3.ZERO;
 
     private static final BlockPos.MutableBlockPos SCRATCH_POS = new BlockPos.MutableBlockPos();
@@ -162,7 +164,7 @@ public final class RainySeasonEffects {
 
     /** Called by the falling-star renderer once per tick to shed glitter along its tail. */
     public static void ensureFallingStarSound(RainySeasonStarProjectile star) {
-        if (!SoundsAA.ENABLED || star.isRemoved() || !star.isAlive()) return;
+        if (!SoundsAA.isClientEnabled() || star.isRemoved() || !star.isAlive()) return;
         int id = star.getId();
         var existing = STAR_FALL_SOUNDS.get(id);
         if (existing != null && !existing.isStopped()) return;
@@ -902,11 +904,13 @@ public final class RainySeasonEffects {
     }
 
     private static void syncRainLoopSound(Player player) {
-        if (!SoundsAA.ENABLED || player == null || (UMBRELLA_FIELDS.isEmpty() && DOWNPOUR_FIELDS.isEmpty())) {
-            if (rainLoopSound != null) {
-                rainLoopSound.fadeOut();
-                rainLoopSound = null;
+        RAIN_LOOP_SOUNDS.removeIf(ClientSoundsAA.TrackingSound::isStopped);
+        if (!SoundsAA.isClientEnabled() || player == null || (UMBRELLA_FIELDS.isEmpty() && DOWNPOUR_FIELDS.isEmpty())) {
+            if (!RAIN_LOOP_SOUNDS.isEmpty()) {
+                for (var s : RAIN_LOOP_SOUNDS) s.fadeOut();
+                RAIN_LOOP_SOUNDS.clear();
             }
+            nextRainLayerTick = Long.MIN_VALUE;
             return;
         }
         Vec3 listener = player.position();
@@ -927,15 +931,36 @@ public final class RainySeasonEffects {
             }
         }
         if (nearest == null) return;
-        // Keep the ambient loop centered on the player while standing inside a field so stereo/distance stays natural.
+        // Keep the ambient rain centered on the player while standing inside a field so stereo/distance stays natural.
         rainLoopAnchor = nearestDistSqr <= RainySeasonCombat.RAIN_RADIUS * RainySeasonCombat.RAIN_RADIUS
                 ? listener.add(0, 1.2, 0) : nearest.add(0, 1.2, 0);
-        if (rainLoopSound == null || rainLoopSound.isStopped()) {
-            rainLoopSound = ClientSoundsAA.startTracking(
+        SoundBindingsAA.SoundBinding binding = SoundBindingsAA.binding(SoundsAA.RAINY_SEASON_RAIN_LOOP.getId());
+        if (binding.isDisabled()) return;
+
+        long now = effectLevel.getGameTime();
+        if (binding.mode() instanceof SoundBindingsAA.PlaybackMode.CrossfadeLoop cf) {
+            if (RAIN_LOOP_SOUNDS.isEmpty() || now >= nextRainLayerTick) {
+                nextRainLayerTick = now + cf.intervalTicks();
+                long fadeStartTick = now + cf.holdTicks();
+                var layer = ClientSoundsAA.startTracking(
+                        SoundsAA.RAINY_SEASON_RAIN_LOOP.get(),
+                        () -> rainLoopAnchor,
+                        false, 0.40F, 1.0F, cf.fadeInTicks(), cf.fadeOutTicks(),
+                        () -> effectLevel != null && effectLevel.getGameTime() < fadeStartTick
+                                && (!UMBRELLA_FIELDS.isEmpty() || !DOWNPOUR_FIELDS.isEmpty()));
+                if (layer != null) {
+                    RAIN_LOOP_SOUNDS.add(layer);
+                }
+            }
+        } else if (RAIN_LOOP_SOUNDS.isEmpty()) {
+            var loop = ClientSoundsAA.startTracking(
                     SoundsAA.RAINY_SEASON_RAIN_LOOP.get(),
                     () -> rainLoopAnchor,
-                    true, 0.44F, 1.0F, 8, 10,
+                    true, 0.55F, 1.0F, 8, 10,
                     () -> !UMBRELLA_FIELDS.isEmpty() || !DOWNPOUR_FIELDS.isEmpty());
+            if (loop != null) {
+                RAIN_LOOP_SOUNDS.add(loop);
+            }
         }
     }
 
@@ -950,10 +975,11 @@ public final class RainySeasonEffects {
             IMPACT_WAVES.clear();
             IMPACT_FLASHES.clear();
             SPARKS.clear();
-            if (rainLoopSound != null) {
-                rainLoopSound.stopImmediately();
-                rainLoopSound = null;
+            for (var s : RAIN_LOOP_SOUNDS) {
+                s.stopImmediately();
             }
+            RAIN_LOOP_SOUNDS.clear();
+            nextRainLayerTick = Long.MIN_VALUE;
             for (var sound : STAR_FALL_SOUNDS.values()) {
                 sound.stopImmediately();
             }

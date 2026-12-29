@@ -1,10 +1,7 @@
 package com.fly.astraladdon.common.network;
 
 import com.fly.astraladdon.AstralAddon;
-import com.fly.astraladdon.client.effect.GuidingStarEffects;
-import com.fly.astraladdon.client.gui.GuidingStarHud;
 import com.fly.astraladdon.common.guidingstar.GuidingStarGeometry;
-import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -25,6 +22,7 @@ public record GuidingStarFeedbackPacket(
         double z,
         int intA,
         int intB,
+        int intC,
         long seed,
         boolean flag,
         String textA,
@@ -39,17 +37,23 @@ public record GuidingStarFeedbackPacket(
             GuidingStarFeedbackPacket::write, GuidingStarFeedbackPacket::read);
 
     public static GuidingStarFeedbackPacket whisper(String titleKey, String hintKey) {
-        return new GuidingStarFeedbackPacket(KIND_WHISPER, 0, 0, 0, 0, 0, 0L, false, titleKey, hintKey);
+        return new GuidingStarFeedbackPacket(KIND_WHISPER, 0, 0, 0, -1, 0, 0, 0L, false, titleKey, hintKey);
     }
 
-    public static GuidingStarFeedbackPacket dissolve(GuidingStarGeometry geo, int maxUnlockedNode, boolean courtyardUnlocked) {
+    /** Sovereign constellation-summon whisper with optional BladeAttunement ordinal (-1 for no argument). */
+    public static GuidingStarFeedbackPacket sovereignWhisper(String titleKey, int constellationOrdinal) {
+        return new GuidingStarFeedbackPacket(KIND_WHISPER, 0, 0, 0, constellationOrdinal, 0, 0, 0L, true, titleKey, "");
+    }
+
+    public static GuidingStarFeedbackPacket dissolve(GuidingStarGeometry geo, int minActiveNode,
+                                                     int maxUnlockedNode, boolean courtyardUnlocked) {
         Vec3 o = geo.origin();
         return new GuidingStarFeedbackPacket(KIND_DISSOLVE, o.x, o.y, o.z,
-                geo.startFacing().get2DDataValue(), maxUnlockedNode, geo.pathSeed(), courtyardUnlocked, "", "");
+                geo.startFacing().get2DDataValue(), maxUnlockedNode, minActiveNode, geo.pathSeed(), courtyardUnlocked, "", "");
     }
 
     public static GuidingStarFeedbackPacket touchdown(Vec3 pos) {
-        return new GuidingStarFeedbackPacket(KIND_TOUCHDOWN, pos.x, pos.y, pos.z, 0, 0, 0L, false, "", "");
+        return new GuidingStarFeedbackPacket(KIND_TOUCHDOWN, pos.x, pos.y, pos.z, 0, 0, 0, 0L, false, "", "");
     }
 
     private static void write(RegistryFriendlyByteBuf buf, GuidingStarFeedbackPacket p) {
@@ -59,6 +63,7 @@ public record GuidingStarFeedbackPacket(
         buf.writeDouble(p.z);
         buf.writeVarInt(p.intA);
         buf.writeVarInt(p.intB);
+        buf.writeVarInt(p.intC);
         buf.writeLong(p.seed);
         buf.writeBoolean(p.flag);
         buf.writeUtf(p.textA, 128);
@@ -71,6 +76,7 @@ public record GuidingStarFeedbackPacket(
                 buf.readDouble(),
                 buf.readDouble(),
                 buf.readDouble(),
+                buf.readVarInt(),
                 buf.readVarInt(),
                 buf.readVarInt(),
                 buf.readLong(),
@@ -86,21 +92,10 @@ public record GuidingStarFeedbackPacket(
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar(AstralAddon.MODID).playToClient(TYPE, CODEC, GuidingStarFeedbackPacket::handle);
+        event.registrar("1").playToClient(TYPE, CODEC, GuidingStarFeedbackPacket::handle);
     }
 
     private static void handle(GuidingStarFeedbackPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            switch (packet.kind) {
-                case KIND_WHISPER -> GuidingStarHud.showLocalWhisper(packet.textA, packet.textB);
-                case KIND_DISSOLVE -> GuidingStarEffects.spawnStructureDissolve(
-                        new Vec3(packet.x, packet.y, packet.z),
-                        Direction.from2DDataValue(packet.intA),
-                        packet.seed,
-                        packet.intB,
-                        packet.flag);
-                case KIND_TOUCHDOWN -> GuidingStarEffects.spawnTouchdownRing(new Vec3(packet.x, packet.y, packet.z));
-            }
-        });
+        context.enqueueWork(() -> ClientPacketBridge.handleGuidingStarFeedback(packet));
     }
 }

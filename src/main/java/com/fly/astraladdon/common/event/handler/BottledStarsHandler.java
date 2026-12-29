@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.event.handler;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.entity.BottledStarProjectile;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
@@ -63,11 +64,14 @@ public final class BottledStarsHandler {
 
     private static boolean activate(ServerPlayer player, float health) {
         if (player.isSpectator() || !equipped(player) || !canUse(player)
-                || !StellarManaHandler.spendStars(player, 1, StellarManaSpendEffect.Style.STAR_SHATTER)) return false;
+                || !StellarManaHandler.spendStars(player, ModConfigAA.bottledStarsRescueStarCost(), StellarManaSpendEffect.Style.STAR_SHATTER)) return false;
 
         player.setHealth(health);
         StarShield.fill(player);
-        AstralVeilHandler.apply(player, VEIL_TICKS);
+        int veilTicks = ModConfigAA.bottledStarsVeilDurationTicks();
+        if (veilTicks > 0) {
+            AstralVeilHandler.apply(player, veilTicks);
+        }
         callStarlight(player.serverLevel(), player);
         return true;
     }

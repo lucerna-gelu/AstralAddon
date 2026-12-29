@@ -1,9 +1,12 @@
 package com.fly.astraladdon.client.event.handler;
 
 import com.fly.astraladdon.AstralAddon;
-import com.fly.astraladdon.common.lib.ItemsAA;
+import com.fly.astraladdon.common.config.ModConfigAA;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
@@ -12,23 +15,45 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Appends understated poetic epigraphs (item.astraladdon.&lt;id&gt;.lore.&lt;n&gt;) at the bottom of
+ * Appends understated poetic epigraphs ({@code item.astraladdon.<id>.lore.<n>}) at the bottom of
  * equipment tooltips using one consistent muted-slate italic style across the mod.
+ * Automatically discovers and caches lore keys per item from the active language table.
  */
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
 public final class EquipmentLoreTooltipHandler {
     private static final Style LORE_STYLE = Style.EMPTY.withColor(0x858D9E).withItalic(true);
+    private static final String[] NONE = new String[0];
+    private static final int MAX_LORE_LINES = 8;
+
+    private static final Map<Item, String[]> OVERRIDES = new IdentityHashMap<>();
+    private static final Map<Item, String[]> CACHE = new IdentityHashMap<>();
 
     private EquipmentLoreTooltipHandler() {}
 
+    /** Registers explicit lore translation keys for an item (takes precedence over auto-discovery). */
+    public static void register(Item item, String... keys) {
+        if (item != null && keys != null) {
+            OVERRIDES.put(item, keys.clone());
+            CACHE.remove(item);
+        }
+    }
+
+    public static void clearCache() {
+        CACHE.clear();
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onItemTooltip(ItemTooltipEvent event) {
+        if (!ModConfigAA.enableEquipmentLore()) return;
         ItemStack stack = event.getItemStack();
         String[] keys = loreKeys(stack.getItem());
-        if (keys == null) return;
+        if (keys.length == 0) return;
         List<Component> lines = event.getToolTip();
         lines.add(Component.empty());
         for (String key : keys) {
@@ -37,56 +62,22 @@ public final class EquipmentLoreTooltipHandler {
     }
 
     private static String[] loreKeys(Item item) {
-        if (item == ItemsAA.ASTRAL_BLADE.get()) {
-            return new String[]{
-                    "item.astraladdon.astral_blade.lore.0",
-                    "item.astraladdon.astral_blade.lore.1"
-            };
+        String[] explicit = OVERRIDES.get(item);
+        if (explicit != null) return explicit;
+        return CACHE.computeIfAbsent(item, EquipmentLoreTooltipHandler::discoverKeys);
+    }
+
+    private static String[] discoverKeys(Item item) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+        if (!AstralAddon.MODID.equals(id.getNamespace())) return NONE;
+        String prefix = "item." + id.getNamespace() + "." + id.getPath() + ".lore.";
+        if (!I18n.exists(prefix + 0)) return NONE;
+        List<String> found = new ArrayList<>(3);
+        for (int i = 0; i < MAX_LORE_LINES; i++) {
+            String key = prefix + i;
+            if (!I18n.exists(key)) break;
+            found.add(key);
         }
-        if (item == ItemsAA.WHERE_STARS_RETURN.get()) {
-            return new String[]{
-                    "item.astraladdon.where_stars_return.lore.0"
-            };
-        }
-        if (item == ItemsAA.STARBLESSED_ANKH.get()) {
-            return new String[]{
-                    "item.astraladdon.starblessed_ankh.lore.0"
-            };
-        }
-        if (item == ItemsAA.RAINY_SEASON.get()) {
-            return new String[]{
-                    "item.astraladdon.rainy_season.lore.0",
-                    "item.astraladdon.rainy_season.lore.1"
-            };
-        }
-        if (item == ItemsAA.RADIANCE_PRISM.get()) {
-            return new String[]{
-                    "item.astraladdon.radiance_prism.lore.0",
-                    "item.astraladdon.radiance_prism.lore.1"
-            };
-        }
-        if (item == ItemsAA.NIGHT_HUNTER_CROWN.get()) {
-            return new String[]{
-                    "item.astraladdon.night_hunter_crown.lore.0",
-                    "item.astraladdon.night_hunter_crown.lore.1",
-                    "item.astraladdon.night_hunter_crown.lore.2"
-            };
-        }
-        if (item == ItemsAA.ASTRAL_SHELL.get()) {
-            return new String[]{
-                    "item.astraladdon.astral_shell.lore.0"
-            };
-        }
-        if (item == ItemsAA.BOTTLED_STARS.get()) {
-            return new String[]{
-                    "item.astraladdon.bottled_stars.lore.0"
-            };
-        }
-        if (item == ItemsAA.LIBRA.get()) {
-            return new String[]{
-                    "item.astraladdon.libra.lore.0"
-            };
-        }
-        return null;
+        return found.isEmpty() ? NONE : found.toArray(String[]::new);
     }
 }

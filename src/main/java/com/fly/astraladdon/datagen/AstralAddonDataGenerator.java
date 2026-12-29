@@ -13,6 +13,7 @@ import com.fly.astraladdon.datagen.data.perks.BladeAttunementPerkProvider;
 import com.fly.astraladdon.datagen.data.perks.StellarManaPerkProvider;
 import com.fly.astraladdon.datagen.data.recipes.AstralAddonRecipeProvider;
 import com.fly.astraladdon.datagen.data.research.BladeResearchNodeProvider;
+import com.fly.astraladdon.datagen.assets.SovereignPositionsProvider;
 import com.fly.astraladdon.datagen.data.research.StellarResearchNodeProvider;
 import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.core.registries.Registries;
@@ -41,6 +42,8 @@ public final class AstralAddonDataGenerator {
                 damage.register(DamageTypesAA.LIBRA_FATE, new DamageType("astraladdon.libra_fate", 0.0F));
             }));
         }
+        event.getGenerator().addProvider(event.includeClient(), new SovereignPositionsProvider(
+                event.getGenerator().getPackOutput()));
         event.getGenerator().addProvider(event.includeClient(), new AstralAddonItemModelProvider(
                 event.getGenerator().getPackOutput(), event.getExistingFileHelper()));
         event.getGenerator().addProvider(event.includeClient(), new AstralAddonBlockStateProvider(

@@ -11,6 +11,7 @@
 
 | 物品 | 翻译键 | 中文 | 英文 | 出处与译注 |
 | :--- | :--- | :--- | :--- | :--- |
+| **宿星，群星的君王** (`sovereign`) | `item.astraladdon.sovereign`（沿用 `astral_blade` 题铭） | 宿星，群星的君王 | King of Constellations, Fated Star | 名称致敬《泰拉瑞亚》（*Terraria*）的《灾厄模组》（*Calamity Mod*）中的月亮领主后召唤师武器「天龙，群星的君王」（*King of Constellations, Tenryū*，消耗 4 召唤栏召唤一对天体巨龙）。英文沿用原作的尊号前置语序，保留宿星本名 *Fated Star*，定名为 *King of Constellations, Fated Star*；中文定名为「宿星，群星的君王」。加冕后的宿星底部诗意题铭仍沿用 `astral_blade.lore.0` / `.1`，不单独替换。 |
 | **宿星** (`astral_blade`) | `lore.0` / `lore.1` | 剑身为一片凝实的星空<br>群星为证，生死相随 | A sky of stars made solid in a blade<br>As the stars look down in witness, through life and death. | 第二句英文典故参考《权力的游戏 / 冰与火之歌》多斯拉克誓言 *"I swear before the Mother of Mountains as the stars look down in witness."*，译文保留 `"as the stars look down in witness"` 句式以呼应「群星为证，生死相随」。 |
 | **星之所归** (`where_stars_return`) | `lore.0` | 指引归家的道路 | Guide my steps home. | 原创短铭，呼应饰品牵引迷途星辰归巢的意象。 |
 | **雨季** (`rainy_season`) | `lore.0` / `lore.1` | But now the rains weep o'er his hall,<br>with no one there to hear. | But now the rains weep o'er his hall,<br>with no one there to hear. | 出自乔治·R·R·马丁《冰与火之歌》及美剧《权力的游戏》插曲 *The Rains of Castamere*（《卡斯特梅的雨季》）原词（注意古诗缩写为 `o'er`）。按作者意图，中英文语言包**均保留英文原句**不翻译。 |

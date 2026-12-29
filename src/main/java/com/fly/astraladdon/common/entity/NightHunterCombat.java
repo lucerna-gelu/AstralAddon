@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.entity;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.event.handler.StellarManaHandler;
 import com.fly.astraladdon.common.item.NightHunterCrownItem;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
@@ -23,13 +24,19 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 public final class NightHunterCombat {
-    public static final int FOCUS_COST = 4;
-    private static final double VOLLEY_COST_PER_TICK = 0.4;
     private static final int AIM_TIMEOUT = 15;
     private static final double VOLLEY_RADIUS = 4.0;
     private static final Vec3 DOWN = new Vec3(0, -1, 0);
 
     private NightHunterCombat() {}
+
+    public static double focusCost() {
+        return ModConfigAA.nightHunterFocusGlimmerCost();
+    }
+
+    public static double volleyCostPerTick() {
+        return ModConfigAA.nightHunterVolleyGlimmerPerTick();
+    }
 
     public enum Mode {
         FOCUS, VOLLEY
@@ -69,7 +76,7 @@ public final class NightHunterCombat {
     }
 
     public static boolean hasGlimmer(Player player, Mode mode) {
-        return StellarManaHandler.availableGlimmer(player) + 1.0E-6 >= (mode == Mode.FOCUS ? FOCUS_COST : VOLLEY_COST_PER_TICK);
+        return StellarManaHandler.availableGlimmer(player) + 1.0E-6 >= (mode == Mode.FOCUS ? focusCost() : volleyCostPerTick());
     }
 
     public static void updateAim(ServerPlayer player, InteractionHand hand, Mode mode, int targetId) {
@@ -131,17 +138,17 @@ public final class NightHunterCombat {
         }
         if (rainOrigin(player, target.getBoundingBox().getCenter(), DOWN, 7) == null) return;
         var hudStyle = now % 6 == 0 ? StellarManaSpendEffect.Style.STAR_DRIZZLE : null;
-        if (!StellarManaHandler.spend(player, VOLLEY_COST_PER_TICK, hudStyle)) {
+        if (!StellarManaHandler.spend(player, volleyCostPerTick(), hudStyle)) {
             cast.clearAim();
             return;
         }
         if (now < cast.nextArrowTick) return;
         double interval = Math.max(1.0, drawTicks(cast.bow) * (0.09 + level.random.nextDouble() * 0.04));
         cast.nextArrowTick = Math.max(cast.nextArrowTick, now - 1.0) + interval;
-        rainOn(player, target);
+        rainOn(player, cast.bow, target);
     }
 
-    private static void rainOn(ServerPlayer player, LivingEntity target) {
+    private static void rainOn(ServerPlayer player, ItemStack bow, LivingEntity target) {
         var level = player.serverLevel();
         var random = level.random;
         boolean aimed = random.nextFloat() < 0.4F;
@@ -154,7 +161,7 @@ public final class NightHunterCombat {
         Vec3 start = rainOrigin(player, end, direction, 7 + 4 * random.nextDouble());
         if (start == null) return;
         float speed = 1.15F + random.nextFloat() * 0.42F;
-        StarlightArrowProjectile.rain(player, start, direction, speed);
+        StarlightArrowProjectile.rain(player, bow, start, direction, speed);
     }
 
     @Nullable

@@ -55,7 +55,8 @@ public final class LucernaLight {
     }
 
     public static void track(AstralBladeEntity blade) {
-        if (!blade.isEcho() && blade.hasVisualAttunement(BladeAttunement.LUCERNA) && !TRACKED.contains(blade)) {
+        if (!blade.isEcho() && !blade.isVoidHidden()
+                && blade.hasVisualAttunement(BladeAttunement.LUCERNA) && !TRACKED.contains(blade)) {
             TRACKED.add(blade);
         }
     }
@@ -71,7 +72,7 @@ public final class LucernaLight {
             return false;
         }
         if (entity instanceof AstralBladeEntity blade) {
-            return !blade.isEcho() && blade.hasVisualAttunement(BladeAttunement.LUCERNA);
+            return !blade.isEcho() && !blade.isVoidHidden() && blade.hasVisualAttunement(BladeAttunement.LUCERNA);
         }
         return entity instanceof RadianceBoltProjectile;
     }

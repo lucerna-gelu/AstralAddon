@@ -86,15 +86,25 @@ public final class LibraDebt {
     }
 
     private static LibraDebt read(RegistryFriendlyByteBuf buf) {
-        int entityCount = Math.min(buf.readVarInt(), MAX_TRACKED_ENTITIES * 2);
-        Map<UUID, Double> entities = new LinkedHashMap<>(entityCount);
-        for (int i = 0; i < entityCount; i++) {
-            entities.put(buf.readUUID(), buf.readDouble());
+        int rawEntityCount = Math.max(0, buf.readVarInt());
+        int entityLimit = MAX_TRACKED_ENTITIES * 2;
+        Map<UUID, Double> entities = new LinkedHashMap<>(Math.min(rawEntityCount, entityLimit));
+        for (int i = 0; i < rawEntityCount; i++) {
+            UUID id = buf.readUUID();
+            double value = buf.readDouble();
+            if (i < entityLimit) {
+                entities.put(id, value);
+            }
         }
-        int speciesCount = Math.min(buf.readVarInt(), 1024);
-        Map<ResourceLocation, Double> species = new LinkedHashMap<>(speciesCount);
-        for (int i = 0; i < speciesCount; i++) {
-            species.put(buf.readResourceLocation(), buf.readDouble());
+        int rawSpeciesCount = Math.max(0, buf.readVarInt());
+        int speciesLimit = 1024;
+        Map<ResourceLocation, Double> species = new LinkedHashMap<>(Math.min(rawSpeciesCount, speciesLimit));
+        for (int i = 0; i < rawSpeciesCount; i++) {
+            ResourceLocation id = buf.readResourceLocation();
+            double value = buf.readDouble();
+            if (i < speciesLimit) {
+                species.put(id, value);
+            }
         }
         return new LibraDebt(entities, species);
     }

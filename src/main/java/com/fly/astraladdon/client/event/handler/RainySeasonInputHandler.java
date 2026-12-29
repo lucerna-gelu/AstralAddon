@@ -158,11 +158,11 @@ public final class RainySeasonInputHandler {
     }
 
     private static boolean hasGlimmer(LocalPlayer player) {
-        return StellarManaHandler.availableGlimmer(player) >= RainySeasonCombat.GLIMMER_COST;
+        return StellarManaHandler.availableGlimmer(player) + 1.0E-6 >= RainySeasonCombat.rainGlimmerCost();
     }
 
     private static boolean hasBrightStar(LocalPlayer player) {
-        return StellarManaHandler.hasStars(player, 1);
+        return StellarManaHandler.hasStars(player, RainySeasonCombat.meteorStarCost());
     }
 
     private static void startLockChargeSound() {

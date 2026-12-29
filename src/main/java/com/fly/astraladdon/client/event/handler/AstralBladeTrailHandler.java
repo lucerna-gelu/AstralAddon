@@ -74,6 +74,9 @@ public final class AstralBladeTrailHandler {
         float renderDistance = client.gameRenderer.getRenderDistance();
         Vec3 previous = blade.getPosition(0.0F);
         Vec3 current = blade.position();
+        if (blade.isVoidHidden()) {
+            return;
+        }
         if (distance < renderDistance * renderDistance) {
             if (!blade.isEcho()) {
                 BladeFlareTrail.emit(blade);
@@ -85,7 +88,7 @@ public final class AstralBladeTrailHandler {
         }
 
         if (blade.hasVisualAttunement(BladeAttunement.LUCERNA) && !blade.isStriking() && !blade.isEcho()
-                && !blade.isRecalled() && !blade.isAttuning() && blade.tickCount % 2 == 0
+                && !blade.isDarkTwin() && !blade.isRecalled() && !blade.isAttuning() && blade.tickCount % 2 == 0
                 && blade.level().getEntity(blade.visualOwner()) instanceof Player owner) {
             orbitHalo(owner, blade.orbitBaseY(owner), current);
         }

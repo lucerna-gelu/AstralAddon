@@ -28,7 +28,7 @@ public final class NightHunterCrownHandler {
     public static boolean payForDraw(LivingEntity shooter, ItemStack weapon) {
         if (!(shooter instanceof ServerPlayer player)) return shooter.level().isClientSide();
         if (NightHunterCombat.availableMode(player, weapon) != NightHunterCombat.Mode.FOCUS) return false;
-        if (StellarManaHandler.spend(player, NightHunterCombat.FOCUS_COST, StellarManaSpendEffect.Style.STAR_DRIZZLE)) {
+        if (StellarManaHandler.spend(player, NightHunterCombat.focusCost(), StellarManaSpendEffect.Style.STAR_DRIZZLE)) {
             return true;
         }
         SoundsAA.playInsufficient(player);

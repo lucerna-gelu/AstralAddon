@@ -1,9 +1,11 @@
 package com.fly.astraladdon.common.entity;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.event.handler.BottledStarsHandler;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.BottledStarsEffect;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -23,6 +25,7 @@ public final class BottledStarProjectile extends StellarTrackingProjectile {
     private static final int FAN_TICKS = 5;
     private static final int LIFETIME = 35;
     private static final float DAMAGE = 3.0F;
+    private static final CooldownTracker HIT_SOUND_COOLDOWN = new CooldownTracker();
     private UUID targetId;
 
     public BottledStarProjectile(EntityType<? extends BottledStarProjectile> type, Level level) {
@@ -66,7 +69,8 @@ public final class BottledStarProjectile extends StellarTrackingProjectile {
         var box = target.getBoundingBox().inflate(0.16);
         var hit = box.clip(position(), wall.getLocation());
         if (tickCount > FAN_TICKS && (hit.isPresent() || box.contains(position()))) {
-            AstralBladeCombat.hurtIndependently(target, DamageTypesAA.source(level, DamageTypesAA.BOTTLED_STAR, this, player), DAMAGE);
+            AstralBladeCombat.hurtIndependently(target, DamageTypesAA.source(level, DamageTypesAA.BOTTLED_STAR, this, player),
+                    ModConfigAA.bottledStarsBoltDamage());
             finish(level, hit.orElse(position()));
         } else if (wall.getType() != HitResult.Type.MISS) {
             finish(level, wall.getLocation());
@@ -78,9 +82,16 @@ public final class BottledStarProjectile extends StellarTrackingProjectile {
     private void finish(ServerLevel level, Vec3 point) {
         new BottledStarsEffect(BottledStarsEffect.Kind.STAR_IMPACT, getId(), point, Vec3.ZERO)
                 .sendToNearby(level, BlockPos.containing(point));
-        SoundsAA.play(level, point.x, point.y, point.z,
-                SoundsAA.BOTTLED_STARS_STAR_HIT, SoundSource.PLAYERS,
-                0.56F, 0.92F + level.random.nextFloat() * 0.22F);
+        UUID key = getOwner() != null ? getOwner().getUUID() : getUUID();
+        if (HIT_SOUND_COOLDOWN.tryAcquire(key, level.getGameTime(), 3)) {
+            SoundsAA.play(level, point.x, point.y, point.z,
+                    SoundsAA.BOTTLED_STARS_STAR_HIT, SoundSource.PLAYERS,
+                    0.56F, 0.92F + level.random.nextFloat() * 0.22F);
+        }
         discard();
+    }
+
+    public static void clearCooldowns() {
+        HIT_SOUND_COOLDOWN.clear();
     }
 }

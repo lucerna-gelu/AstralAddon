@@ -52,6 +52,10 @@ public record BladeVisualEffect(Kind kind, int entityId, Vec3 position, int blad
         new BladeVisualEffect(kind, entityId, position, bladeId, 0).sendToNearby(level, BlockPos.containing(position));
     }
 
+    public static void sendRadius(ServerLevel level, Kind kind, Vec3 position, int entityId, int bladeId, float radius) {
+        new BladeVisualEffect(kind, entityId, position, bladeId, radius).sendToNearby(level, BlockPos.containing(position));
+    }
+
     @Override
     @OnlyIn(Dist.CLIENT)
     public void playEffect(RandomSource random) {
@@ -66,7 +70,7 @@ public record BladeVisualEffect(Kind kind, int entityId, Vec3 position, int blad
     public enum Kind {
         ARMOR_PIERCE, STARFIRE_EMBERS, ECHO_SHATTER, TIME_STOP, FORNAX_DESCENT, FORNAX_IMPACT, OCTANS_SLOW,
         HOROLOGIUM_DIAL, BOOTES_LINK, BOOTES_END, WARD_GAIN, LEECH_GAIN, TREASURE_SPARKLE, LUCERNA_HIT,
-        TRAIL_PULSE;
+        TRAIL_PULSE, AERIAL_CLEAVE_CHARGE, AERIAL_CLEAVE_IMPACT, RIFT_DEPART, RIFT_ARRIVE, RIFT_VANISH;
 
         private static final Kind[] VALUES = values();
 

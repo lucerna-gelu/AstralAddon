@@ -31,7 +31,6 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -50,13 +49,13 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Indestructible, calmly hovering world entity for unawakened stages (0, 1, 2) of 「黯淡之星」:
+ * Indestructible hovering world entity for unawakened stages (0, 1, 2) of the Dimmed Star:
  * <ul>
- *   <li>Stage 1 (微光): draws all 14 Astral Lumens in measured 100 mB pulses (22 ticks/pulse, 28 ticks
- *       pause between completed types) and performs a 64-tick ceremonial ascension to Stage 2 (清辉).</li>
- *   <li>Stage 2 (清辉): calls each of the 5 Bright Constellations ONE BY ONE at a 28-tick cadence whenever
- *       their Focus Crystal beams illuminate this spot at night, then performs a 90-tick celestial awakening
- *       ceremony (pickup-locked until completion) to manifest 「引导之星（明耀）」.</li>
+ *   <li>Stage 1 (Shimmer): draws all 14 aspects of lumen in measured 100 mB pulses and performs
+ *       the ceremonial ascension ({@link #LUMEN_MERGE_TOTAL_TICKS} ticks) to Stage 2 (Luster).</li>
+ *   <li>Stage 2 (Luster): calls each of the 5 Major Constellations at a 28-tick cadence whenever
+ *       their Starlight Focus Crystal beams illuminate this spot at night, then performs the awakening
+ *       ceremony ({@link #FIVE_STAR_TOTAL_TICKS} ticks, pickup-locked until completion) to form Guiding Star.</li>
  * </ul>
  */
 public final class DimmedStarItemEntity extends ItemEntity {
@@ -364,11 +363,11 @@ public final class DimmedStarItemEntity extends ItemEntity {
 
             float basePitch = 0.82F + (completed / (float) lumens.size()) * 0.62F;
             if (finishedThisType) {
-                level.playSound(null, this.getX(), this.getY(), this.getZ(),
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.72F, basePitch + 0.12F);
+                SoundsAA.play(level, this.getX(), this.getY(), this.getZ(),
+                        SoundsAA.DIMMED_STAR_LUMEN_COMPLETE, SoundSource.PLAYERS, 0.72F, basePitch + 0.12F);
             } else {
-                level.playSound(null, this.getX(), this.getY(), this.getZ(),
-                        SoundEvents.AMETHYST_BLOCK_STEP, SoundSource.PLAYERS, 0.32F,
+                SoundsAA.play(level, this.getX(), this.getY(), this.getZ(),
+                        SoundsAA.DIMMED_STAR_LUMEN_ABSORB, SoundSource.PLAYERS, 0.35F,
                         basePitch + (newAmount / (float) LUMEN_COST_PER_TYPE) * 0.18F);
             }
 
@@ -393,7 +392,7 @@ public final class DimmedStarItemEntity extends ItemEntity {
         }
         // End precisely at the floating Dimmed Star's visual center instead of the integer BlockPos center!
         path.add(new Vector3(this.getX(), this.getY() + 0.42, this.getZ()));
-        LumenTransferEffectInvoker.astraladdon$create(lumen, path).sendToNearby(level, BlockPos.ZERO);
+        LumenTransferEffectInvoker.astraladdon$create(lumen, path).sendToNearby(level, this.blockPosition());
     }
 
     private void beginLumenMergeCeremony(ServerLevel level) {
@@ -442,8 +441,8 @@ public final class DimmedStarItemEntity extends ItemEntity {
 
                 int litCount = Integer.bitCount(litMask);
                 float pitch = PENTATONIC_PITCHES[Math.min(litCount - 1, PENTATONIC_PITCHES.length - 1)];
-                level.playSound(null, this.getX(), this.getY(), this.getZ(),
-                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.78F, pitch);
+                SoundsAA.play(level, this.getX(), this.getY(), this.getZ(),
+                        SoundsAA.DIMMED_STAR_CONSTELLATION_CALL, SoundSource.PLAYERS, 0.78F, pitch);
 
                 if (crystalPositions[i] != null) {
                     sendEffect(level, DimmedStarEffectPacket.constellationCall(

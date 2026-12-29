@@ -3,6 +3,7 @@ package com.fly.astraladdon.common.item;
 import com.fly.astraladdon.common.lib.DataComponentsAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.util.CuriosHelperAA;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -14,7 +15,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
-import top.theillusivec4.curios.api.CuriosApi;
 
 import java.util.List;
 
@@ -26,8 +26,9 @@ public final class NightHunterCrownItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("item.astraladdon.night_hunter_crown.arrows").withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable("item.astraladdon.night_hunter_crown.switch_mode").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable(isVolley(stack)
-                ? "item.astraladdon.night_hunter_crown.volley" : "item.astraladdon.night_hunter_crown.focus")
+                ? "item.astraladdon.night_hunter_crown.volley_hint" : "item.astraladdon.night_hunter_crown.focus_hint")
                 .withStyle(ChatFormatting.LIGHT_PURPLE));
     }
 
@@ -53,14 +54,8 @@ public final class NightHunterCrownItem extends Item {
     }
 
     public static ItemStack find(Player player) {
-        var curios = CuriosApi.getCuriosInventory(player).flatMap(handler -> handler.getStacksHandler("head"));
-        if (curios.isPresent()) {
-            var stacks = curios.get().getStacks();
-            for (int i = 0; i < stacks.getSlots(); i++) {
-                ItemStack stack = stacks.getStackInSlot(i);
-                if (stack.is(ItemsAA.NIGHT_HUNTER_CROWN)) return stack;
-            }
-        }
+        ItemStack equipped = CuriosHelperAA.findEquipped(player, "head", ItemsAA.NIGHT_HUNTER_CROWN.get());
+        if (!equipped.isEmpty()) return equipped;
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (stack.is(ItemsAA.NIGHT_HUNTER_CROWN)) return stack;

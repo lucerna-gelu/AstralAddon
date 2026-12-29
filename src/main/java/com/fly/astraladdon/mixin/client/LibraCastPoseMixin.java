@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -19,7 +20,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(HumanoidModel.class)
 abstract class LibraCastPoseMixin<T extends LivingEntity> {
-    private static final float EVOKER_ARM_Z = 2.3561945F; // 135 degrees outward & upward
+    @Unique
+    private static final float ASTRALADDON$EVOKER_ARM_Z = 2.3561945F; // 135 degrees outward & upward
 
     @Shadow @Final public ModelPart rightArm;
     @Shadow @Final public ModelPart leftArm;
@@ -39,7 +41,7 @@ abstract class LibraCastPoseMixin<T extends LivingEntity> {
         this.leftArm.xRot = Mth.lerp(blend, this.leftArm.xRot, targetX);
         this.rightArm.yRot = Mth.lerp(blend, this.rightArm.yRot, 0.0F);
         this.leftArm.yRot = Mth.lerp(blend, this.leftArm.yRot, 0.0F);
-        this.rightArm.zRot = Mth.lerp(blend, this.rightArm.zRot, EVOKER_ARM_Z);
-        this.leftArm.zRot = Mth.lerp(blend, this.leftArm.zRot, -EVOKER_ARM_Z);
+        this.rightArm.zRot = Mth.lerp(blend, this.rightArm.zRot, ASTRALADDON$EVOKER_ARM_Z);
+        this.leftArm.zRot = Mth.lerp(blend, this.leftArm.zRot, -ASTRALADDON$EVOKER_ARM_Z);
     }
 }

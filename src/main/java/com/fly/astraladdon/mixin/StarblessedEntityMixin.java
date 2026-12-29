@@ -27,12 +27,4 @@ abstract class StarblessedEntityMixin {
             cir.setReturnValue(1.0F);
         }
     }
-
-    @Inject(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"), cancellable = true)
-    private void astraladdon$preventMobSwarmPush(Entity other, CallbackInfo ci) {
-        if (((Object) this instanceof Player self && StarblessedAnkhItem.isActive(self))
-                || (other instanceof Player target && StarblessedAnkhItem.isActive(target))) {
-            ci.cancel();
-        }
-    }
 }

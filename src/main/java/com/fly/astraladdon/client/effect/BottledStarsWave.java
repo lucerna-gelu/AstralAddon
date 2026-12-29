@@ -23,6 +23,7 @@ public final class BottledStarsWave extends EntityVisualFX {
     private static final float EXPANSION_TICKS = 6F;
     private static final double MAX_RADIUS = BottledStarsHandler.SHOCKWAVE_RADIUS;
     private static final Vec3[] DIRECTIONS = new Vec3[SEGMENTS];
+    private double maxRadius = MAX_RADIUS;
 
     public static final EffectTemplate<BottledStarsWave> TEMPLATE = new EffectTemplate<>(
             RenderType.create("astraladdon:bottled_stars_wave", DefaultVertexFormat.POSITION_COLOR,
@@ -48,7 +49,15 @@ public final class BottledStarsWave extends EntityVisualFX {
     }
 
     static void spawn(Vec3 center) {
-        EffectHelper.of(TEMPLATE).spawn(new Vector3(center));
+        spawn(center, MAX_RADIUS);
+    }
+
+    public static void spawn(Vec3 center, double radius) {
+        BottledStarsWave wave = EffectHelper.of(TEMPLATE).spawn(new Vector3(center));
+        wave.maxRadius = Math.max(1.5, radius);
+        double extent = wave.maxRadius + 1.0;
+        wave.setRenderBox(new AABB(-extent, 0, -extent, extent, 2, extent));
+        wave.updateBoundingBox();
     }
 
     @Override
@@ -57,18 +66,21 @@ public final class BottledStarsWave extends EntityVisualFX {
         float progress = Mth.clamp(age / EXPANSION_TICKS, 0F, 1F);
         float fade = 1F - Mth.clamp((age - 2F) / (DURATION - 2F), 0F, 1F);
         fade *= fade;
-        double radius = Mth.lerp(progress * (2F - progress), 0.85, MAX_RADIUS);
-        double wake = Math.max(0, radius - 2.15);
-        double shoulder = Math.max(0, radius - 0.52);
+        double scale = maxRadius / MAX_RADIUS;
+        double radius = Mth.lerp(progress * (2F - progress), 0.85 * Math.min(1.0, scale), maxRadius);
+        double wake = Math.max(0, radius - 2.15 * Math.min(1.0, scale));
+        double shoulder = Math.max(0, radius - 0.52 * Math.min(1.0, scale));
+        double crestH = 0.37 * Mth.clamp(scale, 0.78, 1.0);
+        double curtainH = 1.20 * Mth.clamp(scale, 0.78, 1.0);
         Vec3 center = getPos().toVector3d().subtract(camera.getPosition());
 
         for (int i = 0; i < SEGMENTS; i++) {
             Vec3 from = DIRECTIONS[i];
             Vec3 to = DIRECTIONS[(i + 1) % SEGMENTS];
             strip(vertices, center, from, to, wake, 0.15, 0F, shoulder, 0.16, 0.32F * fade);
-            strip(vertices, center, from, to, shoulder, 0.16, 0.32F * fade, radius, 0.37, 0.95F * fade);
-            strip(vertices, center, from, to, radius, 0.37, 0.95F * fade, radius + 0.65, 0.20, 0F);
-            strip(vertices, center, from, to, radius, 0.37, 0.72F * fade, radius - 0.28, 1.20, 0F);
+            strip(vertices, center, from, to, shoulder, 0.16, 0.32F * fade, radius, crestH, 0.95F * fade);
+            strip(vertices, center, from, to, radius, crestH, 0.95F * fade, radius + 0.65 * Math.min(1.0, scale), 0.20, 0F);
+            strip(vertices, center, from, to, radius, crestH, 0.72F * fade, radius - 0.28 * Math.min(1.0, scale), curtainH, 0F);
         }
     }
 

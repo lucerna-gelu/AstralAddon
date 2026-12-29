@@ -75,7 +75,6 @@ public final class StarlightCacheItem extends Item {
             var source = Component.translatableWithFallback(prefix + id.replace(':', '.').replace('/', '.'), id);
             tooltip.add(source.withStyle(ChatFormatting.GOLD));
         }
-        tooltip.add(Component.translatable("item.astraladdon.starlight_cache.open").withStyle(ChatFormatting.GRAY));
     }
 
     @Override

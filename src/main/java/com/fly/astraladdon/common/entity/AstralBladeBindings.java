@@ -7,6 +7,7 @@ import com.fly.astraladdon.common.item.AstralBladeItem;
 import com.fly.astraladdon.common.perk.BladeAttunementPerks;
 import com.fly.astraladdon.common.perk.BladePlayerBonuses;
 import hellfirepvp.astralsorcery.common.component.CrystalAttributesComponent;
+import hellfirepvp.astralsorcery.common.constellation.level.LevelSkyHandler;
 import hellfirepvp.astralsorcery.common.crystal.CrystalProperty;
 import hellfirepvp.astralsorcery.common.lib.DataComponentsAS;
 import net.minecraft.core.HolderLookup;
@@ -15,6 +16,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.saveddata.SavedData;
 import org.jetbrains.annotations.Nullable;
@@ -33,9 +35,51 @@ public final class AstralBladeBindings extends SavedData {
     private final Map<UUID, Binding> blades = new HashMap<>();
     // ServerLevel only exposes tracked entities. Keep a reference while the blade is still registered in a hidden chunk.
     private final Map<UUID, WeakReference<AstralBladeEntity>> activeEntities = new HashMap<>();
+    private final Map<UUID, WeakReference<AstralBladeEntity>> activeDarkTwins = new HashMap<>();
 
     public static AstralBladeBindings get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "astraladdon_blade_bindings");
+    }
+
+    private final java.util.Set<UUID> crowned = new java.util.HashSet<>();
+
+    public int bonus(UUID owner) {
+        return isCrowned(owner) ? com.fly.astraladdon.common.guidingstar.Sovereign.ALL : 0;
+    }
+
+    public boolean isCrowned(UUID owner) {
+        return crowned.contains(owner);
+    }
+
+    public java.util.Set<UUID> crownedOwners() {
+        return java.util.Set.copyOf(crowned);
+    }
+
+    public void crown(UUID owner) {
+        if (blades.containsKey(owner) && crowned.add(owner)) {
+            evictCombatCache(owner);
+            setDirty();
+        }
+    }
+
+    public boolean uncrown(ServerPlayer player) {
+        UUID owner = player.getUUID();
+        if (!crowned.remove(owner)) return false;
+        evictCombatCache(owner);
+        setDirty();
+        com.fly.astraladdon.common.guidingstar.Sovereign.onCrownRevoked(player);
+        var sword = getActiveEntity(getBlade(owner));
+        if (sword != null) sword.setCustomName(null);
+        var darkTwin = getActiveDarkTwin(owner);
+        if (darkTwin != null) darkTwin.vanishIntoRift();
+        activeDarkTwins.remove(owner);
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            var stack = player.getInventory().getItem(i);
+            if (AstralBladeItem.crowned(stack) && AstralBladeItem.isBoundTo(stack, player.serverLevel(), owner))
+                AstralBladeItem.markCrowned(stack, 0);
+        }
+        player.containerMenu.broadcastChanges();
+        return true;
     }
 
     @Nullable
@@ -65,6 +109,25 @@ public final class AstralBladeBindings extends SavedData {
         activeEntities.put(blade.getUUID(), new WeakReference<>(blade));
     }
 
+    @Nullable
+    public AstralBladeEntity getActiveDarkTwin(UUID ownerId) {
+        var reference = activeDarkTwins.get(ownerId);
+        AstralBladeEntity twin = reference == null ? null : reference.get();
+        if (twin == null || twin.isRemoved()) {
+            activeDarkTwins.remove(ownerId);
+            return null;
+        }
+        return twin;
+    }
+
+    public void trackActiveDarkTwin(UUID ownerId, AstralBladeEntity twin) {
+        activeDarkTwins.put(ownerId, new WeakReference<>(twin));
+    }
+
+    public void clearActiveDarkTwin(UUID ownerId) {
+        activeDarkTwins.remove(ownerId);
+    }
+
     public boolean isCurrentItem(UUID ownerId, UUID itemId) {
         return itemId.equals(getStowedItem(ownerId));
     }
@@ -78,13 +141,18 @@ public final class AstralBladeBindings extends SavedData {
         return true;
     }
 
-    // Removing the binding also revokes all copies of its stowed item, even in unloaded containers.
+    // Removing the binding revokes all copies of its stowed item while preserving the player's own
+    // Sovereign authority (which belongs to the player and re-applies automatically if they bind again).
     @Nullable
     public UUID unbind(UUID ownerId) {
         Binding previous = blades.remove(ownerId);
         if (previous == null) return null;
         combat.remove(ownerId);
+        darkCombat.remove(ownerId);
         activeEntities.remove(previous.bladeId());
+        var darkTwin = getActiveDarkTwin(ownerId);
+        if (darkTwin != null) darkTwin.vanishIntoRift();
+        activeDarkTwins.remove(ownerId);
         setDirty();
         return previous.bladeId();
     }
@@ -212,10 +280,44 @@ public final class AstralBladeBindings extends SavedData {
 
     // All echoes share the owner's equipment lookup and immutable stats during a server tick.
     private final Map<UUID, CachedStats> combat = new HashMap<>();
+    private final Map<UUID, CachedDarkStats> darkCombat = new HashMap<>();
     private record CachedStats(Binding binding, int tick, int capacity, BladeCombatStats stats) {}
+    private record CachedDarkStats(Binding binding, int tick, int activeSkyMask, int whiteLucerna, BladeCombatStats stats) {}
 
     public void evictCombatCache(UUID ownerId) {
         combat.remove(ownerId);
+        darkCombat.remove(ownerId);
+    }
+
+    public BladeCombatStats darkTwinStats(ServerPlayer owner) {
+        UUID id = owner.getUUID();
+        Binding binding = blades.get(id);
+        int tick = owner.serverLevel().getServer().getTickCount();
+        CachedDarkStats last = darkCombat.get(id);
+        if (last != null && last.binding == binding && last.tick == tick) return last.stats;
+        int skyMask = activeSkyMask(owner.serverLevel());
+        int whiteLucerna = combatStats(owner).count(BladeAttunement.LUCERNA);
+        var bonuses = BladePlayerBonuses.capture(owner);
+        BladeCombatStats stats = last != null && last.binding == binding && last.activeSkyMask == skyMask
+                && last.whiteLucerna == whiteLucerna && last.stats.bonuses().equals(bonuses) ? last.stats
+                : BladeCombatStats.forDarkTwin(
+                        binding == null ? CrystalAttributesComponent.defaultEmpty() : binding.attributes,
+                        bonuses, skyMask, whiteLucerna);
+        darkCombat.put(id, new CachedDarkStats(binding, tick, skyMask, whiteLucerna, stats));
+        return stats;
+    }
+
+    public static int activeSkyMask(ServerLevel level) {
+        var context = LevelSkyHandler.getContext(level);
+        if (context.isEmpty()) return 0;
+        var handler = context.get().getConstellationHandler();
+        int mask = 0;
+        for (var star : BladeAttunement.values()) {
+            if (handler.isCurrentlyActive(star.constellation())) {
+                mask |= 1 << star.ordinal();
+            }
+        }
+        return mask;
     }
 
     public BladeCombatStats combatStats(ServerPlayer owner) {
@@ -229,7 +331,7 @@ public final class AstralBladeBindings extends SavedData {
         BladeCombatStats stats = last != null && last.binding == binding && last.capacity == capacity
                 && last.stats.bonuses().equals(bonuses) ? last.stats
                 : new BladeCombatStats(binding == null ? CrystalAttributesComponent.defaultEmpty() : binding.attributes,
-                        availableSlots(binding, capacity), bonuses);
+                        availableSlots(binding, capacity), bonuses, bonus(id));
         combat.put(id, new CachedStats(binding, tick, capacity, stats));
         return stats;
     }
@@ -285,8 +387,15 @@ public final class AstralBladeBindings extends SavedData {
                         ? CrystalAttributesComponent.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE),
                                 binding.get("crystal_attributes")).result().orElseGet(CrystalAttributesComponent::defaultEmpty)
                         : CrystalAttributesComponent.defaultEmpty();
+                if (binding.getBoolean("crowned")) bindings.crowned.add(binding.getUUID("owner"));
                 bindings.blades.put(binding.getUUID("owner"),
                         new Binding(binding.getUUID("blade"), stowedItem, attributes, BladeSocket.read(binding)));
+            }
+        }
+        for (Tag entry : tag.getList("crowned_players", Tag.TAG_COMPOUND)) {
+            CompoundTag crownedEntry = (CompoundTag) entry;
+            if (crownedEntry.hasUUID("owner")) {
+                bindings.crowned.add(crownedEntry.getUUID("owner"));
             }
         }
         return bindings;
@@ -298,6 +407,9 @@ public final class AstralBladeBindings extends SavedData {
         blades.forEach((ownerId, binding) -> {
             CompoundTag entry = new CompoundTag();
             entry.putUUID("owner", ownerId);
+            if (isCrowned(ownerId)) {
+                entry.putBoolean("crowned", true);
+            }
             entry.putUUID("blade", binding.bladeId());
             if (binding.stowedItem() != null) {
                 entry.putUUID("stowed_item", binding.stowedItem());
@@ -308,6 +420,14 @@ public final class AstralBladeBindings extends SavedData {
             bindings.add(entry);
         });
         tag.put("bindings", bindings);
+        // Persist Sovereign authority independently so unbinding a blade never drops it on restart.
+        ListTag crownedList = new ListTag();
+        for (UUID ownerId : crowned) {
+            CompoundTag crownedEntry = new CompoundTag();
+            crownedEntry.putUUID("owner", ownerId);
+            crownedList.add(crownedEntry);
+        }
+        tag.put("crowned_players", crownedList);
         return tag;
     }
 

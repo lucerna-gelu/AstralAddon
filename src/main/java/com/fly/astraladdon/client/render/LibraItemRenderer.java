@@ -37,13 +37,11 @@ import java.util.Map;
 
 /**
  * Custom 3D renderer for Libra:
- * - First-person: poised serenely in the lower-left facing squarely toward the player; left-click
+ * - First-person: poised serenely in the lower hand corner facing squarely toward the player; left-click
  *   flashes both stars inside the smooth lathe bowls; right-click floats upward while rotating with
  *   a blooming fulcrum equinox ring and rising pan-rim starlight.
  * - Third-person / multiplayer: hovers overhead above the player's head, rotating slowly under world
  *   gravity with dedicated left-click ritual dip+star flash and right-click ascending spin animations.
- * - Smooth 32-segment curved lathe bowls with continuous vertical + directional metallic shading
- *   (zero low-poly facets and zero sideways edge-gradient seams).
  */
 public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
     public static final IClientItemExtensions EXTENSIONS = new IClientItemExtensions() {
@@ -86,8 +84,9 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
                         Math.abs(Mth.cos(walkPos * Mth.PI) * bob), 0F);
             }
 
-            // True bottom-right corner framing facing squarely toward the player; floats upward cleanly on right-click
-            float x = Mth.lerp(channel, 0.72F, 0.62F);
+            // Lower-corner framing mirrored by active hand; floats upward cleanly on right-click
+            float handSign = arm == HumanoidArm.RIGHT ? 1F : -1F;
+            float x = handSign * Mth.lerp(channel, 0.72F, 0.62F);
             float y = Mth.lerp(channel, -0.42F, -0.18F) - equipProcess * 0.45F;
             float z = Mth.lerp(channel, -0.95F, -0.98F);
 

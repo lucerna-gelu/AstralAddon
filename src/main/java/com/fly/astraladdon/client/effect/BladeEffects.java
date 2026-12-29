@@ -37,6 +37,12 @@ public final class BladeEffects {
     private static final ColorWrapper CLOCK_MARK = ColorWrapper.of(224, 153, 255);
     private static final ColorWrapper WARD_GOLD = ColorWrapper.of(255, 215, 112);
     private static final ColorWrapper LEECH_GREEN = ColorWrapper.of(120, 255, 144);
+    private static final ColorWrapper CLEAVE_PLATINUM = ColorWrapper.of(255, 244, 206);
+    private static final ColorWrapper CLEAVE_WHITE = ColorWrapper.of(232, 244, 255);
+    private static final ColorWrapper CLEAVE_GRAVITY = ColorWrapper.of(156, 214, 255);
+    private static final ColorWrapper RIFT_VOID = ColorWrapper.of(108, 54, 255);
+    private static final ColorWrapper RIFT_CORE = ColorWrapper.of(226, 206, 255);
+    private static final ColorWrapper RIFT_DEEP = ColorWrapper.of(52, 28, 132);
     private static final Map<LivingEntity, Long> WARD_FEEDBACK = new WeakHashMap<>();
     private static final Map<LivingEntity, Long> LEECH_FEEDBACK = new WeakHashMap<>();
     private static final Map<LivingEntity, Long> PIERCE_FEEDBACK = new WeakHashMap<>();
@@ -120,6 +126,20 @@ public final class BladeEffects {
             case LUCERNA_HIT -> BladeHighlightEffects.markTarget(level, effect.entityId(), effect.position(),
                     blade instanceof AstralBladeEntity astral && astral.hasVisualAttunement(BladeAttunement.LUCERNA));
             case TRAIL_PULSE -> BladeStrikeTrail.pulseMask(effect.bladeId(), effect.entityId());
+            case AERIAL_CLEAVE_CHARGE -> aerialCleaveCharge(effect.position(), effect.radius(), random);
+            case AERIAL_CLEAVE_IMPACT -> aerialCleaveImpact(effect.position(), effect.radius(), random);
+            case RIFT_DEPART -> {
+                BladeStrikeTrail.breakTrail(effect.bladeId());
+                voidRift(effect.position(), false, false, random);
+            }
+            case RIFT_ARRIVE -> {
+                BladeStrikeTrail.breakTrail(effect.bladeId());
+                voidRift(effect.position(), true, false, random);
+            }
+            case RIFT_VANISH -> {
+                BladeStrikeTrail.breakTrail(effect.bladeId());
+                voidRift(effect.position(), false, true, random);
+            }
         }
     }
 
@@ -249,6 +269,7 @@ public final class BladeEffects {
         WARD_FEEDBACK.clear();
         LEECH_FEEDBACK.clear();
         PIERCE_FEEDBACK.clear();
+        BladeRiftEffects.clear();
     }
 
     public static void tick(ClientLevel level) {
@@ -347,13 +368,14 @@ public final class BladeEffects {
         var previous = HOROLOGIUM_RINGS.get(victimId);
         boolean expand = true;
         if (previous != null && !previous.expired()) {
-            // Keep the original center so small displacements accumulate across hits.
+            // Keep the original center so small displacements accumulate across hits,
+            // and never shrink an active ring when White (1-layer) hits a target frozen by Dark (3-layer sky).
             if (previous.center().distanceToSqr(position) <= 1.0) {
-                if (previous.radius() == radius) {
+                if (radius <= previous.radius()) {
                     previous.refresh();
                     return;
                 }
-                // A changed focus or resonance can resize an active ring without replaying the pulse.
+                // A larger focus or resonance expands an active ring without replaying the pulse.
                 position = previous.center();
                 expand = false;
             }
@@ -423,6 +445,200 @@ public final class BladeEffects {
                     .setMaxAge(9);
             var tip = spark(link.getToPos(), new Vector3(), tint.brighter(), 0.13F, 8);
             tip.position((fx, pos, motion) -> link.getToPos());
+        }
+    }
+
+    private static void aerialCleaveCharge(Vec3 apex, float radius, RandomSource random) {
+        Vector3 top = new Vector3(apex);
+        Vec3 ground = apex.subtract(0.0, 5.5, 0.0);
+        double pullRadius = radius + 5.0;
+
+        // Celestial guide column anchoring the elevated sword to the ground impact center.
+        var guide = EffectHelper.of(EffectTemplatesAS.LIGHT_BEAM).spawn(new Vector3(ground).addY(0.15))
+                .setup(top, 0.36, 0.56);
+        guide.color(FXColorFunction.constant(CLEAVE_PLATINUM))
+                .setAlpha(0.58F)
+                .alpha(FXAlphaFunction.FADE_OUT)
+                .setMaxAge(8);
+        var coreGuide = EffectHelper.of(EffectTemplatesAS.LIGHT_BEAM).spawn(new Vector3(ground).addY(0.15))
+                .setup(top, 0.14, 0.22);
+        coreGuide.color(FXColorFunction.constant(ColorWrapper.WHITE))
+                .setAlpha(0.75F)
+                .alpha(FXAlphaFunction.FADE_OUT)
+                .setMaxAge(8);
+
+        // Ground gravity singularity core at the cleave center.
+        var particles = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
+        particles.spawn(new Vector3(ground).addY(0.32))
+                .color(FXColorFunction.constant(CLEAVE_PLATINUM))
+                .setScale(1.15F)
+                .setAlpha(0.88F)
+                .alpha(FXAlphaFunction.FADE_OUT)
+                .setMaxAge(7);
+
+        // 6.0-block ground telegraph star-ring subtly contracting & brightening before impact.
+        int ringCount = 28;
+        double ringPhase = random.nextDouble() * Math.TAU;
+        for (int i = 0; i < ringCount; i++) {
+            double angle = ringPhase + i * Math.TAU / ringCount;
+            Vector3 start = new Vector3(ground.x + Math.cos(angle) * radius, ground.y + 0.14, ground.z + Math.sin(angle) * radius);
+            var ringMote = particles.spawn(start)
+                    .color(FXColorFunction.constant(i % 2 == 0 ? CLEAVE_PLATINUM : CLEAVE_WHITE))
+                    .setScale(i % 2 == 0 ? 0.22F : 0.15F)
+                    .setAlpha(0.86F)
+                    .alpha((fx, alpha, partial) -> {
+                        float t = Mth.clamp((fx.getAge() + partial) / 7.0F, 0.0F, 1.0F);
+                        return alpha * (0.45F + 0.55F * t) * (1.0F - t * t * 0.45F);
+                    })
+                    .setMaxAge(7);
+            ringMote.position((fx, pos, motion) -> {
+                float t = Mth.clamp(fx.getAge() / 7.0F, 0.0F, 1.0F);
+                double r = Mth.lerp(t * t, radius, radius * 0.88);
+                double a = angle + 0.18 * t;
+                return new Vector3(ground.x + Math.cos(a) * r, ground.y + 0.14 + 0.12 * t, ground.z + Math.sin(a) * r);
+            });
+        }
+
+        // 11.0-block swirling stellar-gravity inflow streams pulling mobs from the outer pull ring into the center!
+        int streamCount = 34;
+        for (int i = 0; i < streamCount; i++) {
+            double startAngle = (i / (double) streamCount) * Math.TAU + random.nextDouble() * 0.20;
+            double startR = Mth.lerp(random.nextDouble(), radius * 0.72, pullRadius);
+            double startY = 0.22 + random.nextDouble() * 0.75;
+            double swirlDelta = 0.75 + random.nextDouble() * 0.45;
+            ColorWrapper tint = switch (i % 3) {
+                case 0 -> CLEAVE_GRAVITY;
+                case 1 -> CLEAVE_WHITE;
+                default -> CLEAVE_PLATINUM;
+            };
+            Vector3 start = new Vector3(ground.x + Math.cos(startAngle) * startR, ground.y + startY, ground.z + Math.sin(startAngle) * startR);
+            var stream = particles.spawn(start)
+                    .color(FXColorFunction.constant(tint))
+                    .setScale(0.18F + random.nextFloat() * 0.11F)
+                    .setAlpha(0.90F)
+                    .alpha((fx, alpha, partial) -> {
+                        float t = Mth.clamp((fx.getAge() + partial) / 7.0F, 0.0F, 1.0F);
+                        return alpha * Mth.sin(t * Mth.PI);
+                    })
+                    .setMaxAge(7);
+            stream.position((fx, pos, motion) -> {
+                float t = Mth.clamp(fx.getAge() / 7.0F, 0.0F, 1.0F);
+                double pullT = t * t;
+                double r = Mth.lerp(pullT, startR, 0.75);
+                double a = startAngle + swirlDelta * t;
+                double y = Mth.lerp(pullT, startY, 0.28);
+                return new Vector3(ground.x + Math.cos(a) * r, ground.y + y, ground.z + Math.sin(a) * r);
+            });
+        }
+
+        // Expanding platinum star-halo around the elevated White Sword at apex.
+        int count = 16;
+        for (int i = 0; i < count; i++) {
+            double angle = i * Math.TAU / count;
+            Vector3 dir = new Vector3(Math.cos(angle), 0.0, Math.sin(angle));
+            var mote = spark(top.copy().add(dir.copy().multiply(0.38)), dir.multiply(0.12),
+                    i % 2 == 0 ? CLEAVE_PLATINUM : CLEAVE_WHITE,
+                    i % 2 == 0 ? 0.22F : 0.15F, 8);
+            mote.setAlpha(0.95F);
+        }
+        for (int i = 0; i < 8; i++) {
+            Vector3 scatter = Vector3.random(random).normalize().multiply(0.65 + random.nextDouble() * 0.65);
+            spark(top.copy().add(scatter), scatter.multiply(-0.11), CLEAVE_WHITE, 0.15F, 7);
+        }
+    }
+
+    private static void aerialCleaveImpact(Vec3 impact, float radius, RandomSource random) {
+        Vec3 ground = impact.subtract(0.0, 0.25, 0.0);
+        double scale = Math.max(1.0, radius / 4.8);
+        // Bottled-Stars-style 96-segment volumetric starlight shockwave sweeping across the full 6.0-block cleave radius.
+        BottledStarsWave.spawn(ground, radius);
+
+        // Bottled-Stars-style triple layered descending celestial strike shafts scaled to match the wider 6.0 radius.
+        Vec3 top = ground.add(0.0, 9.8 * scale, 0.0);
+        cleaveDescentBeam(ground.add(-0.62 * scale, 0.0, 0.30 * scale), top.add(-0.40 * scale, 0.0, 0.20 * scale),
+                4.6 * scale, 2.9 * scale, CLEAVE_WHITE, 0.72F);
+        cleaveDescentBeam(ground.add(0.62 * scale, 0.0, -0.30 * scale), top.add(0.40 * scale, 0.0, -0.20 * scale),
+                4.3 * scale, 2.7 * scale, CLEAVE_PLATINUM, 0.78F);
+        cleaveDescentBeam(ground, top, 3.8 * scale, 2.5 * scale, ColorWrapper.WHITE, 1.0F);
+
+        // Bright center starlight flash + radial sparkling burst scaled across the 6.0-block blast.
+        Vec3 center = ground.add(0.0, 0.35, 0.0);
+        var particles = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
+        particles.spawn(new Vector3(center.add(0.0, 0.56, 0.0)))
+                .setScale((float) (3.3 * scale)).setAlpha(1.0F).alpha(FXAlphaFunction.FADE_OUT).setMaxAge(8);
+        double startingAngle = random.nextDouble() * Math.TAU;
+        int sparkCount = 68;
+        for (int i = 0; i < sparkCount; i++) {
+            double angle = startingAngle + (i + random.nextDouble()) * Math.TAU / sparkCount;
+            Vec3 direction = new Vec3(Math.cos(angle), 0.0, Math.sin(angle));
+            Vec3 position = center.add(direction.scale(random.nextDouble() * 1.35 * scale));
+            Vec3 motion = direction.scale((0.40 + random.nextDouble() * 0.52) * scale)
+                    .add(0.0, 0.05 + random.nextDouble() * 0.22, 0.0);
+            particles.spawn(new Vector3(position))
+                    .setScale(0.15F + random.nextFloat() * 0.30F).setAlpha(0.92F)
+                    .color(FXColorFunction.constant(i % 4 == 0 ? CLEAVE_GRAVITY
+                            : (i % 3 == 0 ? CLEAVE_PLATINUM : (i % 2 == 0 ? CLEAVE_WHITE : ColorWrapper.WHITE))))
+                    .alpha(FXAlphaFunction.FADE_OUT)
+                    .setMotion(new Vector3(motion)).setGravity(Vector3.y(-0.025))
+                    .setMaxAge(9 + random.nextInt(8));
+        }
+        // Lingering platinum starlight rim rising softly along the outer edge of the 6.0-block cleave circle.
+        for (int i = 0; i < 18; i++) {
+            double angle = startingAngle + i * Math.TAU / 18.0 + random.nextDouble() * 0.15;
+            double r = radius * (0.82 + random.nextDouble() * 0.18);
+            Vector3 rimPos = new Vector3(ground.x + Math.cos(angle) * r, ground.y + 0.18, ground.z + Math.sin(angle) * r);
+            particles.spawn(rimPos)
+                    .color(FXColorFunction.constant(i % 2 == 0 ? CLEAVE_PLATINUM : CLEAVE_WHITE))
+                    .setScale(0.16F + random.nextFloat() * 0.10F)
+                    .setAlpha(0.84F)
+                    .alpha(FXAlphaFunction.FADE_OUT)
+                    .setMotion(new Vector3(0.0, 0.055 + random.nextDouble() * 0.045, 0.0))
+                    .setMaxAge(12 + random.nextInt(7));
+        }
+    }
+
+    private static void cleaveDescentBeam(Vec3 foot, Vec3 top, double footWidth, double topWidth,
+                                          ColorWrapper color, float opacity) {
+        Vec3 leadingEdge = top.lerp(foot, 0.48);
+        var beam = EffectHelper.of(EffectTemplatesAS.LIGHT_BEAM).spawn(new Vector3(leadingEdge))
+                .setup(new Vector3(top), footWidth, topWidth);
+        beam.position((fx, position, motion) -> {
+            float t = Mth.clamp(fx.getAge() / 2.5F, 0.0F, 1.0F);
+            return new Vector3(leadingEdge.lerp(foot, t * (2.0F - t)));
+        });
+        beam.setAlpha(opacity).color(FXColorFunction.constant(color))
+                .alpha((fx, alpha, partial) -> {
+                    float age = fx.getAge() + partial;
+                    float fade = 1.0F - Mth.clamp((age - 2.5F) / 11.5F, 0.0F, 1.0F);
+                    return alpha * fade * fade;
+                })
+                .setMaxAge(14);
+    }
+
+    private static void voidRift(Vec3 center, boolean arrive, boolean vanish, RandomSource random) {
+        // Spawn the true 3D animated spatial void rift (line -> tearing dark starry void -> closing line).
+        BladeRiftEffects.spawn(center, arrive, vanish, random);
+
+        // Subtle accompanying void sparks drawn into or bursting out of the spatial tear.
+        Vector3 origin = new Vector3(center);
+        int moteCount = vanish ? 12 : (arrive ? 10 : 7);
+        for (int i = 0; i < moteCount; i++) {
+            Vector3 dir = Vector3.random(random).normalize();
+            double dist = 0.25 + random.nextDouble() * (vanish ? 0.90 : 0.65);
+            ColorWrapper tint = switch (i % 3) {
+                case 0 -> RIFT_CORE;
+                case 1 -> RIFT_VOID;
+                default -> RIFT_DEEP;
+            };
+            if (arrive) {
+                spark(origin.copy().add(dir.copy().multiply(0.18)),
+                        dir.multiply(0.07 + random.nextDouble() * 0.10),
+                        tint, 0.10F + random.nextFloat() * 0.07F, 9 + random.nextInt(5));
+            } else {
+                spark(origin.copy().add(dir.copy().multiply(dist)),
+                        dir.multiply(-0.075 - random.nextDouble() * 0.05),
+                        tint, 0.095F + random.nextFloat() * 0.06F, 8 + random.nextInt(5));
+            }
         }
     }
 

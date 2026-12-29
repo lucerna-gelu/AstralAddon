@@ -1,6 +1,7 @@
 package com.fly.astraladdon.common.entity;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.config.ModConfigAA;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
@@ -56,8 +57,9 @@ public record RadianceBeamPath(Vec3 origin, Vec3 aim, float age, float limit) {
         }
         Vec3 direction = focus.subtract(origin);
         double length = direction.length();
+        double maxRange = maxRange();
         return new RadianceBeamPath(origin, length < 1E-4 ? guide : direction.scale(1 / length),
-                age, (float) Math.min(1, length / MAX_RANGE));
+                age, (float) Math.min(1, length / maxRange));
     }
 
     public static float hoverProgress(float age) {
@@ -83,8 +85,12 @@ public record RadianceBeamPath(Vec3 origin, Vec3 aim, float age, float limit) {
         return Mth.clamp(age / CHARGE_TICKS, 0, 1);
     }
 
+    public static double maxRange() {
+        return ModConfigAA.radiancePrismBeamMaxRange();
+    }
+
     public double range() {
-        return MAX_RANGE;
+        return maxRange();
     }
 
     public Vec3 point(int ray, double progress) {

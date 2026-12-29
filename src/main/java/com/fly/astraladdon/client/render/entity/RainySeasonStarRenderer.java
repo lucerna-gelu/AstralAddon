@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,11 @@ public final class RainySeasonStarRenderer extends EntityRenderer<RainySeasonSta
 
     public RainySeasonStarRenderer(EntityRendererProvider.Context context) {
         super(context);
+    }
+
+    public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
+        event.registerRenderBuffer(TAIL);
+        event.registerRenderBuffer(STAR_ADDITIVE);
     }
 
     @Override

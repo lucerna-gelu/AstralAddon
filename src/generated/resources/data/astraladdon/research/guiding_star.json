@@ -8,7 +8,9 @@
   },
   "conditions": [],
   "connections": [
-    "astraladdon:libra"
+    "astraladdon:libra",
+    "astraladdon:sovereign",
+    "astraladdon:spectral"
   ],
   "key": "astraladdon:guiding_star",
   "lookupIndexItems": [

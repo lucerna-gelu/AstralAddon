@@ -43,6 +43,23 @@ public final class AstralBladeItem extends Item {
         super(properties);
     }
 
+    public static boolean crowned(ItemStack stack) {
+        return stack.is(ItemsAA.ASTRAL_BLADE) && stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
+                .copyTag().contains("crown_mask");
+    }
+
+    public static void markCrowned(ItemStack stack, int mask) {
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
+            if (mask == 0) tag.remove("crown_mask");
+            else tag.putInt("crown_mask", mask);
+        });
+    }
+
+    @Override
+    public Component getName(ItemStack stack) {
+        return crowned(stack) ? Component.translatable("item.astraladdon.sovereign") : super.getName(stack);
+    }
+
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
@@ -125,14 +142,14 @@ public final class AstralBladeItem extends Item {
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null) return Optional.empty();
         var tooltip = bladeTooltip(stack, data.copyTag());
-        return tooltip.slots().isEmpty() ? Optional.empty() : Optional.of(tooltip);
+        return tooltip.slots().isEmpty() && tooltip.stats().mask() == 0 ? Optional.empty() : Optional.of(tooltip);
     }
 
     private static BladeAttunementsTooltip bladeTooltip(ItemStack stack, CompoundTag tag) {
         List<BladeSocket> stored = BladeSocket.read(tag);
         var attributes = stack.getOrDefault(DataComponentsAS.CRYSTAL_ATTRIBUTES, CrystalAttributesComponent.defaultEmpty());
         var available = tag.contains("capacity") ? BladeSocket.available(stored, tag.getInt("capacity")) : stored;
-        return new BladeAttunementsTooltip(stored, new BladeCombatStats(attributes, available, BladePlayerBonuses.readTooltip(tag)));
+        return new BladeAttunementsTooltip(stored, new BladeCombatStats(attributes, available, BladePlayerBonuses.readTooltip(tag), tag.getInt("crown_mask")));
     }
 
     public static boolean isBoundTo(ItemStack stack, ServerLevel level, UUID ownerId) {
@@ -160,6 +177,10 @@ public final class AstralBladeItem extends Item {
             CompoundTag unsafe = data.getUnsafe();
             int capacity = BladeAttunementPerks.capacity(player);
             var bonuses = BladePlayerBonuses.capture(player);
+            var bindings = AstralBladeBindings.get(serverLevel.getServer());
+            if (bindings.isCrowned(blade.owner()) != unsafe.contains("crown_mask")
+                    || unsafe.getInt("crown_mask") != bindings.bonus(blade.owner()))
+                markCrowned(stack, bindings.bonus(blade.owner()));
             if (!unsafe.contains("capacity") || unsafe.getInt("capacity") != capacity
                     || !bonuses.equals(BladePlayerBonuses.readTooltip(unsafe))) {
                 CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {

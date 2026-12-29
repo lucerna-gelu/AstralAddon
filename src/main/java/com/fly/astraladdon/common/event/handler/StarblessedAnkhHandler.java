@@ -1,6 +1,7 @@
 package com.fly.astraladdon.common.event.handler;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.item.StarblessedAnkhItem;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.visual.StarblessedAnkhEffect;
@@ -221,7 +222,7 @@ public final class StarblessedAnkhHandler {
         }
 
         // Immunity always holds; spending Glimmer fuels the conversion into a beneficial blessing.
-        if (!StellarManaHandler.spend(player, TRANSMUTE_GLIMMER_COST, StellarManaSpendEffect.Style.PURIFY_BLOOM)) {
+        if (!StellarManaHandler.spend(player, ModConfigAA.starblessedAnkhTransmuteGlimmerCost(), StellarManaSpendEffect.Style.PURIFY_BLOOM)) {
             return;
         }
 

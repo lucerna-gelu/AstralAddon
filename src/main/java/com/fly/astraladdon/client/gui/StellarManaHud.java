@@ -3,6 +3,7 @@ package com.fly.astraladdon.client.gui;
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.client.effect.WhereStarsReturnEffects;
 import com.fly.astraladdon.client.render.StellarManaSky;
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
@@ -182,7 +183,7 @@ public final class StellarManaHud {
         RenderSystem.disableBlend();
 
         // 4. Optional dual-pool numeric readout.
-        if (state.showNumbers()) {
+        if (ModConfigAA.showManaNumbers() && state.showNumbers()) {
             if (state.mana() != lastMana || state.capacity() != lastCapacity
                     || state.stars() != lastStars || state.starCapacity() != lastStarCapacity) {
                 lastMana = state.mana();

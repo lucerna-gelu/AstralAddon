@@ -15,6 +15,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Locale;
@@ -26,20 +27,26 @@ final class CommandStellarMana {
         return Commands.literal("mana")
                 .executes(CommandStellarMana::status)
                 .then(Commands.literal("status").executes(CommandStellarMana::status))
-                .then(Commands.literal("fill").executes(CommandStellarMana::fillAll))
+                .then(Commands.literal("fill")
+                        .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .executes(CommandStellarMana::fillAll))
                 .then(Commands.literal("stars")
+                        .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.literal("fill").executes(CommandStellarMana::fillStars))
                         .then(Commands.literal("set").then(Commands.argument("amount", DoubleArgumentType.doubleArg(0, Integer.MAX_VALUE))
                                 .executes(CommandStellarMana::setStars)))
                         .then(Commands.literal("max").then(Commands.argument("count", IntegerArgumentType.integer(1, StellarMana.MAX_STAR_CAPACITY))
                                 .executes(CommandStellarMana::setStarCapacity))))
                 .then(Commands.literal("glimmer")
+                        .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.literal("fill").executes(CommandStellarMana::fillGlimmer))
                         .then(Commands.literal("set").then(Commands.argument("amount", DoubleArgumentType.doubleArg(0, Integer.MAX_VALUE))
                                 .executes(CommandStellarMana::setGlimmer)))
                         .then(Commands.literal("max").then(Commands.argument("capacity", IntegerArgumentType.integer(1))
                                 .executes(CommandStellarMana::setGlimmerCapacity))))
-                .then(Commands.literal("reset").executes(CommandStellarMana::resetCapacity))
+                .then(Commands.literal("reset")
+                        .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .executes(CommandStellarMana::resetCapacity))
                 .then(Commands.literal("numbers").executes(context -> setNumbers(context, null))
                         .then(Commands.literal("on").executes(context -> setNumbers(context, true)))
                         .then(Commands.literal("off").executes(context -> setNumbers(context, false))));
@@ -154,7 +161,7 @@ final class CommandStellarMana {
         return 1;
     }
 
-    private static int setNumbers(CommandContext<CommandSourceStack> context, Boolean visible) throws CommandSyntaxException {
+    private static int setNumbers(CommandContext<CommandSourceStack> context, @Nullable Boolean visible) throws CommandSyntaxException {
         var source = context.getSource();
         var player = source.getPlayerOrException();
         var previous = player.getData(AttachmentsAA.STELLAR_MANA);

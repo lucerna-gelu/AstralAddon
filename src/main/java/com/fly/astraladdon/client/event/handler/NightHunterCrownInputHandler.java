@@ -33,6 +33,15 @@ public final class NightHunterCrownInputHandler {
 
     private NightHunterCrownInputHandler() {}
 
+    public static void clear() {
+        previousPlayer = null;
+        volleyHand = null;
+        aimingHand = null;
+        aimingMode = null;
+        targetId = -1;
+        stopVolleyLoop(true);
+    }
+
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onUse(InputEvent.InteractionKeyMappingTriggered event) {
         if (!event.isUseItem()) return;
@@ -57,9 +66,10 @@ public final class NightHunterCrownInputHandler {
         if (previousPlayer != player) {
             previousPlayer = player;
             aimingMode = null;
+            aimingHand = null;
+            volleyHand = null;
             targetId = -1;
             stopVolleyLoop(true);
-            if (player == null) volleyHand = null;
         }
         if (player == null || client.isPaused() || client.level == null) return;
         if (client.screen != null || !client.options.keyUse.isDown()

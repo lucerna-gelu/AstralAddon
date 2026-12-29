@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
 
 public final class BottledStarRenderer extends EntityRenderer<BottledStarProjectile> {
     private static final ResourceLocation TEXTURE = AstralAddon.key("textures/effect/stellar_star.png");
@@ -28,6 +29,10 @@ public final class BottledStarRenderer extends EntityRenderer<BottledStarProject
 
     public BottledStarRenderer(EntityRendererProvider.Context context) {
         super(context);
+    }
+
+    public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
+        event.registerRenderBuffer(STAR_ADDITIVE);
     }
 
     @Override

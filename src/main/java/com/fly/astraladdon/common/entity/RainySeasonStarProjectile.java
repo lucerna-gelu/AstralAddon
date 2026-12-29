@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.entity;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
@@ -140,16 +141,17 @@ public final class RainySeasonStarProjectile extends StellarTrackingProjectile {
         double impactRadius = RainySeasonCombat.STAR_IMPACT_RADIUS;
         double impactSqr = impactRadius * impactRadius;
         boolean hitTracked = false;
+        float meteorDamage = ModConfigAA.rainySeasonMeteorDamage();
         for (var victim : level.getEntitiesOfClass(LivingEntity.class,
                 AABB.ofSize(impactPoint, impactRadius * 2, impactRadius * 2, impactRadius * 2),
                 candidate -> RainySeasonCombat.canHit(owner, candidate))) {
             if (victim == tracked || victim.getBoundingBox().getCenter().distanceToSqr(impactPoint) <= impactSqr) {
-                AstralBladeCombat.hurtIndependently(victim, source, RainySeasonCombat.STAR_IMPACT_DAMAGE);
+                AstralBladeCombat.hurtIndependently(victim, source, meteorDamage);
                 if (victim == tracked) hitTracked = true;
             }
         }
         if (!hitTracked && tracked != null && tracked.isAlive() && RainySeasonCombat.canHit(owner, tracked)) {
-            AstralBladeCombat.hurtIndependently(tracked, source, RainySeasonCombat.STAR_IMPACT_DAMAGE);
+            AstralBladeCombat.hurtIndependently(tracked, source, meteorDamage);
         }
 
         RainySeasonEffect.starImpact(impactPoint).sendToNearby(level, BlockPos.containing(impactPoint));

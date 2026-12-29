@@ -24,6 +24,7 @@ public final class BladeAfterimages {
     private static final int LIFETIME = 8;
     private static final double SPACING = 1.65;
     private static final int MAX_SNAPSHOTS = 96;
+    private static final int DARK_AFTERIMAGE_RGB = 0x8F5BFF;
     private static final Deque<Snapshot> SNAPSHOTS = new ArrayDeque<>();
     private static final Map<AstralBladeEntity, Double> TO_NEXT = new HashMap<>();
     private static ClientLevel level;
@@ -37,7 +38,7 @@ public final class BladeAfterimages {
             TO_NEXT.clear();
         }
         if (level != null) {
-            TO_NEXT.keySet().removeIf(blade -> blade.isRemoved() || !blade.isStriking());
+            TO_NEXT.keySet().removeIf(blade -> blade.isRemoved() || !blade.isStriking() || blade.isVoidHidden());
             while (!SNAPSHOTS.isEmpty() && level.getGameTime() - SNAPSHOTS.getFirst().born() >= LIFETIME) {
                 SNAPSHOTS.removeFirst();
             }
@@ -63,7 +64,7 @@ public final class BladeAfterimages {
         if (SNAPSHOTS.size() == MAX_SNAPSHOTS) {
             SNAPSHOTS.removeFirst();
         }
-        SNAPSHOTS.addLast(new Snapshot(position, blade.getLookAngle(), blade.tickCount, level.getGameTime()));
+        SNAPSHOTS.addLast(new Snapshot(position, blade.getLookAngle(), blade.tickCount, level.getGameTime(), blade.isDarkTwin()));
     }
 
     @SubscribeEvent
@@ -77,10 +78,13 @@ public final class BladeAfterimages {
         var buffers = client.renderBuffers().bufferSource();
         var vertices = buffers.getBuffer(AstralBladeRenderer.GLOW);
         var glowModel = client.getModelManager().getModel(CustomModelsAA.ASTRAL_BLADE_GLOW);
-        int rgb = BladeEffects.rgb(BladeAttunement.VICIO);
-        float red = FastColor.ARGB32.red(rgb) / 255.0F;
-        float green = FastColor.ARGB32.green(rgb) / 255.0F;
-        float blue = FastColor.ARGB32.blue(rgb) / 255.0F;
+        int lightRgb = BladeEffects.rgb(BladeAttunement.VICIO);
+        float lightR = FastColor.ARGB32.red(lightRgb) / 255.0F;
+        float lightG = FastColor.ARGB32.green(lightRgb) / 255.0F;
+        float lightB = FastColor.ARGB32.blue(lightRgb) / 255.0F;
+        float darkR = FastColor.ARGB32.red(DARK_AFTERIMAGE_RGB) / 255.0F;
+        float darkG = FastColor.ARGB32.green(DARK_AFTERIMAGE_RGB) / 255.0F;
+        float darkB = FastColor.ARGB32.blue(DARK_AFTERIMAGE_RGB) / 255.0F;
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         for (Snapshot snapshot : SNAPSHOTS) {
             float age = level.getGameTime() - snapshot.born() + partialTick;
@@ -89,7 +93,10 @@ public final class BladeAfterimages {
                 Vec3 relative = snapshot.position().subtract(camera);
                 poses.pushPose();
                 poses.translate(relative.x, relative.y, relative.z);
-                AstralBladeRenderer.drawAfterimage(poses, vertices, glowModel, red, green, blue,
+                float r = snapshot.darkTwin() ? darkR : lightR;
+                float g = snapshot.darkTwin() ? darkG : lightG;
+                float b = snapshot.darkTwin() ? darkB : lightB;
+                AstralBladeRenderer.drawAfterimage(poses, vertices, glowModel, r, g, b,
                         snapshot.look(), snapshot.bladeAge(), alpha);
                 poses.popPose();
             }
@@ -97,5 +104,5 @@ public final class BladeAfterimages {
         buffers.endBatch(AstralBladeRenderer.GLOW);
     }
 
-    private record Snapshot(Vec3 position, Vec3 look, int bladeAge, long born) {}
+    private record Snapshot(Vec3 position, Vec3 look, int bladeAge, long born, boolean darkTwin) {}
 }

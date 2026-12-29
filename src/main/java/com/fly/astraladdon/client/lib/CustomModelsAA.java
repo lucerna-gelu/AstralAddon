@@ -8,6 +8,10 @@ public final class CustomModelsAA {
 
     public static final ModelResourceLocation ASTRAL_BLADE =
             ModelResourceLocation.standalone(AstralAddon.key("item/astral_blade"));
+    public static final ModelResourceLocation ASTRAL_BLADE_WHITE =
+            ModelResourceLocation.standalone(AstralAddon.key("item/astral_blade_white"));
+    public static final ModelResourceLocation ASTRAL_BLADE_DARK =
+            ModelResourceLocation.standalone(AstralAddon.key("item/astral_blade_dark"));
     public static final ModelResourceLocation ASTRAL_BLADE_GLOW =
             ModelResourceLocation.standalone(AstralAddon.key("item/astral_blade_glow"));
     public static final ModelResourceLocation ASTRAL_BLADE_EDGE =
@@ -17,6 +21,8 @@ public final class CustomModelsAA {
 
     public static void registerCustomModels(ModelEvent.RegisterAdditional event) {
         event.register(ASTRAL_BLADE);
+        event.register(ASTRAL_BLADE_WHITE);
+        event.register(ASTRAL_BLADE_DARK);
         event.register(ASTRAL_BLADE_GLOW);
         event.register(ASTRAL_BLADE_EDGE);
     }

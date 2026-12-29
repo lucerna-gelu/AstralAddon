@@ -28,7 +28,7 @@ public final class AttachmentsAA {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> CREATIVE_EQUIPMENT_REQUIREMENTS =
             REGISTER.register("creative_equipment_requirements", () -> AttachmentType.builder(() -> false)
                     .serialize(Codec.BOOL, required -> required).copyOnDeath()
-                    .sync((holder, player) -> holder instanceof ServerPlayer, ByteBufCodecs.BOOL)
+                    .sync((holder, player) -> holder == player, ByteBufCodecs.BOOL)
                     .build());
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> SHELL_ARMOR_PAID_UNTIL =

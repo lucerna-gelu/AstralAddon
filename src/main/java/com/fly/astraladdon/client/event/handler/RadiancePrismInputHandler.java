@@ -83,7 +83,7 @@ public final class RadiancePrismInputHandler {
             if (!useHeld) {
                 useHeld = true;
                 if (RadiancePrismCombat.canUse(player)
-                        && StellarManaHandler.availableGlimmer(player) < RadiancePrismCombat.BEAM_COST) {
+                        && StellarManaHandler.availableGlimmer(player) + 1.0E-6 < RadiancePrismCombat.beamCost()) {
                     ClientSoundsAA.playInsufficient();
                 } else {
                     client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
@@ -148,7 +148,7 @@ public final class RadiancePrismInputHandler {
     private static void requestShot(LocalPlayer player) {
         if (player.tickCount < nextShot || !player.isAlive() || player.isSpectator() || player.isUsingItem()
                 || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !RadiancePrismCombat.canUse(player)) return;
-        if (StellarManaHandler.availableGlimmer(player) < RadiancePrismCombat.BOLT_COST) {
+        if (StellarManaHandler.availableGlimmer(player) + 1.0E-6 < RadiancePrismCombat.boltCost()) {
             ClientSoundsAA.playInsufficient();
             return;
         }

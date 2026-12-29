@@ -1,13 +1,13 @@
 package com.fly.astraladdon.common.item;
 
 import com.fly.astraladdon.common.lib.ItemsAA;
+import com.fly.astraladdon.common.util.CuriosHelperAA;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import top.theillusivec4.curios.api.CuriosApi;
 
 import java.util.List;
 
@@ -17,17 +17,7 @@ public final class CelestialMantleItem extends Item {
     }
 
     public static boolean isEquipped(ServerPlayer player) {
-        var inventoryOpt = CuriosApi.getCuriosInventory(player);
-        if (inventoryOpt.isEmpty()) return false;
-        var handlerOpt = inventoryOpt.get().getStacksHandler("back");
-        if (handlerOpt.isEmpty()) return false;
-        var stacks = handlerOpt.get().getStacks();
-        for (int i = 0, slots = stacks.getSlots(); i < slots; i++) {
-            if (stacks.getStackInSlot(i).is(ItemsAA.CELESTIAL_MANTLE)) {
-                return true;
-            }
-        }
-        return false;
+        return CuriosHelperAA.isEquipped(player, "back", ItemsAA.CELESTIAL_MANTLE.get());
     }
 
     @Override

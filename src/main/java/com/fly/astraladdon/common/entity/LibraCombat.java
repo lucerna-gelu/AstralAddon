@@ -1,6 +1,7 @@
 package com.fly.astraladdon.common.entity;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.event.handler.StellarManaHandler;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
@@ -54,20 +55,15 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class LibraCombat {
-    public static final int SINGLE_GLIMMER_COST = 35;
     public static final int SINGLE_COOLDOWN_TICKS = 10;
-    public static final double SINGLE_RANGE = 48.0;
     public static final double SINGLE_MAX_ANGLE_RAD = Math.toRadians(12.0);
     public static final int SINGLE_IMPACT_DELAY = 10;
 
     public static final int GRAND_CHARGE_TICKS = 20;
-    public static final double GRAND_RADIUS = 48.0;
     public static final int GRAND_COOLDOWN_TICKS = 20;
     private static final int GRAND_BASE_DELAY = 6;
     private static final int GRAND_STAGGER_TICKS = 3;
 
-    public static final double AFTERLIFE_RADIUS = 24.0;
-    private static final double AFTERLIFE_AGGRO_SCAN_RADIUS = 64.0;
     public static final int AFTERLIFE_IMPACT_DELAY = 8;
     private static final int AFTERLIFE_STAGGER_TICKS = 6;
     private static final int AFTERLIFE_SCAN_INTERVAL = 4;
@@ -78,6 +74,22 @@ public final class LibraCombat {
     private static final Map<ServerLevel, List<PendingJudgment>> PENDING = new HashMap<>();
 
     private LibraCombat() {}
+
+    public static double singleGlimmerCost() {
+        return ModConfigAA.libraSingleGlimmerCost();
+    }
+
+    public static int grandStarCost() {
+        return ModConfigAA.libraGrandStarCost();
+    }
+
+    public static double castRange() {
+        return ModConfigAA.libraCastRange();
+    }
+
+    public static double afterlifeRange() {
+        return ModConfigAA.libraAfterlifeRange();
+    }
 
     public static boolean canUse(Player player) {
         return StellarMana.canUseEquipment(player);
@@ -182,7 +194,7 @@ public final class LibraCombat {
             return;
         }
 
-        if (!StellarManaHandler.spend(player, SINGLE_GLIMMER_COST, StellarManaSpendEffect.Style.SCALE_EQUINOX)) {
+        if (!StellarManaHandler.spend(player, singleGlimmerCost(), StellarManaSpendEffect.Style.SCALE_EQUINOX)) {
             SoundsAA.playInsufficient(player);
             return;
         }
@@ -209,7 +221,7 @@ public final class LibraCombat {
         ServerLevel level = player.serverLevel();
         CastState cast = player.getData(AttachmentsAA.LIBRA_CAST);
         if (level.getGameTime() < cast.nextGrandTick) return false;
-        if (!StellarManaHandler.hasStars(player, 1)) {
+        if (!StellarManaHandler.hasStars(player, grandStarCost())) {
             SoundsAA.playInsufficient(player);
             return false;
         }
@@ -217,7 +229,7 @@ public final class LibraCombat {
         cast.grandCompleted = false;
         cast.grandTicks = 0;
 
-        List<Integer> debtors = debtorIds(findNearbyDebtors(level, player, GRAND_RADIUS));
+        List<Integer> debtors = debtorIds(findNearbyDebtors(level, player, castRange()));
         SoundsAA.play(level, player.getX(), player.getEyeY(), player.getZ(),
                 SoundsAA.LIBRA_CHARGE, SoundSource.PLAYERS, 0.76F, 0.96F);
         LibraEffect.grandCharge(player.getId(), player.position(), 0, debtors)
@@ -228,18 +240,19 @@ public final class LibraCombat {
     public static void tickGrandChannel(ServerPlayer player) {
         CastState cast = player.getData(AttachmentsAA.LIBRA_CAST);
         if (!cast.grandActive) return;
+        int starCost = grandStarCost();
         if (!player.isAlive() || player.isSpectator()
                 || player.getUsedItemHand() != InteractionHand.MAIN_HAND
                 || !player.getMainHandItem().is(ItemsAA.LIBRA)
                 || !canUse(player)
-                || !StellarManaHandler.hasStars(player, 1)) {
+                || !StellarManaHandler.hasStars(player, starCost)) {
             player.stopUsingItem();
             return;
         }
 
         ServerLevel level = player.serverLevel();
         cast.grandTicks++;
-        List<LivingEntity> debtors = findNearbyDebtors(level, player, GRAND_RADIUS);
+        List<LivingEntity> debtors = findNearbyDebtors(level, player, castRange());
 
         if (cast.grandTicks >= GRAND_CHARGE_TICKS) {
             cast.grandActive = false;
@@ -253,7 +266,7 @@ public final class LibraCombat {
                 player.stopUsingItem();
                 return;
             }
-            if (!StellarManaHandler.spendStars(player, 1, StellarManaSpendEffect.Style.STAR_EQUINOX)) {
+            if (!StellarManaHandler.spendStars(player, starCost, StellarManaSpendEffect.Style.STAR_EQUINOX)) {
                 SoundsAA.playInsufficient(player);
                 LibraEffect.grandEnd(player.getId(), player.position())
                         .sendToNearby(level, player.blockPosition());
@@ -303,6 +316,8 @@ public final class LibraCombat {
     public static void endGrandChannel(ServerPlayer player) {
         CastState cast = player.getData(AttachmentsAA.LIBRA_CAST);
         if (cast.grandActive && !cast.grandCompleted) {
+            SoundsAA.play(player.serverLevel(), player.getX(), player.getEyeY(), player.getZ(),
+                    SoundsAA.LIBRA_CHARGE_CANCEL, SoundSource.PLAYERS, 0.50F, 1.0F);
             LibraEffect.grandEnd(player.getId(), player.position())
                     .sendToNearby(player.serverLevel(), player.blockPosition());
         }
@@ -335,8 +350,10 @@ public final class LibraCombat {
     }
 
     private static void scanAfterlifeTargets(ServerLevel level, ServerPlayer player, LibraDebt state) {
-        double closeSqr = AFTERLIFE_RADIUS * AFTERLIFE_RADIUS;
-        AABB scanBounds = player.getBoundingBox().inflate(AFTERLIFE_AGGRO_SCAN_RADIUS);
+        double closeRadius = afterlifeRange();
+        double closeSqr = closeRadius * closeRadius;
+        double scanRadius = Math.max(64.0, closeRadius);
+        AABB scanBounds = player.getBoundingBox().inflate(scanRadius);
         LivingEntity best = null;
         double bestDistSqr = Double.MAX_VALUE;
 
@@ -408,15 +425,22 @@ public final class LibraCombat {
         if (queue == null || queue.isEmpty()) return;
 
         long now = level.getGameTime();
+        List<PendingJudgment> ready = null;
         Iterator<PendingJudgment> it = queue.iterator();
         while (it.hasNext()) {
             PendingJudgment job = it.next();
             if (now < job.executeAt) continue;
             it.remove();
-            executeJudgment(level, job);
+            if (ready == null) ready = new ArrayList<>();
+            ready.add(job);
         }
         if (queue.isEmpty()) {
             PENDING.remove(level);
+        }
+        if (ready != null) {
+            for (PendingJudgment job : ready) {
+                executeJudgment(level, job);
+            }
         }
     }
 
@@ -469,6 +493,7 @@ public final class LibraCombat {
         DamageSource fateSource = DamageTypesAA.source(level, DamageTypesAA.LIBRA_FATE, owner);
 
         if (target instanceof Player victim) {
+            if (victim.isCreative() || victim.isSpectator() || victim.isInvulnerableTo(fateSource)) return;
             if (owner != null && !owner.canHarmPlayer(victim)) return;
             // Strictly NEVER reduce another player's max health; settle unmitigable current health damage only.
             float amount = (float) Math.max(0.01D, victim.getMaxHealth() * payRatio);
@@ -586,10 +611,11 @@ public final class LibraCombat {
     @Nullable
     public static LivingEntity findCursorTarget(Player player, boolean preferDebtors) {
         Level level = player.level();
+        double range = castRange();
         Vec3 eye = player.getEyePosition(1F);
         Vec3 look = player.getViewVector(1F).normalize();
-        Vec3 rayEnd = eye.add(look.scale(SINGLE_RANGE));
-        double pad = SINGLE_RANGE * Math.sin(SINGLE_MAX_ANGLE_RAD) + 4.0;
+        Vec3 rayEnd = eye.add(look.scale(range));
+        double pad = range * Math.sin(SINGLE_MAX_ANGLE_RAD) + 4.0;
         AABB searchBounds = new AABB(eye, rayEnd).inflate(pad);
         LibraDebt debtState = player.getExistingDataOrNull(AttachmentsAA.LIBRA_DEBT);
 
@@ -604,7 +630,7 @@ public final class LibraCombat {
             if (candidate == null || !seen.add(candidate.getUUID()) || !RainySeasonCombat.canHit(player, candidate)) {
                 continue;
             }
-            double score = cursorScore(level, player, eye, look, rayEnd, candidate);
+            double score = cursorScore(level, player, eye, look, rayEnd, range, candidate);
             if (score >= Double.MAX_VALUE) continue;
 
             if (score < bestAnyScore) {
@@ -622,18 +648,19 @@ public final class LibraCombat {
 
     public static boolean isValidSingleTarget(Player player, LivingEntity target) {
         if (!RainySeasonCombat.canHit(player, target)) return false;
+        double range = castRange();
         Vec3 eye = player.getEyePosition(1F);
         Vec3 look = player.getViewVector(1F).normalize();
-        Vec3 rayEnd = eye.add(look.scale(SINGLE_RANGE));
-        return cursorScore(player.level(), player, eye, look, rayEnd, target) < Double.MAX_VALUE;
+        Vec3 rayEnd = eye.add(look.scale(range));
+        return cursorScore(player.level(), player, eye, look, rayEnd, range, target) < Double.MAX_VALUE;
     }
 
     private static double cursorScore(Level level, Player player, Vec3 eye, Vec3 look, Vec3 rayEnd,
-                                      LivingEntity candidate) {
+                                      double maxRange, LivingEntity candidate) {
         Vec3 center = candidate.getBoundingBox().getCenter();
         Vec3 offset = center.subtract(eye);
         double dist = offset.length();
-        if (dist > SINGLE_RANGE || dist < 1.0E-4) return Double.MAX_VALUE;
+        if (dist > maxRange || dist < 1.0E-4) return Double.MAX_VALUE;
 
         var box = candidate.getBoundingBox().inflate(0.35);
         boolean directClip = box.contains(eye) || box.clip(eye, rayEnd).isPresent();

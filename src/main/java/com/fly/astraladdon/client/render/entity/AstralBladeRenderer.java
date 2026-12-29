@@ -54,6 +54,19 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
                     .blockAtlasTexture().enableOverlay().disableDepth().disableDepthMask().disableCull()
                     .blend(Blending.ALPHA).build());
 
+    private static final RenderType STAR_RING = RenderType.create(AstralAddon.key("blade_sovereign_ring").toString(),
+            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 2048, false, false,
+            RenderTypeBuilder.builder()
+                    .shader(RenderStateShard.POSITION_COLOR_SHADER)
+                    .disableTexture().disableDepthMask().disableCull()
+                    .blend(Blending.ADDITIVE_ALPHA).particleShaderTarget().build());
+
+    private static final int OCCLUDED_DARK_RGB = 0x7E52FF;
+    private static final int WHITE_EDGE_RGB = 0xFFF2C8;
+    private static final int DARK_EDGE_RGB = 0x7A3CFF;
+    private static final int WHITE_RING_RGB = 0xFFE8A8;
+    private static final int DARK_RING_RGB = 0x8F5BFF;
+
     private static final RandomSource QUAD_RANDOM = RandomSource.create(0);
     private static final Quaternionf SCRATCH_ROT = new Quaternionf();
     private static final Quaternionf IDLE_ROT = new Quaternionf();
@@ -71,11 +84,15 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
 
     public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
         event.registerRenderBuffer(PHASE_OCCLUDED);
+        event.registerRenderBuffer(STAR_RING);
     }
 
     @Override
     public void render(AstralBladeEntity blade, float yaw, float partialTick, PoseStack poses,
                        MultiBufferSource buffers, int packedLight) {
+        if (blade.isVoidHidden()) {
+            return;
+        }
         float time = blade.tickCount + partialTick;
         var ritual = blade.activeAttunement();
         VisualState visual = updateVisualState(blade, ritual == null && !blade.isEcho() && !blade.isRecalled() && blade.isStriking(),
@@ -94,37 +111,56 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
             applyFlightAndOrbitPose(poses, blade, visual, partialTick, time);
         }
 
+        boolean echo = blade.isEcho();
+        boolean darkTwin = blade.isDarkTwin();
+        boolean sovereignWhite = blade.isSovereign() && !darkTwin;
+        if (!echo && ritual == null && (sovereignWhite || darkTwin)) {
+            drawSovereignRing(poses, buffers, time, darkTwin, strikeBlend);
+        }
+
         swordPose(poses);
         BakedModel glowModel = models.getModel(CustomModelsAA.ASTRAL_BLADE_GLOW);
         if (ritual == null && isOccluded(blade, visual)) {
             boolean lucerna = blade.hasVisualAttunement(BladeAttunement.LUCERNA);
-            int phaseColor = lucerna ? BladeEffects.rgb(BladeAttunement.LUCERNA) : OCCLUDED_WHITE_RGB;
+            int phaseColor = darkTwin ? OCCLUDED_DARK_RGB
+                    : lucerna ? BladeEffects.rgb(BladeAttunement.LUCERNA) : OCCLUDED_WHITE_RGB;
             float opacity = lucerna
-                    ? (blade.isEcho() ? 0.43F : Mth.lerp(strikeBlend, 0.58F, 0.72F))
-                    : (blade.isEcho() ? 0.36F : Mth.lerp(strikeBlend, 0.48F, 0.64F));
+                    ? (echo ? 0.43F : Mth.lerp(strikeBlend, 0.58F, 0.72F))
+                    : (echo ? 0.36F : Mth.lerp(strikeBlend, 0.48F, 0.64F));
             draw(poses, buffers, glowModel, PHASE_OCCLUDED, phaseColor, opacity);
             poses.popPose();
             super.render(blade, yaw, partialTick, poses, buffers, packedLight);
             return;
         }
 
-        boolean echo = blade.isEcho();
-        draw(poses, buffers, models.getModel(CustomModelsAA.ASTRAL_BLADE),
+        BakedModel baseModel = models.getModel(darkTwin ? CustomModelsAA.ASTRAL_BLADE_DARK
+                : sovereignWhite ? CustomModelsAA.ASTRAL_BLADE_WHITE : CustomModelsAA.ASTRAL_BLADE);
+        draw(poses, buffers, baseModel,
                 echo ? Sheets.translucentCullBlockSheet() : Sheets.cutoutBlockSheet(),
-                0xFFFFFF, echo ? 0.45F : 1.0F);
+                0xFFFFFF, echo ? (darkTwin ? 0.52F : 0.45F) : 1.0F);
         if (echo) {
-            glow(poses, buffers, glowModel, BladeEffects.rgb(BladeAttunement.PELOTRIO), 0.53F, 1.03F);
+            int echoGlow = darkTwin ? 0x9E42FF : BladeEffects.rgb(BladeAttunement.PELOTRIO);
+            glow(poses, buffers, glowModel, echoGlow, 0.53F, 1.03F);
         }
         if (ritual != null) {
             float progress = ritual.progress(partialTick);
             float strength = progress * (0.66F + 0.09F * Mth.sin(time * 0.19F)) + 0.20F * progress * progress;
             glow(poses, buffers, glowModel, ritual.getConstellation().getConstellationColor().getColor() & 0xFFFFFF,
                     strength, 1.055F);
-        } else if (blade.hasVisualAttunement(BladeAttunement.DISCIDIA)) {
-            float intensity = echo ? (blade.isStriking() ? 0.84F : 0.26F) * 0.7F
-                    : Mth.lerp(strikeBlend, 0.26F, 0.84F);
-            glow(poses, buffers, models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
-                    BladeEffects.rgb(BladeAttunement.DISCIDIA), intensity, 1.055F);
+        } else {
+            if (darkTwin && !echo) {
+                glow(poses, buffers, models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
+                        DARK_EDGE_RGB, Mth.lerp(strikeBlend, 0.40F, 0.72F), 1.052F);
+            } else if (sovereignWhite && !echo) {
+                glow(poses, buffers, models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
+                        WHITE_EDGE_RGB, Mth.lerp(strikeBlend, 0.38F, 0.54F), 1.045F);
+            }
+            if (blade.hasVisualAttunement(BladeAttunement.DISCIDIA)) {
+                float intensity = echo ? (blade.isStriking() ? 0.84F : 0.26F) * 0.7F
+                        : Mth.lerp(strikeBlend, sovereignWhite || darkTwin ? 0.16F : 0.26F, 0.84F);
+                glow(poses, buffers, models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
+                        BladeEffects.rgb(BladeAttunement.DISCIDIA), intensity, 1.060F);
+            }
         }
         float ward = blade.wardFlash(partialTick);
         if (ward > 0) {
@@ -181,7 +217,8 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         // Compute how strongly the blade is gliding back from combat vs settled in its owner's orbit.
         float targetReturn = 0.0F;
         if (strikeBlend < 0.99F && blade.level().getEntity(blade.visualOwner()) instanceof Player owner) {
-            Vec3 orbitPos = AstralBladeEntity.orbitPoint(owner, blade.orbitBaseY(owner, partialTick), 0);
+            Vec3 orbitPos = AstralBladeEntity.orbitPoint(owner, blade.orbitBaseY(owner, partialTick),
+                    blade.isDarkTwin() ? Math.PI : 0.0);
             double distToOrbit = blade.getPosition(partialTick).distanceTo(orbitPos);
             double speed = visual.smoothedMove.length();
             if (distToOrbit > 0.85 && speed > 0.14) {
@@ -288,6 +325,104 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
                     / (float) (BladeAttunementRecipe.Active.DURATION - BladeAttunementRecipe.Active.SETTLE_END), 0F, 1F);
             poses.mulPose(Axis.YP.rotationDegrees(time * 3.0F + w * w * 240.0F));
         }
+    }
+
+    private static void drawSovereignRing(PoseStack poses, MultiBufferSource buffers, float time,
+                                          boolean darkTwin, float strikeBlend) {
+        poses.pushPose();
+        // Position the miniature celestial halo slightly below the blade center (near the hilt/guard).
+        poses.translate(0.0F, -0.06F, 0.0F);
+        float tilt = darkTwin ? -22.0F : 22.0F;
+        poses.mulPose(Axis.XP.rotationDegrees(tilt));
+        poses.mulPose(Axis.ZP.rotationDegrees(darkTwin ? 16.0F : -16.0F));
+        float rotDeg = (time * (darkTwin ? -5.5F : 5.5F)) % 360.0F;
+        poses.mulPose(Axis.YP.rotationDegrees(rotDeg));
+
+        VertexConsumer verts = buffers.getBuffer(STAR_RING);
+        var matrix = poses.last().pose();
+        int rgb = darkTwin ? DARK_RING_RGB : WHITE_RING_RGB;
+        float r = FastColor.ARGB32.red(rgb) / 255.0F;
+        float g = FastColor.ARGB32.green(rgb) / 255.0F;
+        float b = FastColor.ARGB32.blue(rgb) / 255.0F;
+        float alpha = Mth.lerp(strikeBlend, 0.48F, 0.72F);
+
+        int segments = 16;
+        float innerR = 0.25F;
+        float outerR = 0.285F;
+        for (int i = 0; i < segments; i++) {
+            float a0 = (float) (i * Math.TAU / segments);
+            float a1 = (float) ((i + 1) * Math.TAU / segments);
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            verts.addVertex(matrix, c0 * innerR, 0.0F, s0 * innerR).setColor(r, g, b, alpha);
+            verts.addVertex(matrix, c0 * outerR, 0.0F, s0 * outerR).setColor(r, g, b, alpha * 0.55F);
+            verts.addVertex(matrix, c1 * outerR, 0.0F, s1 * outerR).setColor(r, g, b, alpha * 0.55F);
+            verts.addVertex(matrix, c1 * innerR, 0.0F, s1 * innerR).setColor(r, g, b, alpha);
+        }
+        // Four crisp concave 4-point stars (四角星) orbiting on the cardinal points of the ring.
+        float pipDist = 0.272F;
+        float outerStarR = 0.064F;
+        float coreStarR = 0.036F;
+        float cr = darkTwin ? 0.82F : 1.0F;
+        float cg = darkTwin ? 0.66F : 0.96F;
+        float cb = 1.0F;
+        float starAlpha = Math.min(1.0F, alpha * 1.15F);
+        for (int i = 0; i < 4; i++) {
+            float a = (float) (i * Math.PI * 0.5);
+            float cosA = Mth.cos(a);
+            float sinA = Mth.sin(a);
+            float px = cosA * pipDist;
+            float pz = sinA * pipDist;
+            // Upright 4-point star facing tangentially + crossed horizontal 4-point star so it stays sharp from every angle.
+            drawFourPointStar3D(verts, matrix, px, 0.0F, pz,
+                    -sinA, 0.0F, cosA, 0.0F, 1.0F, 0.0F, outerStarR, cr, cg, cb, starAlpha * 0.72F);
+            drawFourPointStar3D(verts, matrix, px, 0.0F, pz,
+                    -sinA, 0.0F, cosA, 0.0F, 1.0F, 0.0F, coreStarR, 1.0F, 1.0F, 1.0F, starAlpha);
+            drawFourPointStar3D(verts, matrix, px, 0.0F, pz,
+                    cosA, 0.0F, sinA, -sinA, 0.0F, cosA, outerStarR * 0.92F, cr, cg, cb, starAlpha * 0.65F);
+            drawFourPointStar3D(verts, matrix, px, 0.0F, pz,
+                    cosA, 0.0F, sinA, -sinA, 0.0F, cosA, coreStarR * 0.92F, 1.0F, 1.0F, 1.0F, starAlpha * 0.92F);
+        }
+        poses.popPose();
+    }
+
+    /** Draws a true concave 4-point star (四角星) decomposed into 4 symmetric kite quads in the (u, v) plane. */
+    private static void drawFourPointStar3D(VertexConsumer verts, org.joml.Matrix4f matrix,
+                                            float cx, float cy, float cz,
+                                            float ux, float uy, float uz,
+                                            float vx, float vy, float vz,
+                                            float radius, float r, float g, float b, float alpha) {
+        float w = radius * 0.21F;
+        float tipAlpha = alpha * 0.30F;
+        float waistAlpha = alpha * 0.85F;
+
+        float nx = cx + vx * radius, ny = cy + vy * radius, nz = cz + vz * radius;
+        float sx = cx - vx * radius, sy = cy - vy * radius, sz = cz - vz * radius;
+        float ex = cx + ux * radius, ey = cy + uy * radius, ez = cz + uz * radius;
+        float wx = cx - ux * radius, wy = cy - uy * radius, wz = cz - uz * radius;
+
+        float nex = cx + (ux + vx) * w, ney = cy + (uy + vy) * w, nez = cz + (uz + vz) * w;
+        float nwx = cx + (-ux + vx) * w, nwy = cy + (-uy + vy) * w, nwz = cz + (-uz + vz) * w;
+        float swx = cx + (-ux - vx) * w, swy = cy + (-uy - vy) * w, swz = cz + (-uz - vz) * w;
+        float sex = cx + (ux - vx) * w, sey = cy + (uy - vy) * w, sez = cz + (uz - vz) * w;
+
+        // 4 kite quads: center -> left-waist -> sharp needle tip -> right-waist
+        putKite(verts, matrix, cx, cy, cz, nwx, nwy, nwz, nx, ny, nz, nex, ney, nez, r, g, b, alpha, waistAlpha, tipAlpha);
+        putKite(verts, matrix, cx, cy, cz, nex, ney, nez, ex, ey, ez, sex, sey, sez, r, g, b, alpha, waistAlpha, tipAlpha);
+        putKite(verts, matrix, cx, cy, cz, sex, sey, sez, sx, sy, sz, swx, swy, swz, r, g, b, alpha, waistAlpha, tipAlpha);
+        putKite(verts, matrix, cx, cy, cz, swx, swy, swz, wx, wy, wz, nwx, nwy, nwz, r, g, b, alpha, waistAlpha, tipAlpha);
+    }
+
+    private static void putKite(VertexConsumer verts, org.joml.Matrix4f matrix,
+                                float cx, float cy, float cz,
+                                float ax, float ay, float az,
+                                float tx, float ty, float tz,
+                                float bx, float by, float bz,
+                                float r, float g, float b, float cA, float wA, float tA) {
+        verts.addVertex(matrix, cx, cy, cz).setColor(r, g, b, cA);
+        verts.addVertex(matrix, ax, ay, az).setColor(r, g, b, wA);
+        verts.addVertex(matrix, tx, ty, tz).setColor(r, g, b, tA);
+        verts.addVertex(matrix, bx, by, bz).setColor(r, g, b, wA);
     }
 
     private static void swordPose(PoseStack poses) {

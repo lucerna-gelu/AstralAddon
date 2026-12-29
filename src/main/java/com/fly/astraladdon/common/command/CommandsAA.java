@@ -9,14 +9,17 @@ public final class CommandsAA {
     private CommandsAA() {}
 
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        var root = Commands.literal(AstralAddon.MODID)
+        var root = Commands.literal(AstralAddon.MODID);
+
+        var blade = Commands.literal("blade")
                 .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS));
-        var blade = Commands.literal("blade");
         CommandBlade.register(blade);
         root.then(blade);
 
         root.then(CommandStellarMana.mana());
         root.then(Commands.literal("debug")
+                .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(CommandGuidingStar.authorityDebug())
                 .then(CommandBottledStars.debug())
                 .then(CommandCreativeEquipment.debug())
                 .then(CommandGuidingStar.debug())

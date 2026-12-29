@@ -46,21 +46,7 @@ public final class AstralShellEffects {
             boolean fp = localFirstPerson && player == client.player;
             float maxHeight = fp ? Math.max(0.55F, player.getEyeHeight() - 0.36F) : player.getBbHeight() * 0.98F;
 
-            // 1. Two slow, body-hugging upward-drifting starlight streams outlining the silhouette.
-            for (int i = 0; i < 2; i++) {
-                double phase = (now * 0.085 + i * Math.PI);
-                float climb = (float) (((now * 0.024) + i * 0.5) % 1.0);
-                double y = 0.12 + climb * (maxHeight - 0.12);
-                double radius = 0.48 + 0.13 * Mth.sin(climb * Mth.PI);
-                Vec3 pos = player.position().add(Math.cos(phase) * radius, y, Math.sin(phase) * radius);
-                Vec3 motion = new Vec3(-Math.sin(phase) * 0.008, 0.026, Math.cos(phase) * 0.008);
-
-                // Layered halo + crisp core so the shell stays luminous even in bright daylight.
-                mote(pos, motion, ICE_CYAN, 0.21F, 18, fp ? 0.36F : 0.52F);
-                mote(pos, motion, i == 0 ? CORE : PALE_GOLD, 0.115F, 14, fp ? 0.55F : 0.80F);
-            }
-
-            // 2. Continuous rising body-silhouette starlight mist from ankles/torso upward.
+            // 1. Continuous rising body-silhouette starlight mist from ankles/torso upward.
             for (int i = 0; i < 2; i++) {
                 float heightFrac = random.nextFloat();
                 double y = 0.06 + heightFrac * (maxHeight - 0.08);
@@ -83,7 +69,7 @@ public final class AstralShellEffects {
                 mote(pos, motion, color, scale, age, alpha);
             }
 
-            // 3. Flowing starlight wake when moving.
+            // 2. Flowing starlight wake when moving.
             Vec3 vel = player.getDeltaMovement();
             if (vel.horizontalDistanceSqr() > 0.0020 && now % 2 == 0) {
                 double y = 0.18 + random.nextDouble() * (maxHeight - 0.24);

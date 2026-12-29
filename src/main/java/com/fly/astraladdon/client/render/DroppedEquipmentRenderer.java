@@ -237,7 +237,11 @@ public final class DroppedEquipmentRenderer {
         ARROW(0xC5E5FF, 0x6C9DFF, 0.26, 0.91F, 0.135F),
         STARHAVEN(0x9CE8FF, 0xF2D98D, 0.35, 0.44F, 0.088F),
         ANKH(0x6BF2BE, 0x7CE6FF, 0.35, 0.42F, 0.092F),
-        LIBRA(0xF2D27A, 0xDCEEFF, 0.36, 0.36F, 0.088F);
+        LIBRA(0xF2D27A, 0xDCEEFF, 0.36, 0.36F, 0.088F),
+        GUIDING_STAR(0xF7E39A, 0x8FE3FF, 0.36, 0.34F, 0.092F);
+
+        private static final java.util.Map<Item, Style> REGISTRY = new java.util.IdentityHashMap<>();
+        private static boolean defaultsRegistered;
 
         private final int primary;
         private final int secondary;
@@ -253,19 +257,32 @@ public final class DroppedEquipmentRenderer {
             this.speed = speed;
         }
 
+        public static void register(Item item, Style style) {
+            if (item != null && style != null) {
+                REGISTRY.put(item, style);
+            }
+        }
+
+        private static void ensureDefaults() {
+            if (defaultsRegistered) return;
+            defaultsRegistered = true;
+            REGISTRY.putIfAbsent(ItemsAA.ASTRAL_SHELL.get(), SHELL);
+            REGISTRY.putIfAbsent(ItemsAA.RAINY_SEASON.get(), RAIN);
+            REGISTRY.putIfAbsent(ItemsAA.RADIANCE_PRISM.get(), PRISM);
+            REGISTRY.putIfAbsent(ItemsAA.CELESTIAL_MANTLE.get(), GOSSAMER);
+            REGISTRY.putIfAbsent(ItemsAA.NIGHT_HUNTER_CROWN.get(), CROWN);
+            REGISTRY.putIfAbsent(ItemsAA.BOTTLED_STARS.get(), BOTTLE);
+            REGISTRY.putIfAbsent(ItemsAA.STARLIGHT_ARROW.get(), ARROW);
+            REGISTRY.putIfAbsent(ItemsAA.WHERE_STARS_RETURN.get(), STARHAVEN);
+            REGISTRY.putIfAbsent(ItemsAA.STARBLESSED_ANKH.get(), ANKH);
+            REGISTRY.putIfAbsent(ItemsAA.LIBRA.get(), LIBRA);
+            REGISTRY.putIfAbsent(ItemsAA.GUIDING_STAR.get(), GUIDING_STAR);
+        }
+
         @Nullable
         public static Style forItem(Item item) {
-            if (item == ItemsAA.ASTRAL_SHELL.get()) return SHELL;
-            if (item == ItemsAA.RAINY_SEASON.get()) return RAIN;
-            if (item == ItemsAA.RADIANCE_PRISM.get()) return PRISM;
-            if (item == ItemsAA.CELESTIAL_MANTLE.get()) return GOSSAMER;
-            if (item == ItemsAA.NIGHT_HUNTER_CROWN.get()) return CROWN;
-            if (item == ItemsAA.BOTTLED_STARS.get()) return BOTTLE;
-            if (item == ItemsAA.STARLIGHT_ARROW.get()) return ARROW;
-            if (item == ItemsAA.WHERE_STARS_RETURN.get()) return STARHAVEN;
-            if (item == ItemsAA.STARBLESSED_ANKH.get()) return ANKH;
-            if (item == ItemsAA.LIBRA.get()) return LIBRA;
-            return null;
+            ensureDefaults();
+            return REGISTRY.get(item);
         }
     }
 }

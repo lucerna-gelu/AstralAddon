@@ -2,6 +2,7 @@ package com.fly.astraladdon.client.event.handler;
 
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
+import com.fly.astraladdon.common.guidingstar.Sovereign;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.network.BladeRecallPacket;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -32,6 +33,14 @@ public final class BladeInputHandler {
 
     private BladeInputHandler() {}
 
+    public static void clear() {
+        attackHeld = false;
+        useHeld = false;
+        recallHeld = false;
+        nextRecallRefresh = 0;
+        recallPlayer = null;
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
         if (!event.isAttack() && !event.isUseItem()) return;
@@ -58,11 +67,13 @@ public final class BladeInputHandler {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         var client = Minecraft.getInstance();
+        if (client.level != null) Sovereign.refreshSky(client.level);
         if (client.player == null || !client.options.keyAttack.isDown()) attackHeld = false;
         if (client.player == null || !client.options.keyUse.isDown()) useHeld = false;
         if (client.player != recallPlayer) {
             recallPlayer = client.player;
             recallHeld = false;
+            nextRecallRefresh = 0;
         }
         if (recallPlayer == null || client.getConnection() == null) return;
         boolean held = client.screen == null && client.isWindowActive() && recallPlayer.isAlive()

@@ -12,7 +12,7 @@ import java.util.Map;
  * Read-only accessor into Astral Sorcery's active Starlight Transmission Chains so the
  * Stage-2 Dimmed Star can detect simultaneous Focus Crystal beams from the 5 Bright Constellations.
  */
-@Mixin(StarlightTransmissionLevelHandler.class)
+@Mixin(value = StarlightTransmissionLevelHandler.class, remap = false)
 public interface StarlightTransmissionHandlerAccessor {
     @Accessor("sourceChains")
     Map<TransmissionSourceNode, StarlightTransmissionChain> astraladdon$getSourceChains();

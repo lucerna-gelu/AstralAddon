@@ -27,7 +27,7 @@ public record GuidingStarSyncPacket(
         long phaseTick,
         int maxUnlockedNode,
         int guidingStarNode,
-        int backBarrierNode,
+        int minActiveNode,
         boolean courtyardUnlocked,
         long courtyardUnlockTick,
         String whisperKey,
@@ -35,6 +35,7 @@ public record GuidingStarSyncPacket(
         int wishPrimaryRgb,
         int wishSecondaryRgb,
         int wishCoreRgb,
+        int wishMotifOrdinal,
         int offeringEntityId,
         double offeringStartX,
         double offeringStartY,
@@ -49,8 +50,8 @@ public record GuidingStarSyncPacket(
     public static GuidingStarSyncPacket inactive(int ownerId) {
         WishEffectPalette def = WishEffectPalette.DEFAULT;
         return new GuidingStarSyncPacket(false, ownerId, 0, 0, 0, 0, 0L, 0, 0L, 0L,
-                0, 0, -1, false, -1L, "", -1000L,
-                def.primaryRgb(), def.secondaryRgb(), def.coreRgb(),
+                0, 0, 0, false, -1L, "", -1000L,
+                def.primaryRgb(), def.secondaryRgb(), def.coreRgb(), def.whisperMotif().ordinal(),
                 -1, 0, 0, 0, -1);
     }
 
@@ -68,7 +69,7 @@ public record GuidingStarSyncPacket(
         buf.writeVarLong(p.phaseTick);
         buf.writeVarInt(p.maxUnlockedNode);
         buf.writeVarInt(p.guidingStarNode);
-        buf.writeVarInt(p.backBarrierNode);
+        buf.writeVarInt(p.minActiveNode);
         buf.writeBoolean(p.courtyardUnlocked);
         buf.writeVarLong(p.courtyardUnlockTick);
         buf.writeUtf(p.whisperKey, 128);
@@ -76,6 +77,7 @@ public record GuidingStarSyncPacket(
         buf.writeInt(p.wishPrimaryRgb);
         buf.writeInt(p.wishSecondaryRgb);
         buf.writeInt(p.wishCoreRgb);
+        buf.writeByte(p.wishMotifOrdinal);
         buf.writeVarInt(p.offeringEntityId);
         buf.writeDouble(p.offeringStartX);
         buf.writeDouble(p.offeringStartY);
@@ -108,6 +110,7 @@ public record GuidingStarSyncPacket(
                 buf.readInt(),
                 buf.readInt(),
                 buf.readInt(),
+                buf.readByte(),
                 buf.readVarInt(),
                 buf.readDouble(),
                 buf.readDouble(),
@@ -127,7 +130,8 @@ public record GuidingStarSyncPacket(
     }
 
     public WishEffectPalette buildWishPalette() {
-        return WishEffectPalette.of(wishPrimaryRgb, wishSecondaryRgb, wishCoreRgb);
+        return WishEffectPalette.of(wishPrimaryRgb, wishSecondaryRgb, wishCoreRgb,
+                WishEffectPalette.WhisperMotif.byOrdinal(wishMotifOrdinal));
     }
 
     @Override

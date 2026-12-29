@@ -43,6 +43,8 @@ public final class BladeStrikeTrail {
     private static final double INNER_HALF_WIDTH = 0.022;
     private static final int DEFAULT_TINT = 0xE6F0FF;
     private static final int CORE_WHITE = 0xFFFFFF;
+    private static final int DARK_DEFAULT_TINT = 0x3D4678;
+    private static final int DARK_CORE_TINT = 0x99A6D9;
     private static final float PULSE_HOLD_TICKS = 8.0F;
     private static final float PULSE_FADE_TICKS = 8.0F;
     private static final long PULSE_TOTAL_TICKS = (long) (PULSE_HOLD_TICKS + PULSE_FADE_TICKS);
@@ -111,6 +113,19 @@ public final class BladeStrikeTrail {
         useLevel(null);
     }
 
+    public static void breakTrail(int bladeId) {
+        if (bladeId < 0) {
+            return;
+        }
+        Ribbon existing = RIBBONS.remove(bladeId);
+        if (existing != null) {
+            existing.active = false;
+            if (existing.points.size() >= 2 && FADING_RIBBONS.size() < 48) {
+                FADING_RIBBONS.add(existing);
+            }
+        }
+    }
+
     public static void pulse(int bladeId, BladeAttunement star) {
         if (bladeId < 0 || !ENABLED_ATTUNEMENT[star.ordinal()]) {
             return;
@@ -171,6 +186,7 @@ public final class BladeStrikeTrail {
             }
             ribbon = new Ribbon(echo, start);
             ribbon.echo = true;
+            ribbon.darkTwin = echo.isDarkTwin();
             RIBBONS.put(echoId, ribbon);
         }
         ribbon.finishAtImpact(impactPos, trailTick);
@@ -185,7 +201,7 @@ public final class BladeStrikeTrail {
         if (existing != null && existing.finishedAtImpact) {
             return;
         }
-        if (!blade.isStriking() || blade.isRecalled() || blade.isAttuning()) {
+        if (!blade.isStriking() || blade.isRecalled() || blade.isAttuning() || blade.isVoidHidden()) {
             if (existing != null) {
                 existing.active = false;
             }
@@ -206,6 +222,7 @@ public final class BladeStrikeTrail {
         }
         ribbon.active = true;
         ribbon.echo = blade.isEcho();
+        ribbon.darkTwin = blade.isDarkTwin();
         // Only append trail geometry when the blade center actually moved so in-place turns don't knot around the hilt.
         if (previous.distanceToSqr(current) > 0.0025) {
             ribbon.sample(previous.subtract(currLook.scale(HILT_BACK_OFFSET)), currHilt, trailTick);
@@ -354,6 +371,12 @@ public final class BladeStrikeTrail {
 
         double widthScale = ribbon.echo ? 0.72 : (1.0 + 0.22 * maxWeight);
         float alphaScale = ribbon.echo ? 0.82F : (1.0F + 0.18F * maxWeight);
+        if (ribbon.darkTwin && !ribbon.echo && bandCount == 0) {
+            // Keep Dark Sword's un-pulsed default ribbon moody instead of additive-blooming back to white.
+            alphaScale *= 0.82F;
+        }
+        int baseOuterRgb = ribbon.darkTwin ? DARK_DEFAULT_TINT : DEFAULT_TINT;
+        int baseCoreRgb = ribbon.darkTwin ? DARK_CORE_TINT : CORE_WHITE;
 
         Vec3 previous = curve.getFirst();
         Vec3 previousSide = ribbonSide(previous, curve.get(1).subtract(previous), right);
@@ -377,8 +400,8 @@ public final class BladeStrikeTrail {
             total += used;
             float endT = (float) Math.max(0.0, 1.0 - total / maxLen);
 
-            int outerHeadColor = sampleBandColor(DEFAULT_TINT, bandOuter, bandWeight, bandCount, startT, 1.0F, ribbon.echo);
-            int outerTailColor = sampleBandColor(DEFAULT_TINT, bandOuter, bandWeight, bandCount, endT, 1.0F, ribbon.echo);
+            int outerHeadColor = sampleBandColor(baseOuterRgb, bandOuter, bandWeight, bandCount, startT, 1.0F, ribbon.echo);
+            int outerTailColor = sampleBandColor(baseOuterRgb, bandOuter, bandWeight, bandCount, endT, 1.0F, ribbon.echo);
             double wStart = OUTER_HALF_WIDTH * widthScale * Math.pow(startT, 0.78);
             double wEnd = OUTER_HALF_WIDTH * widthScale * Math.pow(endT, 0.78);
             float aStart = Math.min(1.0F, outerAlphaScale * alphaScale * opacity * (float) Math.pow(startT, 0.90));
@@ -389,8 +412,8 @@ public final class BladeStrikeTrail {
             float coreStart = Math.max(0F, (startT - 0.18F) / 0.82F);
             float coreEnd = Math.max(0F, (endT - 0.18F) / 0.82F);
             if (coreStart > 0.001F || coreEnd > 0.001F) {
-                int coreHeadColor = sampleBandColor(CORE_WHITE, bandCore, bandWeight, bandCount, startT, 0.85F, ribbon.echo);
-                int coreTailColor = sampleBandColor(CORE_WHITE, bandCore, bandWeight, bandCount, endT, 0.85F, ribbon.echo);
+                int coreHeadColor = sampleBandColor(baseCoreRgb, bandCore, bandWeight, bandCount, startT, 0.85F, ribbon.echo);
+                int coreTailColor = sampleBandColor(baseCoreRgb, bandCore, bandWeight, bandCount, endT, 0.85F, ribbon.echo);
                 double iwStart = INNER_HALF_WIDTH * widthScale * coreStart * coreStart;
                 double iwEnd = INNER_HALF_WIDTH * widthScale * coreEnd * coreEnd;
                 gradientStrip(vertices, previous, tail, previousSide.scale(iwStart), side.scale(iwEnd),
@@ -506,10 +529,12 @@ public final class BladeStrikeTrail {
         private long lastStrikeTick;
         private boolean active;
         private boolean echo;
+        private boolean darkTwin;
         private boolean finishedAtImpact;
 
         private Ribbon(AstralBladeEntity blade, Vec3 start) {
             this.blade = blade;
+            this.darkTwin = blade.isDarkTwin();
             this.points.addLast(start);
             this.lastStrikeTick = trailTick;
         }

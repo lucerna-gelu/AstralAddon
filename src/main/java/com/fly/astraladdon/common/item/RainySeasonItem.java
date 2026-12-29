@@ -33,7 +33,7 @@ public final class RainySeasonItem extends Item {
             if (!RainySeasonCombat.beginLockChannel(serverPlayer)) {
                 return InteractionResultHolder.fail(stack);
             }
-        } else if (!StellarManaHandler.hasStars(player, 1)) {
+        } else if (!StellarManaHandler.hasStars(player, RainySeasonCombat.meteorStarCost())) {
             return InteractionResultHolder.fail(stack);
         }
         player.startUsingItem(hand);

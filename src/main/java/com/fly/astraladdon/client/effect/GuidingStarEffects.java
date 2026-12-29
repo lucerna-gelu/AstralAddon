@@ -20,9 +20,7 @@ import hellfirepvp.astralsorcery.client.effect.function.FXColorFunction;
 import hellfirepvp.astralsorcery.client.effect.function.FXPersistenceFunction;
 import hellfirepvp.astralsorcery.client.lib.EffectTemplatesAS;
 import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
-import hellfirepvp.astralsorcery.client.sound.PlayableSoundInstance;
 import hellfirepvp.astralsorcery.client.util.Blending;
-import hellfirepvp.astralsorcery.common.lib.SoundsAS;
 import hellfirepvp.astralsorcery.common.util.data.ColorWrapper;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
 import net.minecraft.client.Camera;
@@ -45,6 +43,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -53,11 +52,8 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Renders the Guiding Star stairway & 17x17 Astral Courtyard strictly on an integer 1.0-block /
- * 0.5-slab voxel grid using Astral Sorcery's native 16x16 white marble & 3D pillar models
- * ({@code pillar.json}, {@code pillar_bottom.json}, {@code pillar_top.json}) at exact 1:1 pixel
- * scale: zero texture scaling, zero border cropping, zero transparent pillar corner artifacts,
- * zero gaps, and natural connected-block seams throughout.
+ * Renders the Guiding Star stairway and 25x25 Astral Courtyard on an integer 1.0-block / 0.5-slab
+ * voxel grid using Astral Sorcery's marble and pillar models at 1:1 pixel scale.
  */
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
 public final class GuidingStarEffects {
@@ -67,6 +63,7 @@ public final class GuidingStarEffects {
     private static final ResourceLocation TEX_MARBLE_CHISELED = asBlock("marble_chiseled.png");
     private static final ResourceLocation TEX_MARBLE_ENGRAVED = asBlock("marble_engraved.png");
     private static final ResourceLocation TEX_MARBLE_RUNED = asBlock("marble_runed.png");
+    private static final ResourceLocation TEX_SOOTY_MARBLE_RAW = asBlock("sooty_marble_raw.png");
     private static final ResourceLocation TEX_PILLAR_MID = asBlock("marble_pillar.png");
     private static final ResourceLocation TEX_PILLAR_BOT = asBlock("marble_pillar_bottom.png");
     private static final ResourceLocation TEX_PILLAR_TOP = asBlock("marble_pillar_top.png");
@@ -104,6 +101,7 @@ public final class GuidingStarEffects {
     private static final RenderType MARBLE_CHISELED = solidVoxelType("guiding_marble_chiseled", TEX_MARBLE_CHISELED);
     private static final RenderType MARBLE_ENGRAVED = solidVoxelType("guiding_marble_engraved", TEX_MARBLE_ENGRAVED);
     private static final RenderType MARBLE_RUNED = solidVoxelType("guiding_marble_runed", TEX_MARBLE_RUNED);
+    private static final RenderType SOOTY_MARBLE_RAW = solidVoxelType("guiding_sooty_marble_raw", TEX_SOOTY_MARBLE_RAW);
     private static final RenderType PILLAR_MID = solidVoxelType("guiding_pillar_mid", TEX_PILLAR_MID);
     private static final RenderType PILLAR_BOT = solidVoxelType("guiding_pillar_bot", TEX_PILLAR_BOT);
     private static final RenderType PILLAR_TOP = solidVoxelType("guiding_pillar_top", TEX_PILLAR_TOP);
@@ -136,7 +134,17 @@ public final class GuidingStarEffects {
                     .blend(Blending.ALPHA)
                     .build());
 
-    private static final RenderType STARLIGHT_STARS = RenderType.create(
+    private static final RenderType ASTRAL_DOME_OPAQUE = RenderType.create(
+            AstralAddon.key("guiding_astral_dome_opaque").toString(),
+            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 16384, false, false,
+            RenderTypeBuilder.builder()
+                    .shader(RenderStateShard.POSITION_COLOR_SHADER)
+                    .disableTexture()
+                    .disableCull()
+                    .blend(Blending.ALPHA)
+                    .build());
+
+    static final RenderType STARLIGHT_STARS = RenderType.create(
             AstralAddon.key("guiding_starlight_stars").toString(),
             DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 16384, false, false,
             RenderTypeBuilder.builder()
@@ -148,7 +156,7 @@ public final class GuidingStarEffects {
                     .particleShaderTarget()
                     .build());
 
-    private static final RenderType STARLIGHT_RIBBONS = RenderType.create(
+    static final RenderType STARLIGHT_RIBBONS = RenderType.create(
             AstralAddon.key("guiding_starlight_ribbons").toString(),
             DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 32768, false, false,
             RenderTypeBuilder.builder()
@@ -160,8 +168,8 @@ public final class GuidingStarEffects {
                     .particleShaderTarget()
                     .build());
 
-    private static final int DOME_STAR_COUNT = 1400;
-    private static final double DOME_RADIUS = 29.5;
+    private static final int DOME_STAR_COUNT = 1600;
+    private static final double DOME_RADIUS = GuidingStarGeometry.DOME_RADIUS;
     private static final DomeStar[] DOME_STARS = buildDomeStars();
     private static final int DOME_LAT = 16;
     private static final int DOME_LON = 32;
@@ -195,6 +203,7 @@ public final class GuidingStarEffects {
         event.registerRenderBuffer(MARBLE_CHISELED);
         event.registerRenderBuffer(MARBLE_ENGRAVED);
         event.registerRenderBuffer(MARBLE_RUNED);
+        event.registerRenderBuffer(SOOTY_MARBLE_RAW);
         event.registerRenderBuffer(PILLAR_MID);
         event.registerRenderBuffer(PILLAR_BOT);
         event.registerRenderBuffer(PILLAR_TOP);
@@ -205,11 +214,14 @@ public final class GuidingStarEffects {
         event.registerRenderBuffer(BALUSTRADE_ELBOW);
         event.registerRenderBuffer(LIQUID_STARLIGHT);
         event.registerRenderBuffer(ASTRAL_DOME);
+        event.registerRenderBuffer(ASTRAL_DOME_OPAQUE);
         event.registerRenderBuffer(STARLIGHT_STARS);
         event.registerRenderBuffer(STARLIGHT_RIBBONS);
+        CoronationEffects.registerRenderBuffers(event);
     }
 
     public static void clear() {
+        CoronationEffects.stop();
         currentLevel = null;
         prevRealmBlend = realmBlend = 0F;
         GuidingStarRitual.clearClientSessions();
@@ -219,16 +231,17 @@ public final class GuidingStarEffects {
         return Mth.clamp(Mth.lerp(partialTick, prevRealmBlend, realmBlend), 0F, 1F);
     }
 
-    /** Dissolves the entire visible Stairway / Astral Courtyard into billowing starlight motes on ritual exit. */
+    /** Dissolves the remaining visible Stairway / Astral Courtyard into billowing starlight motes on ritual exit. */
     public static void spawnStructureDissolve(Vec3 origin, Direction facing, long pathSeed,
-                                              int maxUnlockedNode, boolean courtyardUnlocked) {
+                                              int minActiveNode, int maxUnlockedNode, boolean courtyardUnlocked) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return;
         var rng = level.random;
         GuidingStarGeometry geo = new GuidingStarGeometry(origin, facing, pathSeed);
 
+        int start = Math.max(0, minActiveNode);
         int limit = Math.min(maxUnlockedNode, geo.nodeCount() - 1);
-        for (int i = 0; i <= limit; i++) {
+        for (int i = start; i <= limit; i++) {
             PathNode node = geo.nodes().get(i);
             int count = (node.kind() == NodeKind.LANDING || node.kind() == NodeKind.ENTRY) ? 6 : 3;
             for (int m = 0; m < count; m++) {
@@ -271,7 +284,7 @@ public final class GuidingStarEffects {
                         .setMaxAge(30 + rng.nextInt(28));
             }
             // 6 colonnade pillars & floating Guiding Star core burst
-            for (int p = 0; p < 6; p++) {
+            for (int p = 0; p < GuidingStarGeometry.PILLAR_COUNT; p++) {
                 Vec3 pb = geo.pillarBase(p);
                 for (int k = 0; k < 16; k++) {
                     EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE)
@@ -304,15 +317,18 @@ public final class GuidingStarEffects {
 
     /** Spawns an expanding radial ring of luminous starlight motes around the player's feet upon safe touchdown. */
     public static void spawnTouchdownRing(Vec3 pos) {
+        spawnTouchdownRing(pos, 36, 1.0);
+    }
+
+    static void spawnTouchdownRing(Vec3 pos, int ringPoints, double spread) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return;
         var rng = level.random;
-        int ringPoints = 36;
         for (int i = 0; i < ringPoints; i++) {
             double ang = (i / (double) ringPoints) * Math.PI * 2.0;
             double cos = Math.cos(ang);
             double sin = Math.sin(ang);
-            double speed = 0.14 + rng.nextDouble() * 0.04;
+            double speed = (0.14 + rng.nextDouble() * 0.04) * spread;
             EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE)
                     .spawn(new Vector3(pos.x + cos * 0.35, pos.y + 0.12, pos.z + sin * 0.35))
                     .setScale(0.30F + rng.nextFloat() * 0.14F)
@@ -332,6 +348,13 @@ public final class GuidingStarEffects {
                         .setMotion(new Vector3(cos * (speed * 0.92), 0.035, sin * (speed * 0.92)))
                         .setMaxAge(18 + rng.nextInt(8));
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
+        if (CoronationEffects.shouldHideLocalPlayer(event.getEntity())) {
+            event.setCanceled(true);
         }
     }
 
@@ -384,23 +407,37 @@ public final class GuidingStarEffects {
         long now = currentLevel.getGameTime();
         var rng = currentLevel.random;
 
-        // 1. Astral Cosmos Dome & universal Zenith Crown bloom STRICTLY AFTER entering the Courtyard!
+        CoronationEffects.tick(client.player == null ? null : GuidingStarRitual.clientSessionFor(client.player.getId()), now);
+
+        // 1. Astral Cosmos Dome fades smoothly in/out by proximity across the courtyard archway
+        //    (inspired by Astral Sorcery's Celestial Gateway distance fade!).
         prevRealmBlend = realmBlend;
-        float targetBlend = 0F;
-        if (client.player != null) {
-            GuidingStarRitual.ClientSession local = GuidingStarRitual.clientSessionFor(client.player.getId());
-            if (local != null) {
-                if (local.phase == GuidingStarRitual.Phase.ASCENDING) {
-                    targetBlend = 0F;
-                } else if (local.phase == GuidingStarRitual.Phase.RETURNING) {
-                    long age = now - local.clientPhaseTick;
-                    targetBlend = age >= GuidingStarRitual.RETURN_TELEPORT_TICK ? 0F : 1F;
-                } else {
-                    targetBlend = 1F;
-                }
+        GuidingStarRitual.ClientSession local = client.player != null
+                ? GuidingStarRitual.clientSessionFor(client.player.getId()) : null;
+        if (local == null) {
+            prevRealmBlend = 0F;
+            realmBlend = 0F;
+        } else {
+            float targetBlend;
+            if (local.phase == GuidingStarRitual.Phase.ASCENDING) {
+                targetBlend = local.courtyardUnlocked
+                        ? courtyardDomeTargetBlend(local.geometry, client.player.position())
+                        : 0F;
+            } else if (local.phase == GuidingStarRitual.Phase.IN_COURTYARD) {
+                targetBlend = courtyardDomeTargetBlend(local.geometry, client.player.position());
+            } else if (local.phase == GuidingStarRitual.Phase.RETURNING) {
+                long age = now - local.clientPhaseTick;
+                targetBlend = age >= GuidingStarRitual.RETURN_TELEPORT_TICK ? 0F : 1F;
+            } else {
+                targetBlend = 1F;
+            }
+            realmBlend = Mth.lerp(0.18F, realmBlend, targetBlend);
+            if (targetBlend <= 0.001F && realmBlend < 0.008F) {
+                realmBlend = 0F;
+            } else if (targetBlend >= 0.999F && realmBlend > 0.992F) {
+                realmBlend = 1F;
             }
         }
-        realmBlend = Mth.lerp(targetBlend > realmBlend ? 0.055F : 0.14F, realmBlend, targetBlend);
 
         // 2. Guiding Star glide, smooth artifact/reward interpolation, condensation & Vivid-Spark starlight field
         for (GuidingStarRitual.ClientSession s : GuidingStarRitual.clientSessions()) {
@@ -410,7 +447,9 @@ public final class GuidingStarEffects {
             GuidingStarGeometry g = s.geometry;
 
             Vec3 targetStarPos;
-            boolean wispConsumed = s.phase == GuidingStarRitual.Phase.COMPLETED
+            boolean wispConsumed = s.phase == GuidingStarRitual.Phase.CORONATION_WAIT
+                    || s.phase == GuidingStarRitual.Phase.CORONATION_CEREMONY
+                    || s.phase == GuidingStarRitual.Phase.COMPLETED
                     || s.phase == GuidingStarRitual.Phase.RETURNING;
             if (s.phase == GuidingStarRitual.Phase.FULFILLING) {
                 long fAge = Math.max(0L, now - s.clientPhaseTick);
@@ -452,11 +491,11 @@ public final class GuidingStarEffects {
                 ColorWrapper secondaryFx = palette.secondaryColor();
                 ColorWrapper coreFx = palette.coreColor();
 
-                // Stage 1 (T-16): 6 Sanctuary Pillar native Astral beams + first slender zenith beam
+                // Stage 1 (T-16): 12 Sanctuary Pillar native Astral beams + first slender zenith beam
                 if (s.wishVfxStage < 1 && fAge >= GuidingStarRitual.FULFILL_TRANSMUTE_TICK - 16) {
                     s.wishVfxStage = 1;
                     Vec3 focus = poolCenter.add(0, 2.35, 0);
-                    for (int k = 0; k < 6; k++) {
+                    for (int k = 0; k < GuidingStarGeometry.PILLAR_COUNT; k++) {
                         Vec3 crown = g.pillarBase(k).add(0, GuidingStarGeometry.PILLAR_HEIGHT + 0.65, 0);
                         spawnAstralBeam(new Vector3(crown), new Vector3(focus), primaryFx, 0.16, 0.78F, 22);
                     }
@@ -473,11 +512,6 @@ public final class GuidingStarEffects {
                 // Stage 3 (Transmutation Climax): Wide native Astral zenith pillar + celestial lightning + soft dual-core bloom
                 if (s.wishVfxStage < 3 && fAge >= GuidingStarRitual.FULFILL_TRANSMUTE_TICK) {
                     s.wishVfxStage = 3;
-                    PlayableSoundInstance.of(SoundsAS.ATTUNEMENT_ALTAR_ITEM_FINISH)
-                            .pos(new Vector3(poolCenter.add(0, 2.25, 0)))
-                            .volume(0.95F)
-                            .pitch(1.06F)
-                            .play();
                     spawnAstralBeam(new Vector3(poolCenter.add(0, 34.0, 0)),
                             new Vector3(poolCenter.add(0, 0.12, 0)), coreFx, 0.92, 0.84F, 44);
                     spawnAstralBeam(new Vector3(poolCenter.add(0, 30.0, 0)),
@@ -539,7 +573,8 @@ public final class GuidingStarEffects {
                         raw.zo = raw.getZ();
                         raw.setPos(nextPos.x, nextPos.y, nextPos.z);
                     }
-                } else if (fAge >= GuidingStarRitual.FULFILL_TRANSMUTE_TICK && s.rewardEntityId >= 0) {
+                } else if (fAge >= GuidingStarRitual.FULFILL_TRANSMUTE_TICK && s.rewardEntityId >= 0
+                        && !CoronationEffects.isSovereign(s)) {
                     Entity raw = currentLevel.getEntity(s.rewardEntityId);
                     if (raw != null && raw.isAlive()) {
                         Vec3 nextPos = GuidingStarRitual.rewardDescentPos(poolCenter, fAge + 1F);
@@ -567,7 +602,7 @@ public final class GuidingStarEffects {
                         .setMaxAge(18 + rng.nextInt(12));
             }
 
-            // Rising starlight motes beneath actively condensing steps
+            // Rising starlight motes beneath actively condensing steps & drifting off dissolving trailing steps
             int limit = Math.min(s.maxUnlockedNode, g.nodeCount() - 1);
             for (int i = Math.max(0, limit - 9); i <= limit; i++) {
                 long uTick = s.nodeUnlockTicks[i];
@@ -588,6 +623,33 @@ public final class GuidingStarEffects {
                                 .alpha(FXAlphaFunction.FADE_OUT)
                                 .setMotion(new Vector3(0, 0.085 + rng.nextDouble() * 0.055, 0))
                                 .setMaxAge(16 + rng.nextInt(10));
+                    }
+                }
+            }
+            int dissolveLimit = Math.min(s.minActiveNode, g.nodeCount());
+            for (int i = Math.max(0, dissolveLimit - 16); i < dissolveLimit; i++) {
+                long dTick = s.nodeDissolveTicks[i];
+                if (dTick <= 0L) continue;
+                long dAge = now - dTick;
+                if (dAge >= 0L && dAge < GuidingStarRitual.STEP_DISSOLVE_TICKS - 4 && (dAge & 1L) == 0L) {
+                    PathNode node = g.nodes().get(i);
+                    int moteCount = (node.kind() == NodeKind.LANDING || node.kind() == NodeKind.ENTRY) ? 3 : 2;
+                    for (int m = 0; m < moteCount; m++) {
+                        double ox = (rng.nextDouble() - 0.5) * 4.4;
+                        double oy = rng.nextDouble() * 0.85;
+                        double oz = (rng.nextDouble() - 0.5) * 4.4;
+                        ColorWrapper col = rng.nextFloat() < 0.22F ? FX_GOLD : (rng.nextFloat() < 0.5F ? FX_STAR_1 : FX_STAR_2);
+                        EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE)
+                                .spawn(new Vector3(node.center().x + ox, node.center().y + oy, node.center().z + oz))
+                                .setScale(0.18F + rng.nextFloat() * 0.14F)
+                                .setAlpha(0.84F)
+                                .color(FXColorFunction.constant(col))
+                                .alpha(FXAlphaFunction.FADE_OUT)
+                                .setMotion(new Vector3(
+                                        (rng.nextDouble() - 0.5) * 0.028,
+                                        0.042 + rng.nextDouble() * 0.048,
+                                        (rng.nextDouble() - 0.5) * 0.028))
+                                .setMaxAge(20 + rng.nextInt(14));
                     }
                 }
             }
@@ -681,6 +743,12 @@ public final class GuidingStarEffects {
                 modelView.popMatrix();
                 RenderSystem.applyModelViewMatrix();
             }
+        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+            // Render the Astral Cosmos Dome, dome stars & sky constellations BEFORE ParticleEngine / AS EffectHandler
+            // so native VFXLightBeam pillars & particles are never erased by the opaque black dome!
+            Vec3 camRight = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
+            Vec3 camUp = new Vector3(0, 1, 0).rotate(camera.rotation()).toVector3d();
+            renderCosmosBackdrop(buffers, camPos, camRight, camUp, now, partial);
         } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             Vec3 camRight = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
             Vec3 camUp = new Vector3(0, 1, 0).rotate(camera.rotation()).toVector3d();
@@ -695,6 +763,7 @@ public final class GuidingStarEffects {
             VertexConsumer chiseled,
             VertexConsumer engraved,
             VertexConsumer runed,
+            VertexConsumer sootyRaw,
             VertexConsumer pillarMid,
             VertexConsumer pillarBot,
             VertexConsumer pillarTop,
@@ -705,7 +774,7 @@ public final class GuidingStarEffects {
             VertexConsumer balustradeElbow) {}
 
     /**
-     * Renders every single stair step, 5x5 corner landing, balustrade, archway, pillar, and 17x17 courtyard
+     * Renders every single stair step, 5x5 corner landing, balustrade, archway, pillar, and 25x25 courtyard
      * using exact 1.0x1.0x1.0 full blocks, 1.0x0.5x1.0 half-slabs, and native Astral Sorcery 3D pillar blocks!
      */
     private static void renderSolidVoxelArchitecture(MultiBufferSource.BufferSource buffers,
@@ -717,6 +786,7 @@ public final class GuidingStarEffects {
                 buffers.getBuffer(MARBLE_CHISELED),
                 buffers.getBuffer(MARBLE_ENGRAVED),
                 buffers.getBuffer(MARBLE_RUNED),
+                buffers.getBuffer(SOOTY_MARBLE_RAW),
                 buffers.getBuffer(PILLAR_MID),
                 buffers.getBuffer(PILLAR_BOT),
                 buffers.getBuffer(PILLAR_TOP),
@@ -733,15 +803,19 @@ public final class GuidingStarEffects {
 
             GuidingStarGeometry g = s.geometry;
             float blend = localRealmBlend(partial);
-            Vec3 domeCenterWorld = g.courtyardCenter().add(0, 2.0, 0);
+            Vec3 domeCenterWorld = g.domeCenter();
             int limit = Math.min(s.maxUnlockedNode, g.nodeCount() - 1);
             for (int i = 0; i <= limit; i++) {
+                float tailAndDissolve = nodeTailAndDissolveAlpha(s, i, now, partial);
+                if (tailAndDissolve <= 0.015F) continue;
                 float t = nodeCondenseProgress(s, i, now, partial);
                 if (t < 0.22F) continue;
                 float domeFade = stairDomeFade(g.nodes().get(i).center(), domeCenterWorld, blend);
                 if (domeFade <= 0.02F) continue;
-                float alpha = visibility * smoothstep(0.22F, 0.72F, t) * domeFade;
-                double yOff = riseOffset(t, 2.4);
+                float alpha = visibility * smoothstep(0.22F, 0.72F, t) * domeFade * tailAndDissolve;
+                if (alpha <= 0.015F) continue;
+                float dissolve = nodeDissolveProgress(s, i, now, partial);
+                double yOff = riseOffset(t, 2.4) - 0.22 * dissolve * dissolve;
                 drawNodeVoxels(vb, g, i, camPos, yOff, alpha);
             }
 
@@ -757,6 +831,7 @@ public final class GuidingStarEffects {
         buffers.endBatch(MARBLE_CHISELED);
         buffers.endBatch(MARBLE_ENGRAVED);
         buffers.endBatch(MARBLE_RUNED);
+        buffers.endBatch(SOOTY_MARBLE_RAW);
         buffers.endBatch(PILLAR_MID);
         buffers.endBatch(PILLAR_BOT);
         buffers.endBatch(PILLAR_TOP);
@@ -947,7 +1022,7 @@ public final class GuidingStarEffects {
         if (!isEntry) {
             drawHalfSlab(vb.bricks, camPos, cx, topY - 1.0, cz, 0xF4F8FF, alpha, true);
         }
-        drawBoxPixelUV(vb.chiseled, camPos, cx - 0.5, topY - 0.5 + entryLift, cz - 0.5, cx + 0.5, topY - 0.125, cz + 0.5,
+        drawBoxPixelUV(vb.raw, camPos, cx - 0.5, topY - 0.5 + entryLift, cz - 0.5, cx + 0.5, topY - 0.125, cz + 0.5,
                 0F, 0F, 1F, 1F, 0F, 10F / 16F, 1F, 1F, 0xEAF4FF, alpha);
 
         boolean dirIsPos = alongX ? dir.getStepX() > 0 : dir.getStepZ() > 0;
@@ -967,7 +1042,7 @@ public final class GuidingStarEffects {
             double bx = cx + rx * side;
             double bz = cz + rz * side;
             if (isEntry) {
-                drawHalfSlab(isNewel ? vb.chiseled : vb.bricks, camPos, bx, topY - 0.5 + entryLift, bz, 0xF6FAFF, alpha, false);
+                drawHalfSlab(vb.bricks, camPos, bx, topY - 0.5 + entryLift, bz, 0xF6FAFF, alpha, true);
             } else {
                 drawCube(isNewel ? vb.chiseled : vb.bricks, camPos, bx, topY - 1.0, bz, 0xF6FAFF, alpha);
             }
@@ -1002,72 +1077,96 @@ public final class GuidingStarEffects {
             for (int side : new int[]{-2, 2}) {
                 double px = arch.x + rx * side;
                 double pz = arch.z + rz * side;
-                drawCube(vb.runed, camPos, px, y1, pz, 0xFFFFFF, a1);
+                drawMarbleRuned(vb, camPos, px, y1, pz, 0xFFFFFF, a1);
                 drawPillarBottom(vb, camPos, px, y1 + 1.0, pz, a1);
                 drawPillarMiddle(vb, camPos, px, y1 + 2.0, pz, a1);
                 drawPillarMiddle(vb, camPos, px, y1 + 3.0, pz, a1);
                 drawPillarTop(vb, camPos, px, y1 + 4.0, pz, a1);
                 drawCube(vb.engraved, camPos, px, y1 + 5.0, pz, 0xFFFFFF, a1);
             }
-            // Overhead carved `marble_arch` lintel spanning `side = -1, 0, +1` + stepped crown!
+            // Overhead carved `marble_arch` lintel (cube_bottom_top: top/bottom = marble_raw, sides = marble_arch) + stepped crown!
             for (int side = -1; side <= 1; side++) {
                 double lx = arch.x + rx * side;
                 double lz = arch.z + rz * side;
-                drawCube(vb.arch, camPos, lx, y1 + 5.0, lz, 0xFFFFFF, a1);
+                drawMarbleArch(vb, camPos, lx, y1 + 5.0, lz, 0xFFFFFF, a1);
                 if (side == 0) {
                     drawCube(vb.chiseled, camPos, lx, y1 + 6.0, lz, 0xFFFFFF, a1);
                 } else {
-                    drawHalfSlab(vb.raw, camPos, lx, y1 + 6.0, lz, 0xF9FCFF, a1, false);
+                    drawHalfSlab(vb.bricks, camPos, lx, y1 + 6.0, lz, 0xF9FCFF, a1, true);
                 }
             }
         }
 
-        // === WAVE 2 (10..48 ticks): 17x17 Voxel Marble Courtyard Floor rippling outward from the Archway! ===
-        for (int gx = -8; gx <= 8; gx++) {
-            for (int gz = -8; gz <= 8; gz++) {
+        // === WAVE 2 (10..56 ticks): 25x25 Astral Sorcery Multiblock-Style Courtyard Floor ===
+        // Strictly 1x1x1 full blocks matching Astral Sorcery's exact block models (cube_all & cube_bottom_top).
+        for (int gx = -12; gx <= 12; gx++) {
+            for (int gz = -12; gz <= 12; gz++) {
                 double bx = c.x + gx;
                 double bz = c.z + gz;
                 double distFromArch = Math.hypot(bx - arch.x, bz - arch.z);
-                float wt = waveProgress(cElapsed, 10F + (float) (distFromArch * 1.35), 18F);
+                float wt = waveProgress(cElapsed, 10F + (float) (distFromArch * 1.15), 18F);
                 if (wt < 0.22F) continue;
                 float at = visibility * smoothstep(0.22F, 0.72F, wt);
                 double yt = summitY + riseOffset(wt, 2.8);
 
-                int ring = Math.max(Math.abs(gx), Math.abs(gz));
+                int ax = Math.abs(gx);
+                int az = Math.abs(gz);
+                int ring = Math.max(ax, az);
+                if (ring == 12) {
+                    // Authentic PatternAttunementAltar outer border: marble_arch (top/bottom = marble_raw, outer face = marble_arch)
+                    drawMarbleArch(vb, camPos, bx, yt - 1.0, bz, 0xF7FBFF, at);
+                    continue;
+                }
                 VertexConsumer tileTex;
-                if (ring == 8) {
+                int tileTint = 0xF7FBFF;
+                if (ring == 11) {
                     tileTex = vb.bricks;
-                } else if (ring == 3) {
-                    // Clean engraved sacred frame surrounding the central 5x5 Starlight Meadow!
+                } else if (ring == 10) {
+                    if (ax == 10 && az == 10 || gx == 0 || gz == 0) {
+                        tileTex = vb.chiseled;
+                    } else {
+                        tileTex = vb.sootyRaw;
+                        tileTint = 0xFFFFFF;
+                    }
+                } else if (ring == 4) {
+                    if (ax == 4 && az == 4) {
+                        tileTex = vb.engraved;
+                    } else if (gx == 0 || gz == 0) {
+                        tileTex = vb.chiseled;
+                    } else {
+                        tileTex = vb.sootyRaw;
+                        tileTint = 0xFFFFFF;
+                    }
+                } else if (ring == 3 || ring == 0) {
                     tileTex = vb.engraved;
-                } else if (ring == 0) {
+                } else if ((ax == 9 && az == 3) || (ax == 3 && az == 9) || (ax == 7 && az == 7)) {
                     tileTex = vb.engraved;
-                } else if (ring == 2 || (ring > 3 && (gx == 0 || gz == 0))) {
+                } else if (gx == 0 || gz == 0) {
                     tileTex = vb.chiseled;
                 } else {
                     tileTex = vb.raw;
                 }
-                drawCube(tileTex, camPos, bx, yt - 1.0, bz, 0xF7FBFF, at);
+                drawCube(tileTex, camPos, bx, yt - 1.0, bz, tileTint, at);
             }
         }
 
-        // === WAVE 3 (26..58 ticks): 3D Carved Marble Perimeter Balustrades mortised into Pillars & Archway! ===
+        // === WAVE 3 (26..64 ticks): 3D Carved Marble Perimeter Balustrades mortised into Pillars & Archway! ===
         Direction entranceSide = face.getOpposite();
-        for (int gx = -8; gx <= 8; gx++) {
-            for (int gz = -8; gz <= 8; gz++) {
-                if (Math.abs(gx) != 8 && Math.abs(gz) != 8) continue;
+        for (int gx = -12; gx <= 12; gx++) {
+            for (int gz = -12; gz <= 12; gz++) {
+                if (Math.abs(gx) != 12 && Math.abs(gz) != 12) continue;
                 double bx = c.x + gx;
                 double bz = c.z + gz;
                 // Keep the exact 3-block entrance doorway (`side = -1, 0, +1`) and archway columns (`side = ±2`) clear!
-                boolean onEntrance = (entranceSide.getStepX() != 0 && gx == entranceSide.getStepX() * 8)
-                        || (entranceSide.getStepZ() != 0 && gz == entranceSide.getStepZ() * 8);
+                boolean onEntrance = (entranceSide.getStepX() != 0 && gx == entranceSide.getStepX() * 12)
+                        || (entranceSide.getStepZ() != 0 && gz == entranceSide.getStepZ() * 12);
                 if (onEntrance) {
                     int sideCoord = (int) Math.round((bx - arch.x) * rx + (bz - arch.z) * rz);
                     if (Math.abs(sideCoord) <= 2) continue;
                 }
 
                 double d = Math.hypot(bx - arch.x, bz - arch.z);
-                float w3 = waveProgress(cElapsed, 26F + (float) (d * 0.95), 18F);
+                float w3 = waveProgress(cElapsed, 26F + (float) (d * 0.80), 18F);
                 if (w3 < 0.22F) continue;
                 float a3 = visibility * smoothstep(0.22F, 0.72F, w3);
                 double y3 = summitY + riseOffset(w3, 2.5);
@@ -1076,7 +1175,7 @@ public final class GuidingStarEffects {
                     drawPillarBottom(vb, camPos, bx, y3, bz, a3);
                     drawPillarTop(vb, camPos, bx, y3 + 1.0, bz, a3);
                 } else {
-                    boolean railAlongX = Math.abs(gz) == 8;
+                    boolean railAlongX = Math.abs(gz) == 12;
                     boolean mortiseNeg = railAlongX
                             ? isCourtyardPillarOrArchColumn(gx - 1, gz, c, arch, entranceSide, rx, rz)
                             : isCourtyardPillarOrArchColumn(gx, gz - 1, c, arch, entranceSide, rx, rz);
@@ -1089,33 +1188,36 @@ public final class GuidingStarEffects {
             }
         }
 
-        // === WAVE 4 (42..76 ticks): 6 Monumental Relic Sanctuary Pillars (exact 6-block Astral Sorcery columns!) ===
-        for (int k = 0; k < 6; k++) {
-            float w4 = waveProgress(cElapsed, 42F + k * 4.5F, 20F);
+        // === WAVE 4 (42..78 ticks): 12 Monumental Relic Sanctuary Pillars (exact 7-block Astral Sorcery columns!) ===
+        for (int k = 0; k < GuidingStarGeometry.PILLAR_COUNT; k++) {
+            float w4 = waveProgress(cElapsed, 42F + k * 2.2F, 20F);
             if (w4 < 0.22F) continue;
             float a4 = visibility * smoothstep(0.22F, 0.72F, w4);
             Vec3 pb = g.pillarBase(k);
             double py = summitY + riseOffset(w4, 3.2);
-            drawCube(vb.runed, camPos, pb.x, py, pb.z, 0xFFFFFF, a4);
+            drawMarbleRuned(vb, camPos, pb.x, py, pb.z, 0xFFFFFF, a4);
             drawPillarBottom(vb, camPos, pb.x, py + 1.0, pb.z, a4);
             drawPillarMiddle(vb, camPos, pb.x, py + 2.0, pb.z, a4);
             drawPillarMiddle(vb, camPos, pb.x, py + 3.0, pb.z, a4);
-            drawPillarTop(vb, camPos, pb.x, py + 4.0, pb.z, a4);
-            drawCube(vb.engraved, camPos, pb.x, py + 5.0, pb.z, 0xFFFFFF, a4);
+            drawPillarMiddle(vb, camPos, pb.x, py + 4.0, pb.z, a4);
+            drawPillarTop(vb, camPos, pb.x, py + 5.0, pb.z, a4);
+            drawCube(vb.engraved, camPos, pb.x, py + 6.0, pb.z, 0xFFFFFF, a4);
         }
     }
 
     private static boolean isCourtyardPillarPost(int gx, int gz) {
-        if (Math.abs(gx) == 8 && Math.abs(gz) == 8) return true;
-        return (Math.abs(gx) == 8 && (gz == 0 || Math.abs(gz) == 4))
-                || (Math.abs(gz) == 8 && (gx == 0 || Math.abs(gx) == 4));
+        int ax = Math.abs(gx);
+        int az = Math.abs(gz);
+        if (ax == 12 && az == 12) return true;
+        return (ax == 12 && (az == 0 || az == 4 || az == 8))
+                || (az == 12 && (ax == 0 || ax == 4 || ax == 8));
     }
 
     private static boolean isCourtyardPillarOrArchColumn(int gx, int gz, Vec3 c, Vec3 arch,
                                                          Direction entranceSide, double rx, double rz) {
         if (isCourtyardPillarPost(gx, gz)) return true;
-        boolean onEntrance = (entranceSide.getStepX() != 0 && gx == entranceSide.getStepX() * 8)
-                || (entranceSide.getStepZ() != 0 && gz == entranceSide.getStepZ() * 8);
+        boolean onEntrance = (entranceSide.getStepX() != 0 && gx == entranceSide.getStepX() * 12)
+                || (entranceSide.getStepZ() != 0 && gz == entranceSide.getStepZ() * 12);
         if (!onEntrance) return false;
         int sideCoord = (int) Math.round(((c.x + gx) - arch.x) * rx + ((c.z + gz) - arch.z) * rz);
         return Math.abs(sideCoord) == 2;
@@ -1361,6 +1463,35 @@ public final class GuidingStarEffects {
                 0F, 0F, 1F, 1F, 0F, 0F, 1F, 1F, rgb, alpha);
     }
 
+    /** Exact {@code astralsorcery:block/marble_runed} ({@code cube_bottom_top}: top/bottom = marble_raw, sides = marble_runed). */
+    private static void drawMarbleRuned(VoxelBuffers vb, Vec3 camPos, double cx, double y0, double cz, int rgb, float alpha) {
+        drawBottomTopCube(vb.raw, vb.runed, camPos, cx, y0, cz, rgb, alpha);
+    }
+
+    /** Exact {@code astralsorcery:block/marble_arch} ({@code cube_bottom_top}: top/bottom = marble_raw, sides = marble_arch). */
+    private static void drawMarbleArch(VoxelBuffers vb, Vec3 camPos, double cx, double y0, double cz, int rgb, float alpha) {
+        drawBottomTopCube(vb.raw, vb.arch, camPos, cx, y0, cz, rgb, alpha);
+    }
+
+    private static void drawBottomTopCube(VertexConsumer endVc, VertexConsumer sideVc,
+                                          Vec3 camPos, double cx, double y0, double cz, int rgb, float alpha) {
+        if (alpha <= 0.01F) return;
+        double ax0 = cx - 0.5 - camPos.x, ax1 = cx + 0.5 - camPos.x;
+        double ay0 = y0 - camPos.y, ay1 = y0 + 1.0 - camPos.y;
+        double az0 = cz - 0.5 - camPos.z, az1 = cz + 0.5 - camPos.z;
+        int cTop = color(rgb, alpha);
+        int cNS = shadeColor(rgb, 0.92F, alpha);
+        int cEW = shadeColor(rgb, 0.86F, alpha);
+        int cBot = shadeColor(rgb, 0.72F, alpha);
+
+        texQuad(endVc, ax0, ay1, az0, ax0, ay1, az1, ax1, ay1, az1, ax1, ay1, az0, 0F, 0F, 1F, 1F, cTop);
+        texQuad(endVc, ax0, ay0, az0, ax1, ay0, az0, ax1, ay0, az1, ax0, ay0, az1, 0F, 0F, 1F, 1F, cBot);
+        texQuad(sideVc, ax1, ay1, az0, ax1, ay0, az0, ax0, ay0, az0, ax0, ay1, az0, 0F, 0F, 1F, 1F, cNS);
+        texQuad(sideVc, ax0, ay1, az1, ax0, ay0, az1, ax1, ay0, az1, ax1, ay1, az1, 0F, 0F, 1F, 1F, cNS);
+        texQuad(sideVc, ax0, ay1, az0, ax0, ay0, az0, ax0, ay0, az1, ax0, ay1, az1, 0F, 0F, 1F, 1F, cEW);
+        texQuad(sideVc, ax1, ay1, az1, ax1, ay0, az1, ax1, ay0, az0, ax1, ay1, az0, 0F, 0F, 1F, 1F, cEW);
+    }
+
     private static void drawHalfSlab(VertexConsumer vc, Vec3 camPos, double cx, double y0, double cz,
                                      int rgb, float alpha, boolean bottomHalf) {
         float sv0 = bottomHalf ? 0.5F : 0.0F;
@@ -1393,66 +1524,99 @@ public final class GuidingStarEffects {
 
     // === Translucent Starlight, Guiding Star Wisp & Courtyard-Only Astral Cosmos ===
 
+    /**
+     * Renders the Astral Cosmos Dome, 1400 dome stars, celestial sky rings & 12 sky constellations
+     * in {@code AFTER_BLOCK_ENTITIES} (strictly after solid marble & entities, and strictly BEFORE
+     * {@code ParticleEngine} / Astral Sorcery {@code EffectHandler} so light beams shine over the black sky!).
+     */
+    private static void renderCosmosBackdrop(MultiBufferSource.BufferSource buffers,
+                                             Vec3 camPos, Vec3 camRight, Vec3 camUp,
+                                             long now, float partial) {
+        var client = Minecraft.getInstance();
+        float blend = localRealmBlend(partial);
+        GuidingStarRitual.ClientSession localSession = client.player != null
+                ? GuidingStarRitual.clientSessionFor(client.player.getId()) : null;
+        if (blend <= 0.01F || localSession == null) return;
+
+        float time = (now % 24000L) + partial;
+        Vec3 domeCenter = localSession.geometry.courtyardCenter().add(0, 2.0, 0).subtract(camPos);
+
+        // Once fully opaque, write depth at R=29.5 so distant overworld clouds/water are rejected behind the dome,
+        // while every light beam, particle, constellation (R=25.0) and dome star (R=27.5) stays cleanly in front!
+        RenderType domeType = blend >= 0.99F ? ASTRAL_DOME_OPAQUE : ASTRAL_DOME;
+        VertexConsumer dome = buffers.getBuffer(domeType);
+        drawAstralCosmosDome(dome, domeCenter, DOME_RADIUS, blend);
+        buffers.endBatch(domeType);
+
+        if (blend > 0.02F) {
+            VertexConsumer ribbons = buffers.getBuffer(STARLIGHT_RIBBONS);
+            VertexConsumer stars = buffers.getBuffer(STARLIGHT_STARS);
+            renderAstralRealmSky(stars, ribbons, domeCenter, camRight, camUp, blend, time, localSession, now, partial);
+            buffers.endBatch(STARLIGHT_RIBBONS);
+            buffers.endBatch(STARLIGHT_STARS);
+
+            if (localSession.courtyardUnlocked) {
+                CoronationEffects.drawSkyConstellations(buffers, localSession, camPos, camRight, camUp,
+                        now, partial, sessionVisibility(localSession, now, partial));
+            }
+        }
+    }
+
     private static void renderStarlightAndCosmos(MultiBufferSource.BufferSource buffers,
                                                  Vec3 camPos, Vec3 camRight, Vec3 camUp,
                                                  long now, float partial) {
-        var client = Minecraft.getInstance();
         float time = (now % 24000L) + partial;
         int slFrame = Math.floorMod((int) (time * 0.5F), STARLIGHT_FRAMES);
         float sv0 = slFrame / (float) STARLIGHT_FRAMES;
         float sv1 = (slFrame + 1) / (float) STARLIGHT_FRAMES;
-
-        // 1. Astral Cosmos Dome — STRICTLY visible ONLY after entering the Courtyard!
         float blend = localRealmBlend(partial);
-        GuidingStarRitual.ClientSession localSession = client.player != null
-                ? GuidingStarRitual.clientSessionFor(client.player.getId()) : null;
-        if (blend > 0.01F && localSession != null) {
-            VertexConsumer dome = buffers.getBuffer(ASTRAL_DOME);
-            Vec3 domeCenter = localSession.geometry.courtyardCenter().add(0, 2.0, 0).subtract(camPos);
-            drawAstralCosmosDome(dome, domeCenter, DOME_RADIUS, blend);
-            buffers.endBatch(ASTRAL_DOME);
-        }
 
         VertexConsumer starlight = buffers.getBuffer(LIQUID_STARLIGHT);
         VertexConsumer ribbons = buffers.getBuffer(STARLIGHT_RIBBONS);
         VertexConsumer stars = buffers.getBuffer(STARLIGHT_STARS);
-
-        if (blend > 0.02F && localSession != null) {
-            Vec3 domeCenter = localSession.geometry.courtyardCenter().add(0, 2.0, 0).subtract(camPos);
-            renderAstralRealmSky(stars, ribbons, domeCenter, camRight, camUp, blend, time, localSession);
-        }
 
         for (GuidingStarRitual.ClientSession s : GuidingStarRitual.clientSessions()) {
             float visibility = sessionVisibility(s, now, partial);
             if (visibility <= 0.01F) continue;
 
             GuidingStarGeometry g = s.geometry;
-            Vec3 domeCenterWorld = g.courtyardCenter().add(0, 2.0, 0);
+            Vec3 domeCenterWorld = g.domeCenter();
             int limit = Math.min(s.maxUnlockedNode, g.nodeCount() - 1);
 
             for (int i = 0; i <= limit; i++) {
+                float tailAndDissolve = nodeTailAndDissolveAlpha(s, i, now, partial);
+                float dissolve = nodeDissolveProgress(s, i, now, partial);
+                if (tailAndDissolve <= 0.01F && (dissolve <= 0F || dissolve >= 1F)) continue;
                 float t = nodeCondenseProgress(s, i, now, partial);
                 if (t <= 0.005F) continue;
                 PathNode node = g.nodes().get(i);
                 float domeFade = stairDomeFade(node.center(), domeCenterWorld, blend);
                 if (domeFade <= 0.01F) continue;
-                double yOff = riseOffset(t, 2.4);
+                double yOff = riseOffset(t, 2.4) - 0.22 * dissolve * dissolve;
 
                 long uTick = s.nodeUnlockTicks[i];
+                float shellAlpha = 0F;
                 if (uTick >= 0L) {
                     float nodeAge = (now - uTick) + partial;
-                    float shellAlpha = visibility * outlineAlpha(nodeAge, 0F, GuidingStarRitual.STEP_CONDENSE_TICKS) * domeFade;
-                    if (shellAlpha > 0.01F) {
-                        drawCondensingStarlightOutline(ribbons, stars, node.floorBox(), camPos, camRight, camUp,
-                                yOff, shellAlpha, time + i * 0.7F);
-                        drawNodePillarOutlines(ribbons, stars, g, i, camPos, camRight, camUp,
-                                yOff, shellAlpha * 0.88F, time + i * 0.7F);
-                    }
+                    shellAlpha = visibility * outlineAlpha(nodeAge, 0F, GuidingStarRitual.STEP_CONDENSE_TICKS) * domeFade * tailAndDissolve;
+                }
+                if (dissolve > 0.02F && dissolve < 0.98F) {
+                    // Translucent marble shimmers into a fading starlight outline as it disperses into motes!
+                    float dissolveRim = Mth.sin(dissolve * Mth.PI) * 0.58F * s.nodeDissolveStartAlpha[i] * visibility * domeFade;
+                    shellAlpha = Math.max(shellAlpha, dissolveRim);
+                }
+                if (shellAlpha > 0.01F) {
+                    drawCondensingStarlightOutline(ribbons, stars, node.floorBox(), camPos, camRight, camUp,
+                            yOff, shellAlpha, time + i * 0.7F);
+                    drawNodePillarOutlines(ribbons, stars, g, i, camPos, camRight, camUp,
+                            yOff, shellAlpha * 0.88F, time + i * 0.7F);
                 }
 
-                float detailAlpha = visibility * smoothstep(0.18F, 0.75F, t) * domeFade;
-                drawNodeStarlightDetails(starlight, ribbons, stars, g, i, camPos, camRight, camUp,
-                        yOff, detailAlpha, sv0, sv1, time);
+                float detailAlpha = visibility * smoothstep(0.18F, 0.75F, t) * domeFade * tailAndDissolve;
+                if (detailAlpha > 0.01F) {
+                    drawNodeStarlightDetails(starlight, ribbons, stars, g, i, camPos, camRight, camUp,
+                            yOff, detailAlpha, sv0, sv1, time);
+                }
             }
 
             if (s.courtyardUnlocked) {
@@ -1468,6 +1632,12 @@ public final class GuidingStarEffects {
         buffers.endBatch(LIQUID_STARLIGHT);
         buffers.endBatch(STARLIGHT_RIBBONS);
         buffers.endBatch(STARLIGHT_STARS);
+        for (var session : GuidingStarRitual.clientSessions()) {
+            if (session.courtyardUnlocked) {
+                CoronationEffects.drawDescendingAndImprints(buffers, session, camPos, camRight, camUp,
+                        now, partial, sessionVisibility(session, now, partial));
+            }
+        }
     }
 
     private static void drawNodeStarlightDetails(VertexConsumer starlight, VertexConsumer ribbons, VertexConsumer stars,
@@ -1572,8 +1742,8 @@ public final class GuidingStarEffects {
             ConstellationRenderer.star(stars, archStar, camRight, camUp, 0.32, COLOR_CHAMPAGNE_GOLD, a1, 0.72F);
         }
 
-        // Wave 2: 2x-duration starlight condensation outlines across all 25 coffered panels of the 17x17 Courtyard floor!
-        double[] floorBounds = {-8.5, -5.5, -2.5, 2.5, 5.5, 8.5};
+        // Wave 2: 2x-duration starlight condensation outlines across coffered panels of the 25x25 Courtyard floor!
+        double[] floorBounds = {-12.5, -10.5, -4.5, 4.5, 10.5, 12.5};
         for (int ix = 0; ix < 5; ix++) {
             double x0 = c.x + floorBounds[ix];
             double x1 = c.x + floorBounds[ix + 1];
@@ -1582,7 +1752,7 @@ public final class GuidingStarEffects {
                 double z0 = c.z + floorBounds[iz];
                 double z1 = c.z + floorBounds[iz + 1];
                 double mz = (z0 + z1) * 0.5;
-                float delay = 10F + (float) (Math.hypot(mx - arch.x, mz - arch.z) * 1.35);
+                float delay = 10F + (float) (Math.hypot(mx - arch.x, mz - arch.z) * 1.15);
                 float out2 = visibility * outlineAlpha(cElapsed, delay, 18F) * 0.76F;
                 if (out2 <= 0.01F) continue;
                 float w2 = waveProgress(cElapsed, delay, 18F);
@@ -1592,13 +1762,13 @@ public final class GuidingStarEffects {
             }
         }
 
-        // Wave 3: 2x-duration starlight outlines for all 12 Courtyard perimeter pillar posts & balustrade wall spans!
+        // Wave 3: 2x-duration starlight outlines for Courtyard perimeter pillar posts & balustrade wall spans!
         Direction entranceSide = face.getOpposite();
-        for (int gx = -8; gx <= 8; gx++) {
-            for (int gz = -8; gz <= 8; gz++) {
+        for (int gx = -12; gx <= 12; gx++) {
+            for (int gz = -12; gz <= 12; gz++) {
                 if (!isCourtyardPillarPost(gx, gz)) continue;
                 double px = c.x + gx, pz = c.z + gz;
-                float delay = 26F + (float) (Math.hypot(px - arch.x, pz - arch.z) * 0.95);
+                float delay = 26F + (float) (Math.hypot(px - arch.x, pz - arch.z) * 0.80);
                 float out3 = visibility * outlineAlpha(cElapsed, delay, 18F) * 0.78F;
                 if (out3 > 0.01F) {
                     float w3 = waveProgress(cElapsed, delay, 18F);
@@ -1608,15 +1778,15 @@ public final class GuidingStarEffects {
                 }
             }
         }
-        int[][] railSpans = {{-7, -5}, {-3, -1}, {1, 3}, {5, 7}};
-        for (int wallSign : new int[]{-8, 8}) {
-            // North/South walls (gz = ±8, rail runs along X)
+        int[][] railSpans = {{-11, -9}, {-7, -5}, {-3, -1}, {1, 3}, {5, 7}, {9, 11}};
+        for (int wallSign : new int[]{-12, 12}) {
+            // North/South walls (gz = ±12, rail runs along X)
             for (int[] span : railSpans) {
                 double midX = c.x + (span[0] + span[1]) * 0.5;
                 double pz = c.z + wallSign;
-                boolean isEntranceWall = entranceSide.getStepZ() != 0 && wallSign == entranceSide.getStepZ() * 8;
+                boolean isEntranceWall = entranceSide.getStepZ() != 0 && wallSign == entranceSide.getStepZ() * 12;
                 if (isEntranceWall && Math.abs((midX - arch.x) * rx + (pz - arch.z) * rz) < 3.0) continue;
-                float delay = 26F + (float) (Math.hypot(midX - arch.x, pz - arch.z) * 0.95);
+                float delay = 26F + (float) (Math.hypot(midX - arch.x, pz - arch.z) * 0.80);
                 float out3 = visibility * outlineAlpha(cElapsed, delay, 18F) * 0.66F;
                 if (out3 <= 0.01F) continue;
                 float w3 = waveProgress(cElapsed, delay, 18F);
@@ -1625,13 +1795,13 @@ public final class GuidingStarEffects {
                 drawCondensingStarlightOutline(ribbons, stars, railBox, camPos, camRight, camUp,
                         riseOffset(w3, 2.5), out3, time + span[0]);
             }
-            // West/East walls (gx = ±8, rail runs along Z)
+            // West/East walls (gx = ±12, rail runs along Z)
             for (int[] span : railSpans) {
                 double px = c.x + wallSign;
                 double midZ = c.z + (span[0] + span[1]) * 0.5;
-                boolean isEntranceWall = entranceSide.getStepX() != 0 && wallSign == entranceSide.getStepX() * 8;
+                boolean isEntranceWall = entranceSide.getStepX() != 0 && wallSign == entranceSide.getStepX() * 12;
                 if (isEntranceWall && Math.abs((px - arch.x) * rx + (midZ - arch.z) * rz) < 3.0) continue;
-                float delay = 26F + (float) (Math.hypot(px - arch.x, midZ - arch.z) * 0.95);
+                float delay = 26F + (float) (Math.hypot(px - arch.x, midZ - arch.z) * 0.80);
                 float out3 = visibility * outlineAlpha(cElapsed, delay, 18F) * 0.66F;
                 if (out3 <= 0.01F) continue;
                 float w3 = waveProgress(cElapsed, delay, 18F);
@@ -1643,10 +1813,10 @@ public final class GuidingStarEffects {
         }
 
         // Wave 3: 4 Courtyard corner pillar starlight beacons
-        for (int sx : new int[]{-8, 8}) {
-            for (int sz : new int[]{-8, 8}) {
+        for (int sx : new int[]{-12, 12}) {
+            for (int sz : new int[]{-12, 12}) {
                 double px = c.x + sx, pz = c.z + sz;
-                float w3 = waveProgress(cElapsed, 26F + (float) (Math.hypot(px - arch.x, pz - arch.z) * 0.95), 18F);
+                float w3 = waveProgress(cElapsed, 26F + (float) (Math.hypot(px - arch.x, pz - arch.z) * 0.80), 18F);
                 if (w3 < 0.30F) continue;
                 float a3 = visibility * smoothstep(0.30F, 0.85F, w3);
                 Vec3 cornerStar = new Vec3(px, summitY + riseOffset(w3, 2.5) + 2.48 + 0.06 * Mth.sin(time * 0.08F + sx + sz), pz).subtract(camPos);
@@ -1664,7 +1834,7 @@ public final class GuidingStarEffects {
             drawHorizontalAdditiveRing(ribbons, centerRel, zoneR * 0.55, 0.05, COLOR_MOON_WHITE, a5 * 0.38F * breathe);
         }
 
-        // Wave 4: Six Relic Sanctuary Pillar crowns, 2x starlight outlines & Wish Fulfillment converging streams
+        // Wave 4: Twelve Relic Sanctuary Pillar crowns, 2x starlight outlines & Wish Fulfillment converging streams
         boolean fulfilling = s.phase == GuidingStarRitual.Phase.FULFILLING;
         float fulfillAge = fulfilling ? (now - s.clientPhaseTick + partial) : -1F;
         Vec3 focusTarget = centerRel.add(0, 2.25, 0);
@@ -1673,8 +1843,8 @@ public final class GuidingStarEffects {
                     .add(0, 0.35, 0).subtract(camPos);
         }
 
-        for (int k = 0; k < 6; k++) {
-            float delay4 = 42F + k * 4.5F;
+        for (int k = 0; k < GuidingStarGeometry.PILLAR_COUNT; k++) {
+            float delay4 = 42F + k * 2.2F;
             float w4 = waveProgress(cElapsed, delay4, 20F);
             if (w4 <= 0.01F) continue;
             Vec3 pBase = g.pillarBase(k);
@@ -1688,9 +1858,11 @@ public final class GuidingStarEffects {
             float a4 = visibility * smoothstep(0.28F, 0.85F, w4);
             Vec3 crownPos = pBase.add(0, GuidingStarGeometry.PILLAR_HEIGHT + 0.65 + yOff4
                     + 0.07 * Mth.sin(time * 0.08F + k * 1.1F), 0).subtract(camPos);
-            int pColor = fulfilling ? FastColor.ARGB32.lerp(0.68F, COLOR_STARLIGHT_CYAN, s.wishPalette.primaryRgb()) : COLOR_STARLIGHT_CYAN;
-            ConstellationRenderer.star(stars, crownPos, camRight, camUp,
-                    fulfilling ? 0.27 : 0.21, pColor, a4, fulfilling ? 0.88F : 0.48F);
+            int baseColor = fulfilling ? FastColor.ARGB32.lerp(0.68F, COLOR_STARLIGHT_CYAN, s.wishPalette.primaryRgb()) : COLOR_STARLIGHT_CYAN;
+            int pColor = CoronationEffects.pillarStarColor(s, k, baseColor, now, partial);
+            double pRadius = CoronationEffects.pillarStarRadius(s, k, fulfilling ? 0.27 : 0.21, now, partial);
+            float pFlare = CoronationEffects.pillarStarFlare(s, k, fulfilling ? 0.88F : 0.48F, now, partial);
+            ConstellationRenderer.star(stars, crownPos, camRight, camUp, pRadius, pColor, a4, pFlare);
 
             if (fulfilling && fulfillAge >= 0F && fulfillAge <= GuidingStarRitual.FULFILL_TRANSMUTE_TICK + 6F) {
                 float chargeT = Mth.clamp(fulfillAge / GuidingStarRitual.FULFILL_TRANSMUTE_TICK, 0F, 1F);
@@ -1700,6 +1872,9 @@ public final class GuidingStarEffects {
                         s.wishPalette.primaryRgb(), s.wishPalette.coreRgb(), fade * a4, time, k);
             }
         }
+
+        // Coronation central beckoning rings, per-pillar impact shockwaves & finale Celestial Crown Ring
+        CoronationEffects.drawAdditiveEffects(ribbons, stars, s, camPos, camRight, camUp, visibility, time, now, partial);
 
         // Wish Transmutation Climax: pure Astral-style feathered geometric expanding shockwave rings
         // (paired with native LIGHT_BEAM_TRANSFER zenith pillars, LIGHTNING arcs & dual-core GENERIC_PARTICLE bloom!)
@@ -1720,7 +1895,10 @@ public final class GuidingStarEffects {
                                             GuidingStarRitual.ClientSession s,
                                             Vec3 camPos, Vec3 camRight, Vec3 camUp,
                                             float visibility, float time, long now, float partial) {
-        if (s.phase == GuidingStarRitual.Phase.COMPLETED || s.phase == GuidingStarRitual.Phase.RETURNING) {
+        if (s.phase == GuidingStarRitual.Phase.CORONATION_WAIT
+                || s.phase == GuidingStarRitual.Phase.CORONATION_CEREMONY
+                || s.phase == GuidingStarRitual.Phase.COMPLETED
+                || s.phase == GuidingStarRitual.Phase.RETURNING) {
             return;
         }
         float wispVis = visibility;
@@ -1780,9 +1958,15 @@ public final class GuidingStarEffects {
         ConstellationRenderer.star(stars, pos, camRight, camUp, 0.36 * pulse, COLOR_MOON_WHITE, visibility, 0.95F);
     }
 
-    private static void drawCondensingStarlightOutline(VertexConsumer ribbons, VertexConsumer stars,
+    static void drawCondensingStarlightOutline(VertexConsumer ribbons, VertexConsumer stars,
                                                        AABB box, Vec3 camPos, Vec3 camRight, Vec3 camUp,
                                                        double yOff, float alpha, float phase) {
+        drawCondensingStarlightOutline(ribbons, stars, box, camPos, camRight, camUp, yOff, alpha, phase, false);
+    }
+
+    static void drawCondensingStarlightOutline(VertexConsumer ribbons, VertexConsumer stars,
+                                               AABB box, Vec3 camPos, Vec3 camRight, Vec3 camUp,
+                                               double yOff, float alpha, float phase, boolean spectral) {
         if (alpha <= 0.01F) return;
         double y = box.maxY + yOff;
         Vec3 c0 = new Vec3(box.minX, y, box.minZ).subtract(camPos);
@@ -1791,17 +1975,20 @@ public final class GuidingStarEffects {
         Vec3 c3 = new Vec3(box.minX, y, box.maxZ).subtract(camPos);
         Vec3 up = new Vec3(0, 0.045, 0);
 
-        StarRainTrail.strip(ribbons, c0, c1, up, up, COLOR_STARLIGHT_CYAN, alpha * 0.80F, alpha * 0.80F);
-        StarRainTrail.strip(ribbons, c1, c2, up, up, COLOR_STARLIGHT_CYAN, alpha * 0.80F, alpha * 0.80F);
-        StarRainTrail.strip(ribbons, c2, c3, up, up, COLOR_STARLIGHT_CYAN, alpha * 0.80F, alpha * 0.80F);
-        StarRainTrail.strip(ribbons, c3, c0, up, up, COLOR_STARLIGHT_CYAN, alpha * 0.80F, alpha * 0.80F);
-
         Vec3[] corners = {c0, c1, c2, c3};
         for (int i = 0; i < 4; i++) {
             Vec3 top = corners[i];
-            Vec3 bot = top.add(0, -1.35, 0);
-            StarRainTrail.strip(ribbons, top, bot, camRight.scale(0.052), camRight.scale(0.015),
-                    COLOR_STARLIGHT_BLUE, alpha * 0.52F, 0F);
+            Vec3 next = corners[(i + 1) & 3];
+            if (spectral) {
+                boolean near = top.lengthSqr() < 16 * 16;
+                ConstellationRenderer.spectralConnection(stars, top, next, COLOR_STARLIGHT_BLUE, alpha * 0.84f, near);
+                ConstellationRenderer.spectralDrop(stars, top, camRight, COLOR_STARLIGHT_BLUE, alpha * 0.74f);
+            } else {
+                Vec3 bot = top.add(0, -1.35, 0);
+                StarRainTrail.strip(ribbons, top, next, up, up, COLOR_STARLIGHT_CYAN, alpha * 0.80F, alpha * 0.80F);
+                StarRainTrail.strip(ribbons, top, bot, camRight.scale(0.052), camRight.scale(0.015),
+                        COLOR_STARLIGHT_BLUE, alpha * 0.52F, 0F);
+            }
             ConstellationRenderer.star(stars, top, camRight, camUp, 0.10 + 0.03 * Mth.sin(phase + i),
                     COLOR_MOON_WHITE, alpha * 0.76F, 0.35F);
         }
@@ -1873,7 +2060,7 @@ public final class GuidingStarEffects {
         return fade * fade;
     }
 
-    private static void spawnAstralBeam(Vector3 from, Vector3 to, ColorWrapper color, double width, float alpha, int lifetime) {
+    static void spawnAstralBeam(Vector3 from, Vector3 to, ColorWrapper color, double width, float alpha, int lifetime) {
         EffectHelper.of(EffectTemplatesAS.LIGHT_BEAM_TRANSFER)
                 .spawn(from)
                 .setup(to, width, width)
@@ -1914,7 +2101,7 @@ public final class GuidingStarEffects {
         }
     }
 
-    private static void drawFeatheredWaveRing(VertexConsumer vc, Vec3 center, double radius,
+    static void drawFeatheredWaveRing(VertexConsumer vc, Vec3 center, double radius,
                                               double innerTrail, double outerTrail, double crestHeight,
                                               int rgb, float peakAlpha) {
         if (peakAlpha <= 0.01F) return;
@@ -1985,27 +2172,41 @@ public final class GuidingStarEffects {
 
     private static void renderAstralRealmSky(VertexConsumer stars, VertexConsumer ribbons,
                                              Vec3 domeCenter, Vec3 camRight, Vec3 camUp,
-                                             float blend, float time, GuidingStarRitual.ClientSession s) {
-        double starRadius = 27.5;
+                                             float blend, float time, GuidingStarRitual.ClientSession s, long now, float partial) {
+        float pulse = CoronationEffects.skyPulse(s, now, partial);
+        double starRadius = 39.5;
         double slowSpin = time * 0.0014;
         double cosS = Math.cos(slowSpin);
         double sinS = Math.sin(slowSpin);
 
-        for (DomeStar ds : DOME_STARS) {
+        int particleStride = switch (Minecraft.getInstance().options.particles().get()) {
+            case MINIMAL -> 4;
+            case DECREASED -> 2;
+            case ALL -> 1;
+        };
+        int configStride = Math.max(1, (int) Math.round(1.0 / Math.max(0.25, com.fly.astraladdon.common.config.ModConfigAA.starfieldDensity())));
+        int stride = Math.max(particleStride, configStride);
+        for (int i = 0; i < DOME_STARS.length; i += stride) {
+            DomeStar ds = DOME_STARS[i];
             double rx = ds.dx * cosS - ds.dz * sinS;
             double rz = ds.dx * sinS + ds.dz * cosS;
             Vec3 pos = domeCenter.add(rx * starRadius, ds.dy * starRadius, rz * starRadius);
             float twinkle = 0.56F + 0.44F * Mth.sin(time * ds.speed + ds.phase);
-            ConstellationRenderer.star(stars, pos, camRight, camUp, ds.size, ds.color,
-                    blend * twinkle * (ds.bright ? 0.98F : 0.78F), ds.bright ? 0.40F : 0F);
+            float starAlpha = blend * Mth.lerp(pulse, twinkle * (ds.bright ? 0.98F : 0.78F), 1F);
+            double size = ds.size * 1.35 * (1 + pulse * 1.15);
+            float flare = Math.max(pulse * 0.85F, ds.bright ? 0.40F : 0F);
+            drawLightweightStar(stars, pos, camRight, camUp, size, ds.color, starAlpha, flare);
         }
 
-        drawHorizontalAdditiveRing(ribbons, domeCenter.add(0, -1.8, 0), 17.5, 0.18, COLOR_STARLIGHT_BLUE, blend * 0.24F);
-        drawHorizontalAdditiveRing(ribbons, domeCenter.add(0, 8.2, 0), 20.5, 0.14, COLOR_CHAMPAGNE_GOLD, blend * 0.22F);
+        drawHorizontalAdditiveRing(ribbons, domeCenter.add(0, -1.8, 0), 25.5, 0.24, COLOR_STARLIGHT_BLUE, blend * 0.24F);
+        drawHorizontalAdditiveRing(ribbons, domeCenter.add(0, 11.5, 0), 29.5, 0.18, COLOR_CHAMPAGNE_GOLD, blend * 0.22F);
 
-        boolean fulfilling = s.phase == GuidingStarRitual.Phase.FULFILLING || s.phase == GuidingStarRitual.Phase.COMPLETED;
-        float zenithAlpha = blend * (fulfilling ? 0.90F : 0.44F);
-        Vec3 zenith = domeCenter.add(0, 16.0, 0);
+        boolean fulfilling = s.phase == GuidingStarRitual.Phase.FULFILLING
+                || s.phase == GuidingStarRitual.Phase.CORONATION_WAIT
+                || s.phase == GuidingStarRitual.Phase.CORONATION_CEREMONY
+                || s.phase == GuidingStarRitual.Phase.COMPLETED;
+        float zenithAlpha = blend * (fulfilling ? 0.82F : 0.44F);
+        Vec3 zenith = domeCenter.add(0, 22.5, 0);
         int crownRgb = fulfilling ? FastColor.ARGB32.lerp(0.65F, COLOR_MOON_WHITE, s.wishPalette.primaryRgb()) : COLOR_STARLIGHT_CYAN;
         int crownInnerRgb = fulfilling ? s.wishPalette.secondaryRgb() : COLOR_CHAMPAGNE_GOLD;
         int crownCoreRgb = fulfilling ? s.wishPalette.coreRgb() : COLOR_MOON_WHITE;
@@ -2021,6 +2222,75 @@ public final class GuidingStarEffects {
             ConstellationRenderer.star(stars, pt, camRight, camUp,
                     (k % 2 == 0) ? 0.18 : 0.12, (k % 2 == 0) ? crownRgb : crownCoreRgb,
                     zenithAlpha * 0.92F, fulfilling ? 0.55F : 0.25F);
+        }
+    }
+
+    /** Compact 2-triangle diamond (+ optional cross-ray pair) into TRIANGLES for high-count starfields. */
+    private static void drawLightweightStar(VertexConsumer vc, Vec3 center, Vec3 right, Vec3 up,
+                                            double radius, int rgb, float alpha, float flare) {
+        if (alpha <= 0.01F || radius <= 1.0E-4) return;
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
+        int coreA = Mth.clamp(Math.round(alpha * 255F), 0, 255);
+        int coreCol = FastColor.ARGB32.color(coreA,
+                Math.min(255, r + 60), Math.min(255, g + 60), Math.min(255, b + 60));
+        int edgeCol = FastColor.ARGB32.color(0, r, g, b);
+
+        float cx = (float) center.x, cy = (float) center.y, cz = (float) center.z;
+        float rx = (float) (right.x * radius), ry = (float) (right.y * radius), rz = (float) (right.z * radius);
+        float ux = (float) (up.x * radius), uy = (float) (up.y * radius), uz = (float) (up.z * radius);
+
+        // Diamond core (4 fan triangles from bright center to feathered tips)
+        vc.addVertex(cx, cy, cz).setColor(coreCol);
+        vc.addVertex(cx + rx, cy + ry, cz + rz).setColor(edgeCol);
+        vc.addVertex(cx + ux, cy + uy, cz + uz).setColor(edgeCol);
+
+        vc.addVertex(cx, cy, cz).setColor(coreCol);
+        vc.addVertex(cx + ux, cy + uy, cz + uz).setColor(edgeCol);
+        vc.addVertex(cx - rx, cy - ry, cz - rz).setColor(edgeCol);
+
+        vc.addVertex(cx, cy, cz).setColor(coreCol);
+        vc.addVertex(cx - rx, cy - ry, cz - rz).setColor(edgeCol);
+        vc.addVertex(cx - ux, cy - uy, cz - uz).setColor(edgeCol);
+
+        vc.addVertex(cx, cy, cz).setColor(coreCol);
+        vc.addVertex(cx - ux, cy - uy, cz - uz).setColor(edgeCol);
+        vc.addVertex(cx + rx, cy + ry, cz + rz).setColor(edgeCol);
+
+        if (flare > 0.15F) {
+            float spikeLen = (float) (radius * (1.8 + flare * 2.1));
+            float spikeHalf = (float) (radius * 0.24);
+            int spikeCol = FastColor.ARGB32.color(Mth.clamp(Math.round(alpha * flare * 210F), 0, 255), r, g, b);
+            float sx = (float) (right.x * spikeLen), sy = (float) (right.y * spikeLen), sz = (float) (right.z * spikeLen);
+            float shx = (float) (up.x * spikeHalf), shy = (float) (up.y * spikeHalf), shz = (float) (up.z * spikeHalf);
+            vc.addVertex(cx, cy, cz).setColor(spikeCol);
+            vc.addVertex(cx + sx, cy + sy, cz + sz).setColor(edgeCol);
+            vc.addVertex(cx + shx, cy + shy, cz + shz).setColor(edgeCol);
+            vc.addVertex(cx, cy, cz).setColor(spikeCol);
+            vc.addVertex(cx - shx, cy - shy, cz - shz).setColor(edgeCol);
+            vc.addVertex(cx + sx, cy + sy, cz + sz).setColor(edgeCol);
+            vc.addVertex(cx, cy, cz).setColor(spikeCol);
+            vc.addVertex(cx - sx, cy - sy, cz - sz).setColor(edgeCol);
+            vc.addVertex(cx - shx, cy - shy, cz - shz).setColor(edgeCol);
+            vc.addVertex(cx, cy, cz).setColor(spikeCol);
+            vc.addVertex(cx + shx, cy + shy, cz + shz).setColor(edgeCol);
+            vc.addVertex(cx - sx, cy - sy, cz - sz).setColor(edgeCol);
+
+            float vx = (float) (up.x * spikeLen), vy = (float) (up.y * spikeLen), vz = (float) (up.z * spikeLen);
+            float vhx = (float) (right.x * spikeHalf), vhy = (float) (right.y * spikeHalf), vhz = (float) (right.z * spikeHalf);
+            vc.addVertex(cx, cy, cz).setColor(spikeCol);
+            vc.addVertex(cx + vx, cy + vy, cz + vz).setColor(edgeCol);
+            vc.addVertex(cx + vhx, cy + vhy, cz + vhz).setColor(edgeCol);
+            vc.addVertex(cx, cy, cz).setColor(spikeCol);
+            vc.addVertex(cx - vhx, cy - vhy, cz - vhz).setColor(edgeCol);
+            vc.addVertex(cx + vx, cy + vy, cz + vz).setColor(edgeCol);
+            vc.addVertex(cx, cy, cz).setColor(spikeCol);
+            vc.addVertex(cx - vx, cy - vy, cz - vz).setColor(edgeCol);
+            vc.addVertex(cx - vhx, cy - vhy, cz - vhz).setColor(edgeCol);
+            vc.addVertex(cx, cy, cz).setColor(spikeCol);
+            vc.addVertex(cx + vhx, cy + vhy, cz + vhz).setColor(edgeCol);
+            vc.addVertex(cx - vx, cy - vy, cz - vz).setColor(edgeCol);
         }
     }
 
@@ -2144,11 +2414,51 @@ public final class GuidingStarEffects {
      * the Astral Cosmos Dome boundary once inside the Courtyard, preventing distant liquid starlight strips
      * from bleeding over the black cosmos without their marble stairs.
      */
+    /**
+     * Celestial-Gateway-style continuous spatial fade for the Astral Cosmos Dome:
+     * smoothly fades in from 0 -> 1 as the player crosses through the archway into the courtyard,
+     * and smoothly fades out from 1 -> 0 when walking back out onto the stairs or leaving the courtyard.
+     */
+    private static float courtyardDomeTargetBlend(GuidingStarGeometry g, Vec3 pos) {
+        float archFade = smoothstep(-2.0F, 1.8F, (float) g.pastArch(pos));
+        if (archFade <= 0F) return 0F;
+        double dx = Math.max(0.0, Math.abs(pos.x - g.courtyardCenter().x) - GuidingStarGeometry.COURTYARD_HALF);
+        double dz = Math.max(0.0, Math.abs(pos.z - g.courtyardCenter().z) - GuidingStarGeometry.COURTYARD_HALF);
+        double dy = Math.max(0.0, g.summitY() - 0.5 - pos.y);
+        double outside = Math.sqrt(dx * dx + dz * dz + dy * dy);
+        float boundsFade = 1F - smoothstep(0.5F, 3.5F, (float) outside);
+        return archFade * boundsFade;
+    }
+
     private static float stairDomeFade(Vec3 nodeCenter, Vec3 domeCenter, float blend) {
         if (blend <= 0.01F) return 1F;
         double dist = nodeCenter.distanceTo(domeCenter);
-        float insideDome = 1F - smoothstep(18.5F, (float) (DOME_RADIUS - 2.5), (float) dist);
+        float insideDome = 1F - smoothstep(26.5F, (float) GuidingStarGeometry.DOME_STAIR_KEEP_RADIUS, (float) dist);
         return Mth.lerp(blend, 1F, insideDome);
+    }
+
+    private static float nodeDissolveProgress(GuidingStarRitual.ClientSession s, int idx, long now, float partial) {
+        if (idx < 0 || idx >= s.nodeDissolveTicks.length) return 0F;
+        long dTick = s.nodeDissolveTicks[idx];
+        if (dTick < 0L) return 0F;
+        if (dTick == 0L) return 1F;
+        return Mth.clamp((now - dTick + partial) / (float) GuidingStarRitual.STEP_DISSOLVE_TICKS, 0F, 1F);
+    }
+
+    /**
+     * Combines the gentle translucent tail gradient at the rear of the active staircase with the smooth
+     * translucent-to-zero fadeout once a passed node begins dissolving into starlight.
+     */
+    private static float nodeTailAndDissolveAlpha(GuidingStarRitual.ClientSession s, int idx, long now, float partial) {
+        if (idx < 0 || idx >= s.nodeDissolveTicks.length) return 0F;
+        long dTick = s.nodeDissolveTicks[idx];
+        if (dTick == 0L) return 0F;
+        if (dTick > 0L) {
+            float d = Mth.clamp((now - dTick + partial) / (float) GuidingStarRitual.STEP_DISSOLVE_TICKS, 0F, 1F);
+            if (d >= 1F) return 0F;
+            return s.nodeDissolveStartAlpha[idx] * (1F - smoothstep(0F, 1F, d));
+        }
+        return GuidingStarRitual.ClientSession.tailTranslucency(s.minActiveNode, idx);
     }
 
     private static float nodeCondenseProgress(GuidingStarRitual.ClientSession s, int idx, long now, float partial) {

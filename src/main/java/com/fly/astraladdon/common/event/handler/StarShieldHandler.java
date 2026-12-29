@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.event.handler;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.item.CelestialMantleItem;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
@@ -27,8 +28,16 @@ public final class StarShieldHandler {
         if (missing == 0 || player.isSpectator() || player.tickCount % 20 != 0
                 || !hasActiveMantle(player)) return;
 
-        float charge = Math.min(1F, missing);
-        if (StellarManaHandler.spendForShieldCharge(player, charge)) {
+        float perSec = ModConfigAA.celestialMantleShieldChargePerSecond();
+        if (perSec <= 0F) return;
+        float charge = Math.min(perSec, missing);
+        double costPerPoint = ModConfigAA.celestialMantleShieldChargeGlimmerPerPoint();
+        if (costPerPoint > 1.0E-6) {
+            double available = StellarManaHandler.availableGlimmer(player);
+            charge = (float) Math.min(charge, available / costPerPoint);
+            if (charge <= 1.0E-4F) return;
+        }
+        if (StellarManaHandler.spendForShieldCharge(player, (float) (charge * costPerPoint))) {
             StarShield.add(player, charge);
             if (StarShield.amount(player) >= player.getMaxHealth() - 1.0E-4F) {
                 SoundsAA.playPersonal(player, SoundsAA.STAR_SHIELD_FULL, SoundSource.PLAYERS, 0.48F, 1.0F);
@@ -57,7 +66,17 @@ public final class StarShieldHandler {
         remaining -= shielded;
         float guarded = 0;
         if (remaining > 0 && mantle) {
-            guarded = (float) StellarManaHandler.spendUpTo(player, remaining * 0.5F, StellarManaSpendEffect.Style.SHIELD_WEAVE);
+            float maxGuard = remaining * ModConfigAA.celestialMantleDamageReductionRatio();
+            if (maxGuard > 0F) {
+                double costPerPoint = ModConfigAA.celestialMantleDamageGuardGlimmerPerPoint();
+                if (costPerPoint <= 1.0E-6) {
+                    guarded = maxGuard;
+                } else {
+                    double spent = StellarManaHandler.spendUpTo(
+                            player, maxGuard * costPerPoint, StellarManaSpendEffect.Style.SHIELD_WEAVE);
+                    guarded = (float) Math.min(maxGuard, spent / costPerPoint);
+                }
+            }
             if (guarded > 0) {
                 new CelestialMantleGuard(player.getId(), direction, player.getHealth() - remaining, guarded)
                         .sendToNearby(player.serverLevel(), player.blockPosition());

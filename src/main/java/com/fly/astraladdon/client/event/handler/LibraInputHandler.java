@@ -153,7 +153,7 @@ public final class LibraInputHandler {
             if (target == null) return;
             LibraDebt state = player.getExistingDataOrNull(AttachmentsAA.LIBRA_DEBT);
             boolean hasDebt = state != null && state.entityDebt(target.getUUID()) > 1.0E-5;
-            if (hasDebt && StellarManaHandler.availableGlimmer(player) < LibraCombat.SINGLE_GLIMMER_COST) {
+            if (hasDebt && StellarManaHandler.availableGlimmer(player) + 1.0E-6 < LibraCombat.singleGlimmerCost()) {
                 ClientSoundsAA.playInsufficient();
                 return;
             }
@@ -166,7 +166,7 @@ public final class LibraInputHandler {
             event.setSwingHand(false);
             if (!useHeld) {
                 useHeld = true;
-                if (LibraCombat.canUse(player) && !StellarManaHandler.hasStars(player, 1)) {
+                if (LibraCombat.canUse(player) && !StellarManaHandler.hasStars(player, LibraCombat.grandStarCost())) {
                     ClientSoundsAA.playInsufficient();
                 } else {
                     client.gameMode.useItem(player, InteractionHand.MAIN_HAND);

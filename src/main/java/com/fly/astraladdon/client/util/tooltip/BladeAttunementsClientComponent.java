@@ -27,11 +27,13 @@ public final class BladeAttunementsClientComponent implements ClientTooltipCompo
     private final List<Row> rows;
 
     public BladeAttunementsClientComponent(BladeAttunementsTooltip tooltip) {
-        rows = tooltip.slots().stream().map(BladeSocket::star).distinct().map(star -> {
+        rows = java.util.stream.Stream.concat(tooltip.slots().stream().map(BladeSocket::star),
+                java.util.Arrays.stream(BladeAttunement.values()).filter(star -> tooltip.stats().count(star) > 0))
+                .distinct().map(star -> {
             var slots = tooltip.slots().stream().filter(slot -> slot.star() == star).toList();
             long filled = slots.stream().filter(BladeSocket::filled).count();
             int active = tooltip.stats().count(star);
-            var description = filled == 0 ? Component.translatable("item.astraladdon.astral_blade.unfilled")
+            var description = filled == 0 && active == 0 ? Component.translatable("item.astraladdon.astral_blade.unfilled")
                     : active == 0 ? Component.translatable("item.astraladdon.astral_blade.inactive")
                     : Component.translatable("item.astraladdon.astral_blade.effect." + star.id().getPath(),
                             values(star, tooltip.stats()));
@@ -39,7 +41,7 @@ public final class BladeAttunementsClientComponent implements ClientTooltipCompo
                 description = Component.translatable("item.astraladdon.astral_blade.partial", active, description);
             }
             return new Row(star, Component.empty().append(star.displayName())
-                    .append(" " + filled + "/" + slots.size() + " · ")
+                    .append(" " + filled + "/" + slots.size() + (active > filled ? " +1" : "") + " · ")
                     .append(description.withStyle(ChatFormatting.GRAY)));
         }).toList();
     }

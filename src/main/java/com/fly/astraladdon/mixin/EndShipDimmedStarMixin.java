@@ -33,9 +33,11 @@ abstract class EndShipDimmedStarMixin {
         TemplateStructurePiece self = (TemplateStructurePiece) (Object) this;
         Direction towardMast = self.placeSettings().getRotation().rotate(Direction.SOUTH);
         BlockPos framePos = pos.below().relative(towardMast, 6);
+        if (!box.isInside(framePos) || !level.getBlockState(framePos).isAir()) return;
         Direction frameFacing = towardMast.getOpposite();
 
         GlowItemFrame frame = new GlowItemFrame(level.getLevel(), framePos, frameFacing);
+        if (!frame.survives()) return;
         frame.setItem(GuidingStarItem.createStageStack(GuidingStarItem.STAGE_DIM), false);
         level.addFreshEntity(frame);
     }

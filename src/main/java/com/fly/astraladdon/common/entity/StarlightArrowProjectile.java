@@ -1,9 +1,11 @@
 package com.fly.astraladdon.common.entity;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.StarlightArrowEffect;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -11,6 +13,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -20,6 +23,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
@@ -29,12 +33,10 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 
 public final class StarlightArrowProjectile extends AbstractArrow implements IEntityWithComplexSpawn {
-    private static final Map<UUID, Long> VOLLEY_HIT_SOUND_COOLDOWN = new HashMap<>();
+    private static final CooldownTracker VOLLEY_HIT_SOUND_COOLDOWN = new CooldownTracker();
     private static final float FOCUS_SPEED = 1.65F;
     private static final int FOCUS_FLIGHT_TICKS = 90;
     private static final int RAIN_FLIGHT_TICKS = 24;
@@ -62,14 +64,21 @@ public final class StarlightArrowProjectile extends AbstractArrow implements IEn
         entityData.set(LOCKED_TARGET_ID, target == null ? -1 : target.getId());
     }
 
-    static void rain(ServerPlayer player, Vec3 start, Vec3 direction, float velocity) {
+    private StarlightArrowProjectile(ServerLevel level, Vec3 start, ServerPlayer shooter, @Nullable ItemStack bow) {
+        super(EntitiesAA.STARLIGHT_ARROW.get(), start.x, start.y, start.z, level, ItemsAA.STARLIGHT_ARROW.toStack(), bow);
+        setOwner(shooter);
+        entityData.set(FALLING, true);
+    }
+
+    static void rain(ServerPlayer player, ItemStack bow, Vec3 start, Vec3 direction, float velocity) {
         var level = player.serverLevel();
-        var arrow = new StarlightArrowProjectile(EntitiesAA.STARLIGHT_ARROW.get(), level);
-        arrow.entityData.set(FALLING, true);
-        arrow.setOwner(player);
-        arrow.setPos(start);
-        arrow.setBaseDamage(1.45);
+        ItemStack weapon = bow.isEmpty() ? null : bow;
+        var arrow = new StarlightArrowProjectile(level, start, player, weapon);
+        arrow.setBaseDamage(ModConfigAA.nightHunterVolleyArrowBaseDamage());
         arrow.shoot(direction.x, direction.y, direction.z, velocity, 0);
+        if (weapon != null) {
+            EnchantmentHelper.onProjectileSpawned(level, weapon, arrow, item -> {});
+        }
         level.addFreshEntity(arrow);
     }
 
@@ -281,26 +290,48 @@ public final class StarlightArrowProjectile extends AbstractArrow implements IEn
         if (result.getEntity() instanceof LivingEntity victim && getOwner() instanceof Player owner
                 && RainySeasonCombat.canHit(owner, victim)) {
             var source = DamageTypesAA.source(level, DamageTypesAA.VOLLEY_ARROW, this, owner);
-            float damage = Mth.ceil(getDeltaMovement().length() * getBaseDamage());
+            ItemStack weapon = getWeaponItem();
+            double baseDamage = getBaseDamage();
+            if (weapon != null && !weapon.isEmpty()) {
+                baseDamage = EnchantmentHelper.modifyDamage(level, weapon, victim, source, (float) baseDamage);
+            }
+            float damage = Mth.ceil(Mth.clamp(getDeltaMovement().length() * baseDamage, 0.0, Integer.MAX_VALUE));
+            int prevFireTicks = victim.getRemainingFireTicks();
+            if (isOnFire()) {
+                victim.igniteForSeconds(5.0F);
+            }
             if (AstralBladeCombat.hurtIndependently(victim, source, damage)) {
-                if (SoundsAA.ENABLED) {
-                    long now = level.getGameTime();
-                    Long last = VOLLEY_HIT_SOUND_COOLDOWN.get(owner.getUUID());
-                    if (last == null || now - last >= 2) {
-                        if (VOLLEY_HIT_SOUND_COOLDOWN.size() > 64) {
-                            VOLLEY_HIT_SOUND_COOLDOWN.values().removeIf(t -> now - t >= 2);
-                        }
-                        VOLLEY_HIT_SOUND_COOLDOWN.put(owner.getUUID(), now);
-                        SoundsAA.play(level, getX(), getY(), getZ(),
-                                SoundsAA.STARLIGHT_ARROW_HIT, SoundSource.PLAYERS,
-                                0.54F, 0.94F + random.nextFloat() * 0.22F);
-                    }
-                } else {
-                    playSound(SoundEvents.ARROW_HIT, 0.7F, 0.93F + random.nextFloat() * 0.20F);
+                doKnockback(victim, source);
+                if (weapon != null && !weapon.isEmpty()) {
+                    EnchantmentHelper.doPostAttackEffectsWithItemSource(level, victim, source, weapon);
                 }
+                if (VOLLEY_HIT_SOUND_COOLDOWN.tryAcquire(owner.getUUID(), level.getGameTime(), 2)) {
+                    SoundsAA.play(level, getX(), getY(), getZ(),
+                            SoundsAA.STARLIGHT_ARROW_HIT, SoundSource.PLAYERS,
+                            0.54F, 0.94F + random.nextFloat() * 0.22F);
+                }
+            } else {
+                victim.setRemainingFireTicks(prevFireTicks);
             }
         }
         discard();
+    }
+
+    @Override
+    public void playSound(SoundEvent sound, float volume, float pitch) {
+        // Suppress vanilla AbstractArrow hit sound so SoundsAA.STARLIGHT_ARROW_HIT owns audio & subtitles.
+        if (sound == SoundEvents.ARROW_HIT || sound == getHitGroundSoundEvent()) {
+            return;
+        }
+        super.playSound(sound, volume, pitch);
+    }
+
+    public static void removeCooldown(UUID playerId) {
+        VOLLEY_HIT_SOUND_COOLDOWN.remove(playerId);
+    }
+
+    public static void clearCooldowns() {
+        VOLLEY_HIT_SOUND_COOLDOWN.clear();
     }
 
     @Override

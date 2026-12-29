@@ -5,6 +5,7 @@ import com.fly.astraladdon.client.render.ConstellationRenderer;
 import com.fly.astraladdon.client.sound.ClientSoundsAA;
 import com.fly.astraladdon.common.event.handler.WhereStarsReturnHandler;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.DeathConstellationEffect;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -57,12 +58,19 @@ public final class DeathConstellationEffects {
         if (DEATHS.size() >= MAX_EFFECTS) DEATHS.pollFirstEntry();
         long now = level.getGameTime();
         DEATHS.put(effect.entityId(), new Death(effect, now));
-        if (now - lastDissolveSoundTick >= 6) {
+        if (CooldownTracker.ready(now, lastDissolveSoundTick, 6)) {
             lastDissolveSoundTick = now;
             Vec3 soundPos = entity != null ? entity.getBoundingBox().getCenter() : effect.center();
             ClientSoundsAA.playWorld(soundPos, SoundsAA.DEATH_CONSTELLATION_DISSOLVE.get(),
                     0.44F, 0.94F + level.random.nextFloat() * 0.16F);
         }
+    }
+
+    public static void clear() {
+        DEATHS.clear();
+        REPLACED_DEATHS.clear();
+        level = null;
+        lastDissolveSoundTick = CooldownTracker.UNSET;
     }
 
     @SubscribeEvent

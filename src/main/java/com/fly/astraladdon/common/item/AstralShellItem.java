@@ -1,7 +1,9 @@
 package com.fly.astraladdon.common.item;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.util.CuriosHelperAA;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,9 +13,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.type.capability.ICurio;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
 import java.util.List;
@@ -29,35 +29,26 @@ public final class AstralShellItem extends Item implements ICurioItem {
     }
 
     public static boolean isEquipped(Player player) {
-        if (player == null) return false;
-        var inventoryOpt = CuriosApi.getCuriosInventory(player);
-        if (inventoryOpt.isEmpty()) return false;
-        var handlerOpt = inventoryOpt.get().getStacksHandler("charm");
-        if (handlerOpt.isEmpty()) return false;
-        var stacks = handlerOpt.get().getStacks();
-        for (int i = 0, slots = stacks.getSlots(); i < slots; i++) {
-            if (stacks.getStackInSlot(i).is(ItemsAA.ASTRAL_SHELL)) {
-                return true;
-            }
-        }
-        return false;
+        return CuriosHelperAA.isEquipped(player, "charm", ItemsAA.ASTRAL_SHELL.get());
     }
 
     public static double armorBonus(EquipmentSlot slot) {
-        return switch (slot) {
+        double base = switch (slot) {
             case HEAD -> 2.0;
             case CHEST -> 6.0;
             case LEGS -> 5.0;
             case FEET -> 2.0;
             default -> 0.0;
         };
+        return base * ModConfigAA.astralShellVirtualArmorMultiplier();
     }
 
     public static double toughnessBonus(EquipmentSlot slot) {
-        return switch (slot) {
+        double base = switch (slot) {
             case HEAD, CHEST, LEGS, FEET -> 2.0;
             default -> 0.0;
         };
+        return base * ModConfigAA.astralShellVirtualArmorMultiplier();
     }
 
     public static String virtualKey(EquipmentSlot slot) {
@@ -71,10 +62,13 @@ public final class AstralShellItem extends Item implements ICurioItem {
     }
 
     @Override
-    public ICurio.SoundInfo getEquipSound(SlotContext slotContext, ItemStack stack) {
-        return SoundsAA.ENABLED
-                ? new ICurio.SoundInfo(SoundsAA.ASTRAL_SHELL_EQUIP.get(), 0.74F, 1.0F)
-                : ICurioItem.super.getEquipSound(slotContext, stack);
+    public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
+        if (slotContext.entity() instanceof ServerPlayer player
+                && !prevStack.is(ItemsAA.ASTRAL_SHELL)
+                && player.isAlive() && player.tickCount > 2) {
+            SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9, player.getZ(),
+                    SoundsAA.ASTRAL_SHELL_EQUIP, SoundSource.PLAYERS, 0.72F, 1.0F);
+        }
     }
 
     @Override
@@ -90,7 +84,7 @@ public final class AstralShellItem extends Item implements ICurioItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("item.astraladdon.astral_shell.armor").withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable("item.astraladdon.astral_shell.bonus").withStyle(ChatFormatting.AQUA));
         lines.add(Component.translatable("item.astraladdon.astral_shell.repair").withStyle(ChatFormatting.AQUA));
-        lines.add(Component.translatable("item.astraladdon.astral_shell.durability").withStyle(ChatFormatting.AQUA));
     }
 }

@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Hooks Astral Sorcery's Artifact stabilization moment so a Stage-0 Dimmed Star carried in
  * the player's inventory awakens to Stage-1 (微光) when any Artifact becomes STABLE.
  */
-@Mixin(ItemEntityArtifact.class)
+@Mixin(value = ItemEntityArtifact.class, remap = false)
 abstract class ArtifactStabilizeMixin {
     @Inject(method = "finishTriggerSuccess", at = @At("TAIL"))
     private void astraladdon$onArtifactStabilized(ServerLevel sLevel, CallbackInfo ci) {

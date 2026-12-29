@@ -22,6 +22,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
 
 public final class StarlightArrowRenderer extends EntityRenderer<StarlightArrowProjectile> {
     public static final ResourceLocation SWORD_STAR = AstralAddon.key("textures/entity/starlight_arrow_star.png");
@@ -49,6 +50,11 @@ public final class StarlightArrowRenderer extends EntityRenderer<StarlightArrowP
 
     public StarlightArrowRenderer(EntityRendererProvider.Context context) {
         super(context);
+    }
+
+    public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
+        event.registerRenderBuffer(SWORD_ADDITIVE);
+        event.registerRenderBuffer(CORE_STAR_ADDITIVE);
     }
 
     @Override

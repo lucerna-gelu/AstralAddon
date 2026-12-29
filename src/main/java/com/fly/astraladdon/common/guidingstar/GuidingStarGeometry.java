@@ -18,36 +18,36 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Exact 1.0-block / 0.5-slab voxel-aligned 50-block-high winding cardinal (N/S/E/W) Stairway
- * and 17x17 summit Astral Courtyard, reconstructed deterministically on Server and Client from
+ * Deterministic 1.0-block / 0.5-slab voxel-aligned 50-block-high winding cardinal (N/S/E/W) stairway
+ * and 25x25 summit Astral Courtyard, reconstructed identically on server and client from
  * {@code (origin, startFacing, pathSeed)}.
- *
- * Every single step, corner landing, balustrade wall, archway, pillar, and courtyard floor tile
- * lies strictly on integer 1x1 block coordinates (and exact 0.5 half-slab heights) so Astral Sorcery's
- * 16x16 marble & pillar block textures render at 1:1 native Minecraft scale with zero stretching,
- * zero cropping, zero gaps, and authentic connected-block seams!
  */
 public final class GuidingStarGeometry {
     public static final int TOTAL_STEPS = 100;
     public static final double STEP_RISE = 0.50;
-    public static final double TOTAL_RISE = TOTAL_STEPS * STEP_RISE; // +50.0 blocks!
-    public static final double STEP_RUN = 1.00;         // Exact 1.0 block per step!
-    public static final double WALK_HALF_WIDTH = 1.50;  // 3 full walkable blocks (-1, 0, +1)
-    public static final double TOTAL_HALF_WIDTH = 2.50; // 5 full blocks total including left/right 1-block balustrades (-2, +2)
-    public static final double LANDING_HALF = 2.50;     // Exact 5x5 integer blocks!
+    public static final double TOTAL_RISE = TOTAL_STEPS * STEP_RISE; // 50.0 blocks
+    public static final double STEP_RUN = 1.00;
+    public static final double WALK_HALF_WIDTH = 1.50;  // 3 walkable blocks (-1, 0, +1)
+    public static final double TOTAL_HALF_WIDTH = 2.50; // 5 blocks including left/right balustrades (-2, +2)
+    public static final double LANDING_HALF = 2.50;     // 5x5 blocks
     public static final double GUARD_WALL_HEIGHT = 5.60;
 
-    public static final double COURTYARD_HALF = 8.50;   // Exact 17x17 integer blocks (-8 .. +8)!
+    public static final double COURTYARD_HALF = 12.50;  // 25x25 blocks (-12 .. +12)
     public static final double COURTYARD_THICKNESS = 1.00;
-    public static final double SANCTUARY_RADIUS = 3.00;
-    public static final double PILLAR_HEIGHT = 6.00;    // Exact 6 integer blocks tall!
+    public static final double SANCTUARY_RADIUS = 3.50; // Central 7x7 starlight meadow
+    public static final double PILLAR_HEIGHT = 7.00;
+    public static final double DOME_RADIUS = 42.0;
+    /** Outer radius from domeCenter within which stairway steps remain intact inside the Astral Cosmos Dome. */
+    public static final double DOME_STAIR_KEEP_RADIUS = DOME_RADIUS - 3.5;
+    /** Distance behind the player's farthest climb at which passed steps dissolve into starlight (matches dome wrap). */
+    public static final double STAIR_DISSOLVE_TRAIL_DISTANCE = DOME_STAIR_KEEP_RADIUS - COURTYARD_HALF;
 
-    // 6 symmetrically placed integer block offsets (fwd, side) for the Courtyard Relic Colonade Pillars
+    // Spacious symmetric dodecagon (radius ~9.5-9.9, 4.5-6.0 blocks between pillars) with 6-block clear entrance corridor.
     private static final int[][] PILLAR_OFFSETS = {
-            {-5, -4}, {-5, 4},
-            {0, -6}, {0, 6},
-            {5, -4}, {5, 4}
+            {9, 3}, {7, 7}, {3, 9}, {-3, 9}, {-7, 7}, {-9, 3},
+            {-9, -3}, {-7, -7}, {-3, -9}, {3, -9}, {7, -7}, {9, -3}
     };
+    public static final int PILLAR_COUNT = PILLAR_OFFSETS.length;
 
     public enum NodeKind {
         ENTRY,
@@ -545,11 +545,50 @@ public final class GuidingStarGeometry {
     public Direction courtyardFacing() { return courtyardFacing; }
     public Vec3 archCenter() { return archCenter; }
     public Vec3 courtyardCenter() { return courtyardCenter; }
+    public Vec3 domeCenter() { return courtyardCenter.add(0, 2.0, 0); }
     public double summitY() { return origin.y + STEP_RISE + TOTAL_RISE; }
     public AABB courtyardFloorBox() { return courtyardFloorBox; }
     public AABB overallBounds() { return overallBounds; }
 
-    /** Exact integer block center for each of the 6 symmetrically placed Courtyard Relic Colonade Pillars. */
+    /** Signed distance past the courtyard archway along {@link #courtyardFacing} (&gt; 0 inside courtyard, &lt; 0 on stairs). */
+    public double pastArch(Vec3 pos) {
+        return (pos.x - archCenter.x) * courtyardFacing.getStepX()
+                + (pos.z - archCenter.z) * courtyardFacing.getStepZ();
+    }
+
+    /**
+     * Computes the first stairway node index that should remain intact behind {@code farthestPlayerNode}.
+     * Trailing nodes beyond {@link #STAIR_DISSOLVE_TRAIL_DISTANCE} dissolve into starlight, and once the
+     * courtyard is unlocked/entered every node outside {@link #DOME_STAIR_KEEP_RADIUS} of the dome center
+     * is also guaranteed dissolved so zero steps remain outside the black cosmos sphere.
+     */
+    public int computeMinActiveNode(int farthestPlayerNode, boolean clipToCourtyardDome) {
+        int minActive = 0;
+        if (farthestPlayerNode >= 0) {
+            int clamped = Math.min(farthestPlayerNode, nodes.size() - 1);
+            Vec3 anchor = nodes.get(clamped).center();
+            double maxTrailSqr = STAIR_DISSOLVE_TRAIL_DISTANCE * STAIR_DISSOLVE_TRAIL_DISTANCE;
+            for (int i = clamped - 3; i >= 0; i--) {
+                if (nodes.get(i).center().distanceToSqr(anchor) > maxTrailSqr) {
+                    minActive = i + 1;
+                    break;
+                }
+            }
+        }
+        if (clipToCourtyardDome) {
+            Vec3 dome = domeCenter();
+            double domeKeepSqr = DOME_STAIR_KEEP_RADIUS * DOME_STAIR_KEEP_RADIUS;
+            for (int i = nodes.size() - 1; i >= minActive; i--) {
+                if (nodes.get(i).center().distanceToSqr(dome) > domeKeepSqr) {
+                    minActive = i + 1;
+                    break;
+                }
+            }
+        }
+        return Math.min(minActive, Math.max(0, nodes.size() - 1));
+    }
+
+    /** Exact integer block center for each of the twelve Courtyard Relic Colonade Pillars. */
     public Vec3 pillarBase(int index) {
         int[] off = PILLAR_OFFSETS[Math.floorMod(index, PILLAR_OFFSETS.length)];
         double fx = courtyardFacing.getStepX();
@@ -562,11 +601,12 @@ public final class GuidingStarGeometry {
                 courtyardCenter.z + fz * off[0] + rz * off[1]);
     }
 
-    public int nearestUnlockedNode(Vec3 pos, int maxUnlockedNode) {
+    public int nearestUnlockedNode(Vec3 pos, int minActiveNode, int maxUnlockedNode) {
+        int start = Math.max(0, minActiveNode);
         int limit = Math.min(maxUnlockedNode, nodes.size() - 1);
         int bestIdx = -1;
         double bestDistSq = 18.0;
-        for (int i = 0; i <= limit; i++) {
+        for (int i = start; i <= limit; i++) {
             PathNode n = nodes.get(i);
             double dx = pos.x - n.center.x;
             double dy = (pos.y - n.center.y) * 1.4;
@@ -587,24 +627,7 @@ public final class GuidingStarGeometry {
     }
 
     public boolean isCleanlyInsideCourtyard(Vec3 pos) {
-        if (!isInCourtyard(pos)) return false;
-        double pastArch = (pos.x - archCenter.x) * courtyardFacing.getStepX()
-                + (pos.z - archCenter.z) * courtyardFacing.getStepZ();
-        return pastArch >= 1.20;
-    }
-
-    public AABB backBarrierBox(int nodeIdx) {
-        PathNode node = nodes.get(Mth.clamp(nodeIdx, 0, nodes.size() - 1));
-        AABB f = node.floorBox;
-        double y0 = f.maxY - 0.25;
-        double y1 = f.maxY + GUARD_WALL_HEIGHT;
-        double thick = 0.36;
-        return switch (node.inDir) {
-            case EAST -> new AABB(f.minX - thick, y0, f.minZ - 0.5, f.minX, y1, f.maxZ + 0.5);
-            case WEST -> new AABB(f.maxX, y0, f.minZ - 0.5, f.maxX + thick, y1, f.maxZ + 0.5);
-            case SOUTH -> new AABB(f.minX - 0.5, y0, f.minZ - thick, f.maxX + 0.5, y1, f.minZ);
-            default -> new AABB(f.minX - 0.5, y0, f.maxZ, f.maxX + 0.5, y1, f.maxZ + thick);
-        };
+        return isInCourtyard(pos) && pastArch(pos) >= 1.20;
     }
 
     public AABB frontFrontierBox(int nodeIdx) {
@@ -634,29 +657,31 @@ public final class GuidingStarGeometry {
                 archCenter.x + span, y1, archCenter.z + thick);
     }
 
-    public boolean isNearUnlockedPath(Vec3 pos, int maxUnlockedNode, double margin) {
+    public boolean isNearUnlockedPath(Vec3 pos, int minActiveNode, int maxUnlockedNode, double margin) {
         if (isInCourtyard(pos)) return true;
+        int start = Math.max(0, minActiveNode);
         int limit = Math.min(maxUnlockedNode, nodes.size() - 1);
         double maxSq = margin * margin;
-        for (int i = 0; i <= limit; i++) {
+        for (int i = start; i <= limit; i++) {
             if (nodes.get(i).center.distanceToSqr(pos) <= maxSq) {
                 return true;
             }
         }
-        return origin.distanceToSqr(pos) <= maxSq;
+        return start == 0 && origin.distanceToSqr(pos) <= maxSq;
     }
 
     public float climbProgress(Vec3 pos) {
         return (float) Mth.clamp((pos.y - origin.y) / TOTAL_RISE, 0.0, 1.0);
     }
 
-    public void collectColliders(AABB query, int maxUnlockedNode, int backBarrierNode,
+    public void collectColliders(AABB query, int minActiveNode, int maxUnlockedNode,
                                  boolean courtyardUnlocked, boolean sealCourtyardEntrance,
                                  List<VoxelShape> out) {
         if (!overallBounds.intersects(query)) return;
 
+        int start = Math.max(0, minActiveNode);
         int limit = Math.min(maxUnlockedNode, nodes.size() - 1);
-        for (int i = 0; i <= limit; i++) {
+        for (int i = start; i <= limit; i++) {
             PathNode node = nodes.get(i);
             if (node.floorBox.intersects(query)) {
                 out.add(Shapes.create(node.floorBox));
@@ -670,17 +695,10 @@ public final class GuidingStarGeometry {
             }
         }
 
-        if (!courtyardUnlocked && limit >= 0) {
+        if (!courtyardUnlocked && limit >= start) {
             AABB frontGuard = frontFrontierBox(limit);
             if (frontGuard.intersects(query)) {
                 out.add(Shapes.create(frontGuard));
-            }
-        }
-
-        if (backBarrierNode >= 0 && !sealCourtyardEntrance) {
-            AABB backWall = backBarrierBox(backBarrierNode);
-            if (backWall.intersects(query)) {
-                out.add(Shapes.create(backWall));
             }
         }
 

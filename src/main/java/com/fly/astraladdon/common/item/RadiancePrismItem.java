@@ -32,7 +32,7 @@ public final class RadiancePrismItem extends Item {
             if (!RadiancePrismCombat.beginChannel(serverPlayer)) {
                 return InteractionResultHolder.fail(stack);
             }
-        } else if (StellarManaHandler.availableGlimmer(player) < RadiancePrismCombat.BEAM_COST) {
+        } else if (StellarManaHandler.availableGlimmer(player) + 1.0E-6 < RadiancePrismCombat.beamCost()) {
             return InteractionResultHolder.fail(stack);
         }
         player.startUsingItem(hand);

@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.item;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.entity.NightHunterCombat;
 import com.fly.astraladdon.common.entity.StarlightArrowProjectile;
 import com.fly.astraladdon.common.lib.SoundsAA;
@@ -26,6 +27,8 @@ public final class StarlightArrowItem extends ArrowItem {
                     SoundsAA.STARLIGHT_ARROW_SHOOT, SoundSource.PLAYERS,
                     0.62F, 0.95F + player.getRandom().nextFloat() * 0.12F);
         }
-        return new StarlightArrowProjectile(level, shooter, ammo, bow, target);
+        var arrow = new StarlightArrowProjectile(level, shooter, ammo, bow, target);
+        arrow.setBaseDamage(arrow.getBaseDamage() * ModConfigAA.globalDamageMultiplier());
+        return arrow;
     }
 }

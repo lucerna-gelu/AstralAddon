@@ -94,14 +94,28 @@ public final class StellarResearchNodeProvider extends ResearchNodeDataProvider 
         //   Top       (5.0, -3.0): reserved
         //   Top-Left  (3.2, -2.0): reserved
         //   Bot-Left  (3.2,  0.0): reserved
-        //   Bottom    (5.0,  1.0): reserved
-        //   Bot-Right (6.8,  0.0): reserved
+        //   Bottom    (5.0,  1.0): Spectral  -> Astral Phantasm (星界虚影)
+        //   Bot-Right (6.8,  0.0): Astriform -> Sovereign (群星的君王)
         ResearchNodeBuilder.create(AstralAddon.key("guiding_star"), ResearchTier.RADIANCE, 5.0F, -1.0F)
                 .addDisplayItem(ItemsAA.GUIDING_STAR)
                 .addLookupIndexItem(ItemsAA.GUIDING_STAR)
                 .addConnectedNode(AstralAddon.key("libra"))
+                .addConnectedNode(AstralAddon.key("sovereign"))
+                .addConnectedNode(AstralAddon.key("spectral"))
                 .addPage(new TomePageText("tome.research.node.astraladdon.guiding_star.text.0"))
                 .addPage(new TomePageText("tome.research.node.astraladdon.guiding_star.text.1"))
+                .build(registrar);
+
+        ResearchNodeBuilder.create(AstralAddon.key("sovereign"), ResearchTier.RADIANCE, 6.8F, 0.0F)
+                .addDisplayItem(ItemsAS.CONSTELLATION_PAPER)
+                .addPage(new TomePageText("tome.research.node.astraladdon.sovereign.text.0"))
+                .addPage(new TomePageText("tome.research.node.astraladdon.sovereign.text.1"))
+                .build(registrar);
+
+        ResearchNodeBuilder.create(AstralAddon.key("spectral"), ResearchTier.RADIANCE, 5.0F, 1.0F)
+                .addDisplayItem(ItemsAS.CONSTELLATION_PAPER)
+                .addPage(new TomePageText("tome.research.node.astraladdon.spectral.text.0"))
+                .addPage(new TomePageText("tome.research.node.astraladdon.spectral.text.1"))
                 .build(registrar);
 
         ResearchNodeBuilder.create(AstralAddon.key("libra"), ResearchTier.RADIANCE, 6.8F, -2.0F)

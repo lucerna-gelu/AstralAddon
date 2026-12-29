@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.entity;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.event.handler.BottledStarsHandler;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
@@ -142,7 +143,8 @@ public final class RadianceBoltProjectile extends StellarTrackingProjectile {
             }
         }
         if (hit != null) {
-            AstralBladeCombat.hurtIndependently(hit, DamageTypesAA.source(level, DamageTypesAA.PRISM_BOLT, this, owner), 10F);
+            AstralBladeCombat.hurtIndependently(hit, DamageTypesAA.source(level, DamageTypesAA.PRISM_BOLT, this, owner),
+                    ModConfigAA.radiancePrismBoltDamage());
             finish(level, start.add(motion.normalize().scale(Math.sqrt(closest))));
         } else if (wall.getType() == HitResult.Type.BLOCK) {
             finish(level, end);

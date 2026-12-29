@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common.entity;
 
+import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.event.handler.StellarManaHandler;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
@@ -27,20 +28,24 @@ import java.util.List;
 import java.util.UUID;
 
 public final class RadiancePrismCombat {
-    public static final int BOLT_COST = 3;
     public static final int SHOT_INTERVAL = 7;
-    public static final int BEAM_COST = 3;
     public static final int BEAM_COST_INTERVAL = 10;
-    private static final float FOCUSED_DAMAGE = 3F;
     private static final double LOCK_ANGLE = Math.toRadians(8);
     private static final double LOCK_CONE_COS = Math.cos(LOCK_ANGLE);
-    private static final double LOCK_RANGE_SQR = RadianceBeamPath.MAX_RANGE * RadianceBeamPath.MAX_RANGE;
     private static final double FOCUSED_HIT_MARGIN = 0.65;
     private static final double TURN_ANGLE = Math.toRadians(4);
     private static final double TURN_COS = Math.cos(TURN_ANGLE);
     private static final double TURN_SIN = Math.sin(TURN_ANGLE);
 
     private RadiancePrismCombat() {}
+
+    public static double boltCost() {
+        return ModConfigAA.radiancePrismBoltGlimmerCost();
+    }
+
+    public static double beamCost() {
+        return ModConfigAA.radiancePrismBeamGlimmerCostPerHalfSec();
+    }
 
     public static boolean canUse(Player player) {
         return StellarMana.canUseEquipment(player);
@@ -67,10 +72,11 @@ public final class RadiancePrismCombat {
                 || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !canUse(player)) return false;
         var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
         long now = player.serverLevel().getGameTime();
-        if (now < cast.nextShot || StellarManaHandler.availableGlimmer(player) < BOLT_COST) return false;
+        double cost = boltCost();
+        if (now < cast.nextShot || StellarManaHandler.availableGlimmer(player) + 1.0E-6 < cost) return false;
         var bolt = RadianceBoltProjectile.launch(player);
         if (bolt == null) return false;
-        if (!StellarManaHandler.spend(player, BOLT_COST, StellarManaSpendEffect.Style.SPARK_SCATTER)) {
+        if (!StellarManaHandler.spend(player, cost, StellarManaSpendEffect.Style.SPARK_SCATTER)) {
             bolt.discard();
             return false;
         }
@@ -82,7 +88,7 @@ public final class RadiancePrismCombat {
     }
 
     public static boolean beginChannel(ServerPlayer player) {
-        if (StellarManaHandler.availableGlimmer(player) < BEAM_COST) {
+        if (StellarManaHandler.availableGlimmer(player) + 1.0E-6 < beamCost()) {
             SoundsAA.playInsufficient(player);
             return false;
         }
@@ -91,7 +97,7 @@ public final class RadiancePrismCombat {
         cast.lockedTarget = null;
         cast.lastSelectedTarget = null;
         cast.tracking = false;
-        cast.distance = (float) RadianceBeamPath.MAX_RANGE;
+        cast.distance = (float) RadianceBeamPath.maxRange();
         cast.offsetProgress = 0F;
         cast.origin = player.getEyePosition();
         cast.guide = player.getLookAngle();
@@ -123,7 +129,7 @@ public final class RadiancePrismCombat {
             return;
         }
         Vec3 eye = player.getEyePosition();
-        if (age % BEAM_COST_INTERVAL == 0 && !StellarManaHandler.spend(player, BEAM_COST, StellarManaSpendEffect.Style.STREAM_SIPHON)) {
+        if (age % BEAM_COST_INTERVAL == 0 && !StellarManaHandler.spend(player, beamCost(), StellarManaSpendEffect.Style.STREAM_SIPHON)) {
             player.stopUsingItem();
             return;
         }
@@ -161,9 +167,11 @@ public final class RadiancePrismCombat {
 
     @Nullable
     private static LivingEntity focusTarget(ServerPlayer player, CastState cast, Vec3 eye) {
+        double maxRange = RadianceBeamPath.maxRange();
+        double lockRangeSqr = maxRange * maxRange;
         if (cast.lockedTarget != null && player.serverLevel().getEntity(cast.lockedTarget) instanceof LivingEntity locked
                 && RainySeasonCombat.canHit(player, locked)
-                && eye.distanceToSqr(locked.getBoundingBox().getCenter()) <= LOCK_RANGE_SQR) {
+                && eye.distanceToSqr(locked.getBoundingBox().getCenter()) <= lockRangeSqr) {
             return locked;
         }
         var target = findFocusTarget(player, eye, player.getLookAngle());
@@ -176,7 +184,7 @@ public final class RadiancePrismCombat {
     }
 
     private static Vec3 steer(ServerPlayer player, CastState cast, Vec3 eye, @Nullable LivingEntity target) {
-        Vec3 offset = target == null ? player.getLookAngle().scale(RadianceBeamPath.MAX_RANGE)
+        Vec3 offset = target == null ? player.getLookAngle().scale(RadianceBeamPath.maxRange())
                 : target.getBoundingBox().getCenter().subtract(eye);
         double distance = offset.length();
         Vec3 desired = distance > 1E-4 ? offset.scale(1 / distance) : cast.guide;
@@ -212,8 +220,10 @@ public final class RadiancePrismCombat {
 
     @Nullable
     private static LivingEntity findFocusTarget(ServerPlayer player, Vec3 eye, Vec3 aim) {
-        Vec3 end = eye.add(aim.scale(RadianceBeamPath.MAX_RANGE));
-        double padding = RadianceBeamPath.MAX_RANGE * Math.sin(LOCK_ANGLE) + 1;
+        double maxRange = RadianceBeamPath.maxRange();
+        double lockRangeSqr = maxRange * maxRange;
+        Vec3 end = eye.add(aim.scale(maxRange));
+        double padding = maxRange * Math.sin(LOCK_ANGLE) + 1;
         var candidates = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, end).inflate(padding),
                 entity -> RainySeasonCombat.canHit(player, entity));
         LivingEntity best = null;
@@ -221,13 +231,13 @@ public final class RadiancePrismCombat {
         for (var candidate : candidates) {
             Vec3 center = candidate.getBoundingBox().getCenter();
             Vec3 offset = center.subtract(eye);
-            if (offset.lengthSqr() > LOCK_RANGE_SQR) continue;
+            if (offset.lengthSqr() > lockRangeSqr) continue;
             var box = candidate.getBoundingBox().inflate(0.35);
             var direct = box.contains(eye) ? eye : box.clip(eye, end).orElse(null);
             double alignment = aim.dot(offset.normalize());
             if (direct == null && alignment < LOCK_CONE_COS) continue;
             // A direct crosshair hit wins over the cone, and the nearest direct hit wins ties.
-            double score = direct != null ? eye.distanceTo(direct) / RadianceBeamPath.MAX_RANGE
+            double score = direct != null ? eye.distanceTo(direct) / maxRange
                     : 1 + (1 - alignment) + offset.length() * 0.0001;
             if (score < bestScore && !RadianceBeamPath.blocked(player, eye, center)) {
                 best = candidate;
@@ -242,11 +252,12 @@ public final class RadiancePrismCombat {
                 new AABB(from, end).inflate(FOCUSED_HIT_MARGIN), entity -> RainySeasonCombat.canHit(player, entity));
         if (candidates.isEmpty()) return;
         var source = DamageTypesAA.source(player.serverLevel(), DamageTypesAA.PRISM_BEAM, player);
+        float damage = ModConfigAA.radiancePrismBeamDamagePerTick();
         for (var target : candidates) {
             var box = target.getBoundingBox().inflate(FOCUSED_HIT_MARGIN);
             var touch = box.contains(from) ? from : box.clip(from, end).orElse(null);
             if (touch != null && (target == locked || !RadianceBeamPath.blocked(player, touch, target.getBoundingBox().getCenter()))) {
-                AstralBladeCombat.hurtIndependently(target, source, FOCUSED_DAMAGE);
+                AstralBladeCombat.hurtIndependently(target, source, damage);
                 illuminated.add(target.getId());
             }
         }

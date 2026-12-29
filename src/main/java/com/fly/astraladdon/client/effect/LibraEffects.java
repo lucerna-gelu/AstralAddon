@@ -39,7 +39,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -79,7 +78,6 @@ public final class LibraEffects {
     private static final double DISK_PROJECTION_RADIUS = 15.2;
     private static final double LIBRA_WORLD_SPAN = 4.2;
     private static final double LIBRA_CLEAR_RADIUS = 2.6;
-    private static final double DEBTOR_SCAN_RADIUS = 48.0;
 
     private static final RenderType STAR_LINE = PixelStar.renderType(
             "libra_star_line", false, STAR_LINE_TEX, Blending.ADDITIVE_ALPHA);
@@ -153,16 +151,25 @@ public final class LibraEffects {
     private static int localVerdictDuration = 28;
     private static long localSinglePulseTick = -1000L;
 
+    private static final int MAX_VISUAL_QUEUE = 64;
     private static final List<JudgmentVisual> JUDGMENTS = new ArrayList<>();
     private static final List<EquinoxCutVisual> CUTS = new ArrayList<>();
     private static final List<WeighSurgeVisual> WEIGH_SURGES = new ArrayList<>();
     private static final List<KarmaAscentVisual> KARMA_ASCENTS = new ArrayList<>();
     private static final List<DiskRippleVisual> DISK_RIPPLES = new ArrayList<>();
     private static final List<InnocentVisual> INNOCENTS = new ArrayList<>();
+    private static final List<Integer> CACHED_DEBTOR_IDS = new ArrayList<>();
     private static final Map<Integer, GrandCanopyVisual> REMOTE_CANOPIES = new HashMap<>();
     private static final Map<Integer, Integer> LINKED_OUTLINES = new HashMap<>();
     private static final Map<Integer, Long> REMOTE_LEFT_CAST_TICK = new HashMap<>();
     private static final Map<Integer, Long> REMOTE_VERDICT_TICK = new HashMap<>();
+
+    private static <T> void addCapped(List<T> list, T element) {
+        if (list.size() >= MAX_VISUAL_QUEUE) {
+            list.removeFirst();
+        }
+        list.add(element);
+    }
 
     private LibraEffects() {}
 
@@ -219,6 +226,7 @@ public final class LibraEffects {
             WEIGH_SURGES.clear();
             KARMA_ASCENTS.clear();
             DISK_RIPPLES.clear();
+            CACHED_DEBTOR_IDS.clear();
             INNOCENTS.clear();
             REMOTE_CANOPIES.clear();
             LINKED_OUTLINES.clear();
@@ -248,13 +256,13 @@ public final class LibraEffects {
                         double launchLift = -1.2 + rng.nextDouble() * 4.4;
                         float ctrlBias = 0.24F + rng.nextFloat() * 0.34F;
                         int duration = 12 + rng.nextInt(6);
-                        WEIGH_SURGES.add(new WeighSurgeVisual(effect.targetId(), effect.anchor(),
+                        addCapped(WEIGH_SURGES, new WeighSurgeVisual(effect.targetId(), effect.anchor(),
                                 effect.ratio(), mobColor, now, duration,
                                 launchAngle, launchRadius, launchLift, ctrlBias));
                     }
                 }
             }
-            case INNOCENT -> INNOCENTS.add(new InnocentVisual(effect.targetId(), effect.anchor(), now,
+            case INNOCENT -> addCapped(INNOCENTS, new InnocentVisual(effect.targetId(), effect.anchor(), now,
                     Math.max(8, effect.duration())));
             case SINGLE_CAST, AFTERLIFE_CAST -> {
                 if (effect.kind() == LibraEffect.Kind.SINGLE_CAST) {
@@ -274,20 +282,20 @@ public final class LibraEffects {
                     Vec3 pos = resolveEntityCenter(effect.targetId(), effect.anchor());
                     Vec3 playerPos = client.player.position();
                     Vec3 mapped = projectOffsetToDisk(pos.x - playerPos.x, pos.z - playerPos.z);
-                    DISK_RIPPLES.add(new DiskRippleVisual(mapped.x, mapped.z, now, 12, mobColor, 2.2));
+                    addCapped(DISK_RIPPLES, new DiskRippleVisual(mapped.x, mapped.z, now, 12, mobColor, 2.2));
                 }
-                JUDGMENTS.add(new JudgmentVisual(effect.targetId(), effect.anchor(),
+                addCapped(JUDGMENTS, new JudgmentVisual(effect.targetId(), effect.anchor(),
                         effect.ratio(), mobColor, now, delay));
             }
             case EQUINOX_CUT -> {
                 Vec3 pos = resolveEntityCenter(effect.targetId(), effect.anchor());
                 double scale = resolveEntityScale(effect.targetId());
                 int mobColor = resolveEntityStarColor(effect.targetId());
-                CUTS.add(new EquinoxCutVisual(effect.targetId(), pos, effect.ratio(), mobColor, scale, now));
+                addCapped(CUTS, new EquinoxCutVisual(effect.targetId(), pos, effect.ratio(), mobColor, scale, now));
                 if (isLocal && client.player != null) {
                     Vec3 playerPos = client.player.position();
                     Vec3 mapped = projectOffsetToDisk(pos.x - playerPos.x, pos.z - playerPos.z);
-                    DISK_RIPPLES.add(new DiskRippleVisual(mapped.x, mapped.z, now, 14, mobColor, 1.9));
+                    addCapped(DISK_RIPPLES, new DiskRippleVisual(mapped.x, mapped.z, now, 14, mobColor, 1.9));
                 }
                 spawnCutSparks(pos, scale, mobColor);
             }
@@ -298,7 +306,7 @@ public final class LibraEffects {
                 double launchRadius = 2.0 + rng.nextDouble() * 2.8;
                 double launchLift = 0.4 + rng.nextDouble() * 3.0;
                 float ctrlBias = 0.30F + rng.nextFloat() * 0.30F;
-                KARMA_ASCENTS.add(new KarmaAscentVisual(effect.ownerId(), effect.anchor(), mobColor,
+                addCapped(KARMA_ASCENTS, new KarmaAscentVisual(effect.ownerId(), effect.anchor(), mobColor,
                         now, 17 + rng.nextInt(5), launchAngle, launchRadius, launchLift, ctrlBias));
             }
             case GRAND_CHARGE -> {
@@ -387,17 +395,20 @@ public final class LibraEffects {
         REMOTE_VERDICT_TICK.values().removeIf(t -> now - t > LibraInputHandler.VERDICT_KICK_TICKS + 4);
         LibraItemRenderer.tickEvokerPoses(effectLevel, now);
 
-        // Refresh client-side glowing highlight map for all currently Star-Cord-linked living entities
+        // Refresh client-side glowing highlight map and cached debtor IDs once per tick (avoid per-frame entity scans)
         LINKED_OUTLINES.clear();
+        CACHED_DEBTOR_IDS.clear();
         if (recording && player != null) {
             LibraDebt debtState = player.getExistingDataOrNull(AttachmentsAA.LIBRA_DEBT);
             if (debtState != null && !debtState.isEmpty()) {
-                AABB scanBounds = player.getBoundingBox().inflate(DEBTOR_SCAN_RADIUS);
-                double scanSqr = DEBTOR_SCAN_RADIUS * DEBTOR_SCAN_RADIUS;
+                double scanRadius = LibraCombat.castRange();
+                AABB scanBounds = player.getBoundingBox().inflate(scanRadius);
+                double scanSqr = scanRadius * scanRadius;
                 for (LivingEntity entity : effectLevel.getEntitiesOfClass(LivingEntity.class, scanBounds, e ->
                         e != player && e.isAlive() && !e.isSpectator())) {
                     if (entity.distanceToSqr(player) > scanSqr) continue;
                     if (unifiedDebt(debtState, entity) > 1.0E-5) {
+                        CACHED_DEBTOR_IDS.add(entity.getId());
                         LINKED_OUTLINES.put(entity.getId(), EntityTexturePalette.starColorFor(entity));
                     }
                 }
@@ -558,14 +569,15 @@ public final class LibraEffects {
         int hoveredId = holdingLibra ? LibraInputHandler.hoveredTargetId() : -1;
         Set<Integer> renderedCordIds = new HashSet<>();
 
-        // 1. Render sky stars & calm straight X-ray Star-Cords for every living debtor in range
-        if (debtState != null && !debtState.isEmpty()) {
-            AABB scanBounds = player.getBoundingBox().inflate(DEBTOR_SCAN_RADIUS);
-            double scanSqr = DEBTOR_SCAN_RADIUS * DEBTOR_SCAN_RADIUS;
-            double grandSqr = LibraCombat.GRAND_RADIUS * LibraCombat.GRAND_RADIUS;
+        // 1. Render sky stars & calm straight X-ray Star-Cords for every tick-cached living debtor in range
+        if (debtState != null && !debtState.isEmpty() && !CACHED_DEBTOR_IDS.isEmpty()) {
+            double castRange = LibraCombat.castRange();
+            double scanSqr = castRange * castRange;
+            double grandSqr = castRange * castRange;
 
-            for (LivingEntity entity : effectLevel.getEntitiesOfClass(LivingEntity.class, scanBounds, e ->
-                    e != player && e.isAlive() && !e.isSpectator())) {
+            for (int debtorId : CACHED_DEBTOR_IDS) {
+                Entity raw = effectLevel.getEntity(debtorId);
+                if (!(raw instanceof LivingEntity entity) || !entity.isAlive() || entity.isSpectator()) continue;
                 double distSqr = entity.distanceToSqr(player);
                 if (distSqr > scanSqr) continue;
 
@@ -746,9 +758,16 @@ public final class LibraEffects {
                     COLOR_LIBRA_THEME, calmAlpha * 0.88F, 0.20F + activeBoost * 0.50F);
         }
 
-        // 2. 280 Delicate Pale-Whitish Vector Four-Point Field Stars
+        // 2. Delicate Pale-Whitish Field Stars (compact vertex path for smooth frame pacing)
         double cosS = Math.cos(spin);
         double sinS = Math.sin(spin);
+        int particleStride = switch (Minecraft.getInstance().options.particles().get()) {
+            case MINIMAL -> 3;
+            case DECREASED -> 2;
+            case ALL -> 1;
+        };
+        int configStride = Math.max(1, (int) Math.round(1.0 / Math.max(0.25, com.fly.astraladdon.common.config.ModConfigAA.starfieldDensity())));
+        int starStride = Math.max(particleStride, configStride);
         Vec3[] fieldWorld = new Vec3[FIELD_STAR_COUNT];
         for (int i = 0; i < FIELD_STAR_COUNT; i++) {
             FieldStar fs = FIELD_STARS[i];
@@ -756,12 +775,17 @@ public final class LibraEffects {
             double wz = fs.x * sinS + fs.z * cosS;
             Vec3 pos = canopyCenter.add(wx, fs.yOffset, wz);
             fieldWorld[i] = pos;
+            if (i % starStride != 0 && !fs.bright) continue;
 
             float twinkle = 0.56F + 0.44F * Mth.sin(time * fs.twinkleSpeed + fs.phase);
             float starAlpha = alpha * Mth.lerp(activeBoost, 0.62F, 0.96F) * twinkle;
             double size = fs.size * (1.0 + activeBoost * 0.20);
-            ConstellationRenderer.star(skyStars, pos, camRight, camUp, size, fs.color, starAlpha,
-                    fs.bright ? (0.14F + activeBoost * 0.38F) : activeBoost * 0.18F);
+            if (fs.bright) {
+                ConstellationRenderer.star(skyStars, pos, camRight, camUp, size, fs.color, starAlpha,
+                        0.14F + activeBoost * 0.38F);
+            } else {
+                drawCompactFieldStar(skyStars, pos, camRight, camUp, size, fs.color, starAlpha);
+            }
 
             if (charge > 0.08F && fs.bright) {
                 double prevAngle = spin - charge * 0.085;
@@ -1553,6 +1577,37 @@ public final class LibraEffects {
         private void updateAnchor() {
             this.anchor = resolveEntityCenter(attackerId, anchor);
         }
+    }
+
+    /** Compact 4-triangle feathered diamond star for background disk starfield (TRIANGLES mode). */
+    private static void drawCompactFieldStar(VertexConsumer vc, Vec3 center, Vec3 right, Vec3 up,
+                                             double radius, int rgb, float alpha) {
+        if (alpha <= 0.01F || radius <= 1.0E-4) return;
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
+        int coreCol = FastColor.ARGB32.color(Mth.clamp(Math.round(alpha * 255F), 0, 255),
+                Math.min(255, r + 55), Math.min(255, g + 55), Math.min(255, b + 55));
+        int edgeCol = FastColor.ARGB32.color(0, r, g, b);
+        float cx = (float) center.x, cy = (float) center.y, cz = (float) center.z;
+        float rx = (float) (right.x * radius), ry = (float) (right.y * radius), rz = (float) (right.z * radius);
+        float ux = (float) (up.x * radius), uy = (float) (up.y * radius), uz = (float) (up.z * radius);
+
+        vc.addVertex(cx, cy, cz).setColor(coreCol);
+        vc.addVertex(cx + rx, cy + ry, cz + rz).setColor(edgeCol);
+        vc.addVertex(cx + ux, cy + uy, cz + uz).setColor(edgeCol);
+
+        vc.addVertex(cx, cy, cz).setColor(coreCol);
+        vc.addVertex(cx + ux, cy + uy, cz + uz).setColor(edgeCol);
+        vc.addVertex(cx - rx, cy - ry, cz - rz).setColor(edgeCol);
+
+        vc.addVertex(cx, cy, cz).setColor(coreCol);
+        vc.addVertex(cx - rx, cy - ry, cz - rz).setColor(edgeCol);
+        vc.addVertex(cx - ux, cy - uy, cz - uz).setColor(edgeCol);
+
+        vc.addVertex(cx, cy, cz).setColor(coreCol);
+        vc.addVertex(cx - ux, cy - uy, cz - uz).setColor(edgeCol);
+        vc.addVertex(cx + rx, cy + ry, cz + rz).setColor(edgeCol);
     }
 
     private record KarmaAscentVisual(int ownerId, Vec3 fromPos, int mobColor, long startTick, int duration,
