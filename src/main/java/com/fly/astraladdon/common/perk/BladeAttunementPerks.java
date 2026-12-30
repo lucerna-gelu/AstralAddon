@@ -52,6 +52,7 @@ public final class BladeAttunementPerks {
     private static final RandomSource GEM_RANDOM = RandomSource.createThreadSafe();
     private static final int MAX_PRISM_SLOTS = 3;
     private static final int LEVELS_PER_SLOT = 10;
+    private static final int MAX_LEVEL_SLOTS = 3;
 
     private BladeAttunementPerks() {}
 
@@ -139,7 +140,7 @@ public final class BladeAttunementPerks {
     public static int capacity(ServerPlayer player) {
         var progress = ResearchManager.getProgress(player, LogicalSide.SERVER);
         var perks = progress.getPerkData();
-        int capacity = perks.getPerkLevel(player, LogicalSide.SERVER) / LEVELS_PER_SLOT;
+        int capacity = Math.min(MAX_LEVEL_SLOTS, perks.getPerkLevel(player, LogicalSide.SERVER) / LEVELS_PER_SLOT);
         for (var perk : perks.getEffectGrantingPerks()) {
             if (perk instanceof GemSocketPerk socket) {
                 capacity += slots(socket.getGemStack(progress));
