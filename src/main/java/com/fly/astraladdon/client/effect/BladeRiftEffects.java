@@ -1,6 +1,7 @@
 package com.fly.astraladdon.client.effect;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.lib.RenderTypesAA;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -8,6 +9,7 @@ import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
 import hellfirepvp.astralsorcery.client.util.Blending;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.FastColor;
@@ -23,21 +25,14 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Renders jagged 3D spatial void rifts for the Sovereign Dark Sword:
- * <ol>
- *   <li>Slices open as a crooked, lightning-jagged spatial fracture line (never a stiff straight line).</li>
- *   <li>Snaps violently apart with punchy elastic recoil (easeOutBack) to reveal a faceted, jagged
- *       pitch-black starry void cavity with twinkling stars suspended inside.</li>
- *   <li>Holds open while the Dark Sword dives into or surges out of the void.</li>
- *   <li>Accelerates sharply shut (power-law slam), stretching slightly longer as it collapses into a
- *       crisp 3-layer Libra-style diamond slash pinch that snaps out of existence!</li>
- * </ol>
- */
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class BladeRiftEffects {
-    private static final int NODE_COUNT = 9; // 8 sharp jagged fracture segments (zero oval curve!)
+public class BladeRiftEffects {
+
+    private static final int NODE_COUNT = 9;
     private static final int BRANCH_COUNT = 3;
+    private static final int COLOR_OUTER_VIOLET = 0x6E2EFF;
+    private static final int COLOR_MID_LAVENDER = 0xB88CFF;
+    private static final int COLOR_CORE_WHITE = 0xFFFFFF;
 
     private static final RenderType VOID_INTERIOR = RenderType.create(
             AstralAddon.key("blade_void_rift_interior").toString(),
@@ -47,30 +42,13 @@ public final class BladeRiftEffects {
                     .disableTexture().disableDepth().disableDepthMask().disableCull()
                     .blend(Blending.ALPHA).particleShaderTarget().build());
 
-    private static final RenderType RIFT_GLOW = RenderType.create(
-            AstralAddon.key("blade_void_rift_glow").toString(),
-            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 8192, false, false,
-            RenderTypeBuilder.builder()
-                    .shader(RenderStateShard.POSITION_COLOR_SHADER)
-                    .disableTexture().disableDepth().disableDepthMask().disableCull()
-                    .blend(Blending.ADDITIVE_ALPHA).particleShaderTarget().build());
+    private static final RenderType RIFT_GLOW = RenderTypesAA.QUADS_XRAY;
 
-    private static final RenderType CLOSE_DIAMOND = RenderType.create(
-            AstralAddon.key("blade_void_rift_close_diamond").toString(),
-            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 4096, false, false,
-            RenderTypeBuilder.builder()
-                    .shader(RenderStateShard.POSITION_COLOR_SHADER)
-                    .disableTexture().disableDepth().disableDepthMask().disableCull()
-                    .blend(Blending.ADDITIVE_ALPHA).particleShaderTarget().build());
-
-    private static final int COLOR_OUTER_VIOLET = 0x6E2EFF;
-    private static final int COLOR_MID_LAVENDER = 0xB88CFF;
-    private static final int COLOR_CORE_WHITE = 0xFFFFFF;
+    private static final RenderType CLOSE_DIAMOND = RenderTypesAA.TRIANGLES_XRAY;
 
     private static final List<VoidRift> RIFTS = new ArrayList<>();
-    private static ClientLevel riftLevel;
 
-    private BladeRiftEffects() {}
+    private static ClientLevel riftLevel;
 
     public static void clear() {
         RIFTS.clear();
@@ -85,11 +63,17 @@ public final class BladeRiftEffects {
             riftLevel = level;
         }
         double yaw = random.nextDouble() * Math.TAU;
-        // Varied dramatic spatial slash angle (more upright on vanish portal, sharper diagonal in combat).
         double tilt = vanish ? (0.14 + random.nextDouble() * 0.14) : (0.32 + random.nextDouble() * 0.34);
         Vec3 axis = new Vec3(Math.cos(yaw) * tilt, 1.0, Math.sin(yaw) * tilt).normalize();
-        double halfLen = vanish ? 1.50 : (arrive ? 1.38 : 1.28);
-        double maxHalfW = vanish ? 0.42 : (arrive ? 0.36 : 0.34);
+        double halfLen;
+        double maxHalfW;
+        if (vanish) {
+            halfLen = 1.50;
+            maxHalfW = 0.42;
+        } else {
+            halfLen = arrive ? 1.38 : 1.28;
+            maxHalfW = arrive ? 0.36 : 0.34;
+        }
         if (RIFTS.size() >= 32) {
             RIFTS.removeFirst();
         }
@@ -121,23 +105,20 @@ public final class BladeRiftEffects {
         }
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         Vec3 camPos = event.getCamera().getPosition();
-        var buffers = mc.renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
 
-        // Pass 1: Jagged polygonal pitch-black cosmic void cavity (ALPHA blend).
         VertexConsumer voidVerts = buffers.getBuffer(VOID_INTERIOR);
         for (VoidRift rift : RIFTS) {
             renderInterior(voidVerts, rift, camPos, partial);
         }
         buffers.endBatch(VOID_INTERIOR);
 
-        // Pass 2: Jagged violet/white spatial tear edges, micro-fracture branches & interior twinkling void stars.
         VertexConsumer glowVerts = buffers.getBuffer(RIFT_GLOW);
         for (VoidRift rift : RIFTS) {
             renderJaggedRimAndStars(glowVerts, rift, camPos, partial);
         }
         buffers.endBatch(RIFT_GLOW);
 
-        // Pass 3: Libra-style razor-sharp elongated diamond pinch-close flash as the rift snaps shut!
         VertexConsumer diamondVerts = buffers.getBuffer(CLOSE_DIAMOND);
         for (VoidRift rift : RIFTS) {
             renderCloseDiamondFlash(diamondVerts, rift, camPos, partial);
@@ -167,17 +148,17 @@ public final class BladeRiftEffects {
             double rW0 = maxW * rift.rightProfile[i];
             double rW1 = maxW * rift.rightProfile[i + 1];
 
-            double lCore0 = lW0 * 0.72, lCore1 = lW1 * 0.72;
-            double rCore0 = rW0 * 0.72, rCore1 = rW1 * 0.72;
+            double lCore0 = lW0 * 0.72;
+            double lCore1 = lW1 * 0.72;
+            double rCore0 = rW0 * 0.72;
+            double rCore1 = rW1 * 0.72;
 
-            // Pitch-black cosmic void interior bounded by the jagged asymmetric teeth.
             quad(verts,
                     c0.subtract(side.scale(lCore0)), c0.add(side.scale(rCore0)),
                     c1.add(side.scale(rCore1)), c1.subtract(side.scale(lCore1)),
                     0.012F, 0.006F, 0.032F, alpha,
                     0.012F, 0.006F, 0.032F, alpha);
 
-            // Deep abyssal violet rim gradient right inside each jagged tooth.
             quad(verts,
                     c0.add(side.scale(rCore0)), c0.add(side.scale(rW0)),
                     c1.add(side.scale(rW1)), c1.add(side.scale(rCore1)),
@@ -207,7 +188,6 @@ public final class BladeRiftEffects {
         double halfLen = rift.halfLength * lenFrac;
         double maxW = rift.maxHalfWidth * open;
 
-        // Sharp tension flash right at the crooked fracture-cut and right when snapping open!
         float fractureBoost = age < 3.2F ? 1.25F : 1.0F;
         double outerThick = Mth.lerp(Math.min(1.0F, open), 0.058, 0.135) * fractureBoost;
         double innerThick = Mth.lerp(Math.min(1.0F, open), 0.022, 0.036) * fractureBoost;
@@ -224,7 +204,6 @@ public final class BladeRiftEffects {
             double tip0 = (i == 0) ? 0.20 : 1.0;
             double tip1 = (i + 1 == NODE_COUNT - 1) ? 0.20 : 1.0;
 
-            // Outer royal-violet fracture glow hugging both jagged lips.
             quad(verts,
                     c0.add(side.scale(rW0)), c0.add(side.scale(rW0 + outerThick * tip0)),
                     c1.add(side.scale(rW1 + outerThick * tip1)), c1.add(side.scale(rW1)),
@@ -236,7 +215,6 @@ public final class BladeRiftEffects {
                     0.30F, 0.10F, 0.88F, 0.0F,
                     0.48F, 0.22F, 1.00F, 0.86F * rimFade);
 
-            // Razor-bright jagged white-lavender fracture seams (coalesce into one crooked bolt when open == 0!).
             double rIn0 = Math.max(0.0, rW0 - innerThick * 0.40 * tip0);
             double rIn1 = Math.max(0.0, rW1 - innerThick * 0.40 * tip1);
             double lIn0 = Math.max(0.0, lW0 - innerThick * 0.40 * tip0);
@@ -254,7 +232,6 @@ public final class BladeRiftEffects {
                     0.96F, 0.90F, 1.00F, 0.98F * rimFade);
         }
 
-        // Sharp secondary space-crack hairline branches jutting out from jagged corners!
         float branchAlpha = rimFade * (age < 4.5F ? 0.95F : 0.62F);
         if (branchAlpha > 0.05F) {
             for (int b = 0; b < BRANCH_COUNT; b++) {
@@ -267,7 +244,6 @@ public final class BladeRiftEffects {
                 Vec3 segDir = tip.subtract(root);
                 Vec3 perp = segDir.cross(baseRel);
                 perp = perp.lengthSqr() > 1.0E-6 ? perp.normalize() : rift.axis;
-                // Tapered fracture needle (thick at corner -> razor zero point at tip).
                 quad(verts,
                         root.subtract(perp.scale(0.032)), root.add(perp.scale(0.032)),
                         tip, tip,
@@ -281,7 +257,6 @@ public final class BladeRiftEffects {
             }
         }
 
-        // Twinkling 4-point stars suspended strictly INSIDE the jagged pitch-black void cavity!
         if (open > 0.16F) {
             float starVis = Mth.clamp((open - 0.16F) / 0.32F, 0.0F, 1.0F) * rimFade;
             for (int k = 0; k < rift.starSeg.length; k++) {
@@ -305,12 +280,7 @@ public final class BladeRiftEffects {
         }
     }
 
-    /**
-     * Libra-inspired razor-sharp 3-layer elongated diamond closing flash (<======>):
-     * Ignites right as the jagged void walls slam shut, stretching slightly longer along the rift axis
-     * while pinching violently from both sides into a hair-thin blinding white slit before snapping out!
-     */
-    private static void renderCloseDiamondFlash(VertexConsumer vc, VoidRift rift, Vec3 camPos, float partial) {
+    private static void renderCloseDiamondFlash(VertexConsumer vertices, VoidRift rift, Vec3 camPos, float partial) {
         float age = rift.age + partial;
         float flashAge = age - rift.closeDiamondStart;
         if (flashAge < 0.0F || flashAge >= VoidRift.CLOSE_DIAMOND_DURATION) return;
@@ -320,9 +290,7 @@ public final class BladeRiftEffects {
         float pinchT = flashAge <= snapDur ? 0.0F
                 : Mth.clamp((flashAge - snapDur) / (VoidRift.CLOSE_DIAMOND_DURATION - snapDur), 0.0F, 1.0F);
 
-        // Explosive whip-stretch along the rift axis, continuing to elongate slightly as the diamond pinches shut!
         float axisScale = (0.72F + 0.28F * easeOutCubic(openT)) * (1.0F + 0.26F * easeOutCubic(pinchT));
-        // Instant lateral pop on slam impact, followed by Libra's crisp non-linear pinch down to a razor line!
         float popW = 0.55F + 0.45F * easeOutCubic(Mth.clamp(flashAge / 1.1F, 0.0F, 1.0F));
         float invPinch = 1.0F - pinchT;
         float outerWScale = popW * (float) Math.pow(invPinch, 2.40);
@@ -343,17 +311,17 @@ public final class BladeRiftEffects {
         double coreH = rift.maxHalfWidth * 0.22 * coreWScale;
 
         if (outerH > 0.002) {
-            drawDiamondSlash(vc, center, rift.axis, side, halfLen, outerH, COLOR_OUTER_VIOLET, alpha * 0.68F, 0.0F);
+            drawDiamondSlash(vertices, center, rift.axis, side, halfLen, outerH, COLOR_OUTER_VIOLET, alpha * 0.68F, 0.0F);
         }
         if (midH > 0.002) {
-            drawDiamondSlash(vc, center, rift.axis, side, halfLen * 0.96, midH, COLOR_MID_LAVENDER, alpha * 0.90F, alpha * 0.22F);
+            drawDiamondSlash(vertices, center, rift.axis, side, halfLen * 0.96, midH, COLOR_MID_LAVENDER, alpha * 0.90F, alpha * 0.22F);
         }
         if (coreH > 0.001) {
-            drawDiamondSlash(vc, center, rift.axis, side, halfLen * 1.08, coreH, COLOR_CORE_WHITE, alpha, alpha * 0.46F);
+            drawDiamondSlash(vertices, center, rift.axis, side, halfLen * 1.08, coreH, COLOR_CORE_WHITE, alpha, alpha * 0.46F);
         }
     }
 
-    private static void drawDiamondSlash(VertexConsumer vc, Vec3 center, Vec3 axis, Vec3 side,
+    private static void drawDiamondSlash(VertexConsumer vertices, Vec3 center, Vec3 axis, Vec3 side,
                                          double halfLen, double halfW, int rgb,
                                          float centerAlpha, float edgeAlpha) {
         Vec3 tipA = center.subtract(axis.scale(halfLen));
@@ -365,16 +333,16 @@ public final class BladeRiftEffects {
         int cTip = argb(rgb, 0.0F);
         int cPeak = argb(rgb, edgeAlpha);
 
-        addTri(vc, center, tipA, sideA, cCenter, cTip, cPeak);
-        addTri(vc, center, sideA, tipB, cCenter, cPeak, cTip);
-        addTri(vc, center, tipB, sideB, cCenter, cTip, cPeak);
-        addTri(vc, center, sideB, tipA, cCenter, cPeak, cTip);
+        addTri(vertices, center, tipA, sideA, cCenter, cTip, cPeak);
+        addTri(vertices, center, sideA, tipB, cCenter, cPeak, cTip);
+        addTri(vertices, center, tipB, sideB, cCenter, cTip, cPeak);
+        addTri(vertices, center, sideB, tipA, cCenter, cPeak, cTip);
     }
 
-    private static void addTri(VertexConsumer vc, Vec3 a, Vec3 b, Vec3 c, int ca, int cb, int cc) {
-        vc.addVertex((float) a.x, (float) a.y, (float) a.z).setColor(ca);
-        vc.addVertex((float) b.x, (float) b.y, (float) b.z).setColor(cb);
-        vc.addVertex((float) c.x, (float) c.y, (float) c.z).setColor(cc);
+    private static void addTri(VertexConsumer vertices, Vec3 a, Vec3 b, Vec3 c, int ca, int cb, int cc) {
+        vertices.addVertex((float) a.x, (float) a.y, (float) a.z).setColor(ca);
+        vertices.addVertex((float) b.x, (float) b.y, (float) b.z).setColor(cb);
+        vertices.addVertex((float) c.x, (float) c.y, (float) c.z).setColor(cc);
     }
 
     private static int argb(int rgb, float alpha) {
@@ -391,15 +359,17 @@ public final class BladeRiftEffects {
     private static void drawVoidStar(VertexConsumer verts, Vec3 c, Vec3 u, Vec3 v, double r,
                                      float red, float green, float blue, float alpha) {
         double w = r * 0.22;
-        Vec3 n = c.add(v.scale(r)), s = c.subtract(v.scale(r));
-        Vec3 e = c.add(u.scale(r)), west = c.subtract(u.scale(r));
+        Vec3 north = c.add(v.scale(r));
+        Vec3 south = c.subtract(v.scale(r));
+        Vec3 east = c.add(u.scale(r));
+        Vec3 west = c.subtract(u.scale(r));
         Vec3 ne = c.add(u.scale(w)).add(v.scale(w));
         Vec3 nw = c.subtract(u.scale(w)).add(v.scale(w));
         Vec3 sw = c.subtract(u.scale(w)).subtract(v.scale(w));
         Vec3 se = c.add(u.scale(w)).subtract(v.scale(w));
-        kite(verts, c, nw, n, ne, red, green, blue, alpha);
-        kite(verts, c, ne, e, se, red, green, blue, alpha);
-        kite(verts, c, se, s, sw, red, green, blue, alpha);
+        kite(verts, c, nw, north, ne, red, green, blue, alpha);
+        kite(verts, c, ne, east, se, red, green, blue, alpha);
+        kite(verts, c, se, south, sw, red, green, blue, alpha);
         kite(verts, c, sw, west, nw, red, green, blue, alpha);
     }
 
@@ -444,7 +414,8 @@ public final class BladeRiftEffects {
         verts.addVertex((float) p3.x, (float) p3.y, (float) p3.z).setColor(r0, g0, b0, a0);
     }
 
-    private static final class VoidRift {
+    private static class VoidRift {
+
         private static final float SLICE_END = 1.8F;
         private static final float TENSION_END = 2.5F;
         private static final float OPEN_END = 6.0F;
@@ -479,86 +450,74 @@ public final class BladeRiftEffects {
             this.halfLength = halfLength;
             this.maxHalfWidth = maxHalfWidth;
             this.holdEnd = vanish ? 10.5F : 11.0F;
-            this.slamEnd = holdEnd + 3.6F;
-            this.closeDiamondStart = slamEnd - 0.8F;
-            this.totalTicks = Mth.ceil(closeDiamondStart + CLOSE_DIAMOND_DURATION);
+            this.slamEnd = this.holdEnd + 3.6F;
+            this.closeDiamondStart = this.slamEnd - 0.8F;
+            this.totalTicks = Mth.ceil(this.closeDiamondStart + CLOSE_DIAMOND_DURATION);
 
             RandomSource rng = RandomSource.create(seed);
-            // Generate jagged, faceted fracture nodes (sharp angular zigzags, NEVER a smooth oval!).
             int zigSign = rng.nextBoolean() ? 1 : -1;
             for (int i = 0; i < NODE_COUNT; i++) {
                 double baseS = -1.0 + 2.0 * i / (NODE_COUNT - 1.0);
                 if (i == 0 || i == NODE_COUNT - 1) {
-                    nodeS[i] = baseS;
-                    spineOffset[i] = 0.0;
-                    leftProfile[i] = 0.0;
-                    rightProfile[i] = 0.0;
+                    this.nodeS[i] = baseS;
+                    this.spineOffset[i] = 0.0;
+                    this.leftProfile[i] = 0.0;
+                    this.rightProfile[i] = 0.0;
                 } else {
-                    // Slight irregular spacing along the fault line enhances the shattered glass silhouette.
-                    nodeS[i] = Mth.clamp(baseS + (rng.nextDouble() - 0.5) * 0.09, -0.92, 0.92);
+                    this.nodeS[i] = Mth.clamp(baseS + (rng.nextDouble() - 0.5) * 0.09, -0.92, 0.92);
                     double env = 1.0 - Math.abs(baseS) * 0.72;
-                    // Alternating lightning-crack kinks along the initial fracture polyline!
-                    spineOffset[i] = zigSign * (0.07 + rng.nextDouble() * 0.14) * env;
+                    this.spineOffset[i] = zigSign * (0.07 + rng.nextDouble() * 0.14) * env;
                     zigSign = -zigSign;
-                    // Asymmetric sharp angular teeth on the left & right torn lips.
                     double diamondEnv = 1.0 - Math.abs(baseS) * 0.84;
-                    leftProfile[i] = Math.max(0.18, diamondEnv * (0.58 + rng.nextDouble() * 0.72));
-                    rightProfile[i] = Math.max(0.18, diamondEnv * (0.58 + rng.nextDouble() * 0.72));
+                    this.leftProfile[i] = Math.max(0.18, diamondEnv * (0.58 + rng.nextDouble() * 0.72));
+                    this.rightProfile[i] = Math.max(0.18, diamondEnv * (0.58 + rng.nextDouble() * 0.72));
                 }
             }
-            // Pick 3 interior jagged corners for sharp space-crack branches.
             int[] candidateNodes = {2, 4, 6};
             for (int b = 0; b < BRANCH_COUNT; b++) {
-                branchNode[b] = candidateNodes[b] + (rng.nextBoolean() ? 0 : (b == 1 ? 1 : -1));
-                branchNode[b] = Mth.clamp(branchNode[b], 1, NODE_COUNT - 2);
-                branchSide[b] = (b % 2 == 0) ? 1 : -1;
-                branchLen[b] = 0.24 + rng.nextDouble() * 0.24;
-                branchTilt[b] = (rng.nextDouble() - 0.5) * 1.1;
+                int delta = rng.nextBoolean() ? 0 : (b == 1 ? 1 : -1);
+                this.branchNode[b] = Mth.clamp(candidateNodes[b] + delta, 1, NODE_COUNT - 2);
+                this.branchSide[b] = (b % 2 == 0) ? 1 : -1;
+                this.branchLen[b] = 0.24 + rng.nextDouble() * 0.24;
+                this.branchTilt[b] = (rng.nextDouble() - 0.5) * 1.1;
             }
-            // Distribute twinkling stars inside the middle jagged segments.
-            for (int k = 0; k < starSeg.length; k++) {
-                starSeg[k] = 1 + (k % (NODE_COUNT - 3));
-                starFrac[k] = 0.15 + rng.nextDouble() * 0.70;
-                starX[k] = rng.nextDouble();
+            for (int k = 0; k < this.starSeg.length; k++) {
+                this.starSeg[k] = 1 + (k % (NODE_COUNT - 3));
+                this.starFrac[k] = 0.15 + rng.nextDouble() * 0.70;
+                this.starX[k] = rng.nextDouble();
             }
         }
 
         private boolean tickAndExpired() {
-            return ++age >= totalTicks;
+            return ++this.age >= this.totalTicks;
         }
 
         private float lengthFraction(float t) {
-            // Explosive whip-slash expansion along the jagged polyline (0 -> 1.8t).
             if (t < SLICE_END) {
                 float u = Mth.clamp(t / SLICE_END, 0.0F, 1.0F);
                 return Mth.lerp(easeOutCubic(u), 0.10F, 1.0F);
             }
-            // Stretches slightly LONGER as it slams shut (high-energy tension into the Libra diamond close!).
-            if (t > holdEnd && t < slamEnd) {
-                float u = Mth.clamp((t - holdEnd) / (slamEnd - holdEnd), 0.0F, 1.0F);
+            if (t > this.holdEnd && t < this.slamEnd) {
+                float u = Mth.clamp((t - this.holdEnd) / (this.slamEnd - this.holdEnd), 0.0F, 1.0F);
                 return 1.0F + 0.14F * u * u;
             }
-            if (t >= slamEnd) {
+            if (t >= this.slamEnd) {
                 return 1.14F;
             }
             return 1.0F;
         }
 
         private float openFraction(float t) {
-            // 1. Crooked razor fracture line slashes across air & holds brief tension (0..2.5t).
             if (t < TENSION_END) return 0.0F;
-            // 2. Explosive snap-open with subtle elastic overshoot recoil (easeOutBack, 2.5..6.0t)!
             if (t < OPEN_END) {
                 float u = Mth.clamp((t - TENSION_END) / (OPEN_END - TENSION_END), 0.0F, 1.0F);
                 return Math.max(0.0F, easeOutBack(u));
             }
-            // 3. Open jagged void cavity with subtle alive energy pulse (6.0..holdEnd).
-            if (t <= holdEnd) {
+            if (t <= this.holdEnd) {
                 return 1.0F + 0.035F * Mth.sin((t - OPEN_END) * 0.85F);
             }
-            // 4. Accelerating violent SLAM SHUT (power-law easeIn, slow initial draw -> whipping snap shut!).
-            if (t < slamEnd) {
-                float u = Mth.clamp((t - holdEnd) / (slamEnd - holdEnd), 0.0F, 1.0F);
+            if (t < this.slamEnd) {
+                float u = Mth.clamp((t - this.holdEnd) / (this.slamEnd - this.holdEnd), 0.0F, 1.0F);
                 return Math.max(0.0F, 1.0F - (float) Math.pow(u, 3.2));
             }
             return 0.0F;
@@ -566,9 +525,8 @@ public final class BladeRiftEffects {
 
         private float jaggedRimAlpha(float t) {
             if (t < 0.7F) return Mth.clamp(t / 0.7F, 0.35F, 1.0F);
-            // Smoothly hands off to the Libra-style diamond pinch-close right at slam impact!
-            if (t >= closeDiamondStart) {
-                float u = Mth.clamp((t - closeDiamondStart) / 1.4F, 0.0F, 1.0F);
+            if (t >= this.closeDiamondStart) {
+                float u = Mth.clamp((t - this.closeDiamondStart) / 1.4F, 0.0F, 1.0F);
                 return 1.0F - u * u;
             }
             return 1.0F;

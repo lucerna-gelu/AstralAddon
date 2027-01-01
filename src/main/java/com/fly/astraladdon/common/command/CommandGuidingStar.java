@@ -23,8 +23,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
-final class CommandGuidingStar {
-    private CommandGuidingStar() {}
+class CommandGuidingStar {
 
     static LiteralArgumentBuilder<CommandSourceStack> debug() {
         return Commands.literal("guiding_star")
@@ -45,9 +44,9 @@ final class CommandGuidingStar {
     }
 
     private static int grantSovereign(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var bindings = AstralBladeBindings.get(source.getServer());
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        AstralBladeBindings bindings = AstralBladeBindings.get(source.getServer());
         if (bindings.isCrowned(player.getUUID())) {
             source.sendFailure(Component.translatable("command.astraladdon.authority.sovereign.already_granted"));
             return 0;
@@ -63,8 +62,8 @@ final class CommandGuidingStar {
     }
 
     private static int revokeSovereign(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
         if (!AstralBladeBindings.get(source.getServer()).uncrown(player)) {
             source.sendFailure(Component.translatable("command.astraladdon.uncrown.not_crowned"));
             return 0;
@@ -74,8 +73,8 @@ final class CommandGuidingStar {
     }
 
     private static int grantSpectral(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
         if (!SpectralAuthority.grant(player)) {
             source.sendFailure(Component.translatable("message.astraladdon.spectral.already_granted"));
             return 0;
@@ -85,8 +84,8 @@ final class CommandGuidingStar {
     }
 
     private static int revokeSpectral(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
         if (!SpectralAuthority.revoke(player)) {
             source.sendFailure(Component.translatable("command.astraladdon.unspectral.not_granted"));
             return 0;

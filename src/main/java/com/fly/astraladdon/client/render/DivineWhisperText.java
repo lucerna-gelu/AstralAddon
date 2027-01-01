@@ -20,17 +20,16 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 /**
- * Shader-driven pure-pixel divine typography for celestial whispers ("孩子，上前", "别害怕",
- * "说出你的愿望", "你渴望公正") using Minecraft's native Font with sculpted starlight relief,
- * continuous cross-banner specular sheen, and Relic-matched accent tinting.
+ * Shader-masked pixel typography for celestial whisper subtitles with continuous cross-banner sheen.
  */
-public final class DivineWhisperText {
-    private static final long FLOW_PERIOD_MS = 14_000;
+public class DivineWhisperText {
+
     public static final int NEUTRAL_ACCENT_RGB = 0xB4D6FF;
     public static final int NEUTRAL_CORE_RGB = 0xFFFFFF;
-    private static ShaderInstance shader;
 
-    private DivineWhisperText() {}
+    private static final long FLOW_PERIOD_MS = 14_000L;
+
+    private static ShaderInstance shader;
 
     public static void registerShader(RegisterShadersEvent event) throws IOException {
         event.registerShader(new ShaderInstance(event.getResourceProvider(), AstralAddon.key("divine_whisper"),
@@ -41,7 +40,6 @@ public final class DivineWhisperText {
         return shader != null;
     }
 
-    /** Renders a full component with neutral sacred white/silver relief. */
     public static boolean render(Component component, Font font, float x, float y, float alpha,
                                  Matrix4f pose, MultiBufferSource.BufferSource buffers) {
         return renderSegment(component.getVisualOrderText(), font, x, y, x, Math.max(12F, font.width(component)),
@@ -49,9 +47,8 @@ public final class DivineWhisperText {
     }
 
     /**
-     * Renders a single glyph (or substring) at {@code (drawX, drawY)} while keeping shader {@code TextSpace}
-     * anchored at {@code bannerOriginX} across {@code bannerSpanW}, so the sweeping specular sheen flows
-     * continuously across spaced/animated individual characters as one unified sacred inscription.
+     * Renders a single glyph while anchoring shader {@code TextSpace} at {@code bannerOriginX}
+     * so the sheen flows continuously across individually animated characters.
      */
     public static boolean renderGlyph(String glyph, Font font, float drawX, float drawY,
                                       float bannerOriginX, float bannerSpanW, float alpha,

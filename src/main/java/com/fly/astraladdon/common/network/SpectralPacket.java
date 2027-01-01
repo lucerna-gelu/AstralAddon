@@ -12,26 +12,31 @@ import java.util.Set;
 import java.util.UUID;
 
 public record SpectralPacket(Set<UUID> grantedPlayers) implements CustomPacketPayload {
+
     private static final Type<SpectralPacket> TYPE = new Type<>(AstralAddon.key("spectral"));
     private static final StreamCodec<RegistryFriendlyByteBuf, SpectralPacket> CODEC = StreamCodec.of(
-            (buf, p) -> {
-                buf.writeVarInt(p.grantedPlayers.size());
-                for (UUID id : p.grantedPlayers) buf.writeUUID(id);
+            (buf, packet) -> {
+                buf.writeVarInt(packet.grantedPlayers.size());
+                for (UUID id : packet.grantedPlayers) {
+                    buf.writeUUID(id);
+                }
             },
             buf -> {
                 int count = buf.readVarInt();
                 Set<UUID> all = new HashSet<>(count);
-                for (int i = 0; i < count; i++) all.add(buf.readUUID());
+                for (int i = 0; i < count; i++) {
+                    all.add(buf.readUUID());
+                }
                 return new SpectralPacket(Set.copyOf(all));
             });
-
-    @Override
-    public Type<SpectralPacket> type() {
-        return TYPE;
-    }
 
     public static void register(RegisterPayloadHandlersEvent event) {
         event.registrar("1").playToClient(TYPE, CODEC, (packet, ctx) ->
                 ctx.enqueueWork(() -> SpectralAuthority.receiveSync(packet)));
+    }
+
+    @Override
+    public Type<SpectralPacket> type() {
+        return TYPE;
     }
 }

@@ -16,8 +16,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-public final class SoundsAA {
-    /** Master switch for addon sound playback via SoundBindingsAA. */
+public class SoundsAA {
+
     public static final boolean ENABLED = true;
 
     public static final DeferredRegister<SoundEvent> SOUND_REGISTER =
@@ -73,7 +73,7 @@ public final class SoundsAA {
     public static final DeferredHolder<SoundEvent, SoundEvent> ASTRAL_BLADE_RIFT = register("astral_blade.rift");
     public static final DeferredHolder<SoundEvent, SoundEvent> STARLIGHT_CACHE_OPEN = register("starlight_cache.open");
 
-    // Stellar Mana & Shared UI/Visuals
+    // Stellar Mana & Shared UI
     public static final DeferredHolder<SoundEvent, SoundEvent> STELLAR_MANA_STAR_RESTORE = register("stellar_mana.star_restore");
     public static final DeferredHolder<SoundEvent, SoundEvent> STELLAR_MANA_GLIMMER_FULL = register("stellar_mana.glimmer_full");
     public static final DeferredHolder<SoundEvent, SoundEvent> STELLAR_MANA_INSUFFICIENT = register("stellar_mana.insufficient");
@@ -117,7 +117,7 @@ public final class SoundsAA {
     public static final DeferredHolder<SoundEvent, SoundEvent> LIBRA_AFTERLIFE = register("libra.afterlife");
     public static final DeferredHolder<SoundEvent, SoundEvent> LIBRA_INNOCENT = register("libra.innocent");
 
-    // Guiding Star, Dimmed Star & Coronation Ceremonies
+    // Guiding Star, Dimmed Star & Coronation
     public static final DeferredHolder<SoundEvent, SoundEvent> GUIDING_STAR_SUMMON = register("guiding_star.summon");
     public static final DeferredHolder<SoundEvent, SoundEvent> GUIDING_STAR_STEP = register("guiding_star.step");
     public static final DeferredHolder<SoundEvent, SoundEvent> GUIDING_STAR_COURTYARD = register("guiding_star.courtyard");
@@ -138,16 +138,13 @@ public final class SoundsAA {
     public static final DeferredHolder<SoundEvent, SoundEvent> CORONATION_CONVERGE = register("coronation.converge");
     public static final DeferredHolder<SoundEvent, SoundEvent> CORONATION_CLIMAX = register("coronation.climax");
 
-    // Astral Phantasm (Spectral Authority)
+    // Astral Phantasm
     public static final DeferredHolder<SoundEvent, SoundEvent> SPECTRAL_ADAPT_STEP = register("spectral.adapt_step");
     public static final DeferredHolder<SoundEvent, SoundEvent> SPECTRAL_ADAPT_COMPLETE = register("spectral.adapt_complete");
     public static final DeferredHolder<SoundEvent, SoundEvent> SPECTRAL_PHASE_PASS = register("spectral.phase_pass");
 
     private static final CooldownTracker INSUFFICIENT_COOLDOWN = new CooldownTracker();
 
-    private SoundsAA() {}
-
-    /** Client-side master audio check (combines compile-time switch with client config). */
     public static boolean isClientEnabled() {
         return ENABLED && ModConfigAA.soundsEnabled();
     }
@@ -164,7 +161,7 @@ public final class SoundsAA {
             return;
         }
         if (level instanceof ServerLevel serverLevel) {
-            double range = Math.max(32.0, sound.get().getRange(1.0F));
+            double range = Math.max(32.0D, sound.get().getRange(1.0F));
             PacketDistributor.sendToPlayersNear(serverLevel, null, x, y, z, range,
                     SoundAAPlayPacket.world(sound.getId(), source, x, y, z, pitch));
         }

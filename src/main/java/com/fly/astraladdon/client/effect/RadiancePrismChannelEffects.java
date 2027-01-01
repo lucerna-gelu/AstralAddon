@@ -2,18 +2,24 @@ package com.fly.astraladdon.client.effect;
 
 import com.fly.astraladdon.common.entity.RadianceBeamPath;
 import hellfirepvp.astralsorcery.client.effect.EffectHelper;
+import hellfirepvp.astralsorcery.client.effect.EffectTemplate;
 import hellfirepvp.astralsorcery.client.effect.function.FXColorFunction;
+import hellfirepvp.astralsorcery.client.effect.vfx.VFXFacingParticle;
 import hellfirepvp.astralsorcery.common.util.data.ColorWrapper;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
 import net.minecraft.client.Camera;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
-final class RadiancePrismChannelEffects {
+import javax.annotation.Nullable;
+
+class RadiancePrismChannelEffects {
+
     private static final Vec3 UP = new Vec3(0, 1, 0);
     private static final Vec3 NORTH = new Vec3(0, 0, 1);
     private static final int CYAN = 0x60F4E1;
@@ -22,8 +28,6 @@ final class RadiancePrismChannelEffects {
     private static final ColorWrapper ICE_MOTE = ColorWrapper.opaque(0xA8E3FF);
     private static final ColorWrapper SILVER_MOTE = ColorWrapper.opaque(0xEDF7FF);
     private static final double EMISSION_PHASE_STEP = 0.6180339887498949;
-
-    private RadiancePrismChannelEffects() {}
 
     static Vec3 planeRight(Vec3 forward) {
         return (Math.abs(forward.y) < 0.985 ? UP : NORTH).cross(forward).normalize();
@@ -52,23 +56,34 @@ final class RadiancePrismChannelEffects {
                               @Nullable Camera firstPerson) {
         if (!path.focused() || setting == ParticleStatus.MINIMAL) return;
         boolean fullDensity = setting == ParticleStatus.ALL;
-        int interval = locked && fullDensity ? 1 : fullDensity ? 2 : 3;
+        int interval;
+        int maxParticles;
+        if (locked && fullDensity) {
+            interval = 1;
+            maxParticles = 8;
+        } else if (fullDensity) {
+            interval = 2;
+            maxParticles = 4;
+        } else {
+            interval = 3;
+            maxParticles = 3;
+        }
         long emissionTick = tick + caster.getId();
         if (emissionTick % interval != 0) return;
-        var end = path.traceEnd(caster, 0, locked);
+        RadianceBeamPath.RayEnd end = path.traceEnd(caster, 0, locked);
         double length = path.origin().distanceTo(end.end());
         double start = Math.min(0.35, length * 0.12);
         double finish = length - Math.min(0.28, length * 0.12);
         if (finish - start < 0.30) return;
-        int maxParticles = locked && fullDensity ? 8 : fullDensity ? 4 : 3;
         int count = Mth.clamp(Mth.ceil((finish - start) / 4.2), 1, maxParticles);
-        var random = caster.getRandom();
+        RandomSource random = caster.getRandom();
         Vec3 right = planeRight(path.aim());
         Vec3 up = path.aim().cross(right);
         Vec3 wallNormal = end.block() == null ? Vec3.ZERO : Vec3.atLowerCornerOf(end.block().getDirection().getNormal());
-        var motes = EffectHelper.of(RadianceTargetMotes.TEMPLATE);
+        EffectHelper.Builder<EffectTemplate<VFXFacingParticle>, VFXFacingParticle> motes =
+                EffectHelper.of(RadianceTargetMotes.TEMPLATE);
         Vec3 cameraPosition = firstPerson == null ? Vec3.ZERO : firstPerson.getPosition();
-        var look = firstPerson == null ? null : firstPerson.getLookVector();
+        Vector3f look = firstPerson == null ? null : firstPerson.getLookVector();
         Vec3 view = look == null ? Vec3.ZERO : new Vec3(look.x(), look.y(), look.z());
         double forwardDepth = path.origin().subtract(cameraPosition).dot(view);
         double directionDepth = path.aim().dot(view);
@@ -77,7 +92,7 @@ final class RadiancePrismChannelEffects {
         // Keep world-space coverage while also filling the long projected section close to a first-person camera.
         int projectedCount = nearDepth > 0.35 && farDepth > nearDepth * 2 ? count / 2 : 0;
         int worldCount = count - projectedCount;
-        // Shift the whole grid each emission so particles fill the gaps between previous samples.
+        // Shift the sample grid each emission so particles fill gaps between prior ticks.
         double phase = Mth.frac((emissionTick / interval) * EMISSION_PHASE_STEP);
         for (int i = 0; i < count; i++) {
             double fraction;
@@ -95,7 +110,7 @@ final class RadiancePrismChannelEffects {
                     .add(outward.scale(0.30 + random.nextDouble() * 0.25));
             double rise = 0.052 + random.nextDouble() * 0.041;
             if (firstPerson != null) {
-                // Avoid sweeping nearby sparks across the entire view as they rise.
+                // Slow nearby sparks so they do not sweep across the entire viewport.
                 rise *= Mth.clamp(depth / 5, 0.36, 1);
             }
             boolean glint = random.nextInt(5) == 0;
@@ -103,13 +118,22 @@ final class RadiancePrismChannelEffects {
             if (end.block() != null) {
                 double clearance = position.subtract(end.end()).dot(wallNormal) - 0.04;
                 if (clearance <= 0) continue;
-                if (wallNormal.y < 0) lifetime = Math.min(lifetime, Mth.floor(clearance / rise));
+                if (wallNormal.y < 0) {
+                    lifetime = Math.min(lifetime, Mth.floor(clearance / rise));
+                }
                 if (lifetime < 6) continue;
             }
             int fadeAge = lifetime;
-            ColorWrapper color = glint ? SILVER_MOTE : random.nextBoolean() ? ICE_MOTE : VIOLET_MOTE;
+            ColorWrapper color;
+            if (glint) {
+                color = SILVER_MOTE;
+            } else {
+                color = random.nextBoolean() ? ICE_MOTE : VIOLET_MOTE;
+            }
             float scale = (glint ? 0.13F : 0.078F) + random.nextFloat() * 0.045F;
-            if (firstPerson != null) scale *= (float) Mth.clamp(depth / 4.5, 0.56, 1);
+            if (firstPerson != null) {
+                scale *= (float) Mth.clamp(depth / 4.5, 0.56, 1);
+            }
             motes.spawn(new Vector3(position))
                     .setScale(scale)
                     .setAlpha(locked ? 0.91F : 0.63F)

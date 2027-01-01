@@ -19,6 +19,7 @@ import hellfirepvp.astralsorcery.common.util.data.ColorWrapper;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -30,11 +31,9 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class AstralBladeTrailHandler {
+public class AstralBladeTrailHandler {
 
     private static final ColorWrapper HALO = ColorWrapper.of(255, 227, 154);
-
-    private AstralBladeTrailHandler() {}
 
     @SubscribeEvent
     public static void onClientTickPre(ClientTickEvent.Pre event) {
@@ -107,13 +106,13 @@ public final class AstralBladeTrailHandler {
     }
 
     private static void echoTrail(AstralBladeEntity blade, Vec3 previous, Vec3 current, double travel) {
-        var random = blade.getRandom();
-        var particles = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
+        RandomSource random = blade.getRandom();
         int samples = Math.min(2, (int) Math.ceil(travel / 0.20));
         ColorWrapper color = BladeEffects.color(BladeAttunement.PELOTRIO);
         for (int i = 0; i < samples; i++) {
             Vec3 position = previous.lerp(current, (i + 0.5) / samples);
-            particles.spawn(new Vector3(position))
+            EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE)
+                    .spawn(new Vector3(position))
                     .setScale(0.05F + random.nextFloat() * 0.035F)
                     .setAlpha(0.33F)
                     .alpha(FXAlphaFunction.FADE_OUT)
@@ -123,11 +122,11 @@ public final class AstralBladeTrailHandler {
     }
 
     private static void orbitHalo(Player owner, double baseY, Vec3 bladePosition) {
-        var particles = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
         for (int i = 0; i < 6; i++) {
             Vec3 point = AstralBladeEntity.orbitPoint(owner, baseY, Math.TAU * (2 * i + (owner.tickCount / 2 % 2)) / 12);
             boolean ahead = point.distanceToSqr(bladePosition) < 1;
-            particles.spawn(new Vector3(point))
+            EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE)
+                    .spawn(new Vector3(point))
                     .setScale(ahead ? 0.15F : 0.10F)
                     .setAlpha(ahead ? 0.46F : 0.18F)
                     .alpha(FXAlphaFunction.FADE_OUT)

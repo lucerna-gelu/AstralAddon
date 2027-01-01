@@ -8,9 +8,9 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
-final class CommandBottledStars {
-    private CommandBottledStars() {}
+class CommandBottledStars {
 
     static LiteralArgumentBuilder<CommandSourceStack> debug() {
         return Commands.literal("bottled_stars")
@@ -18,8 +18,8 @@ final class CommandBottledStars {
     }
 
     private static int trigger(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
         if (!BottledStarsHandler.canUse(player)) {
             source.sendFailure(Component.translatable("command.astraladdon.bottled_stars.needs_attunement"));
             return 0;

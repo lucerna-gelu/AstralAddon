@@ -18,11 +18,12 @@ import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
 import java.util.List;
 
-public final class AstralShellItem extends Item implements ICurioItem {
+public class AstralShellItem extends Item implements ICurioItem {
+
     public static final EquipmentSlot[] ARMOR_SLOTS = {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
     };
-    public static final double DURABILITY_PER_GLIMMER = 5.0;
+    public static final double DURABILITY_PER_GLIMMER = 5.0D;
 
     public AstralShellItem(Properties properties) {
         super(properties);
@@ -34,19 +35,19 @@ public final class AstralShellItem extends Item implements ICurioItem {
 
     public static double armorBonus(EquipmentSlot slot) {
         double base = switch (slot) {
-            case HEAD -> 2.0;
-            case CHEST -> 6.0;
-            case LEGS -> 5.0;
-            case FEET -> 2.0;
-            default -> 0.0;
+            case HEAD -> 2.0D;
+            case CHEST -> 6.0D;
+            case LEGS -> 5.0D;
+            case FEET -> 2.0D;
+            default -> 0.0D;
         };
         return base * ModConfigAA.astralShellVirtualArmorMultiplier();
     }
 
     public static double toughnessBonus(EquipmentSlot slot) {
         double base = switch (slot) {
-            case HEAD, CHEST, LEGS, FEET -> 2.0;
-            default -> 0.0;
+            case HEAD, CHEST, LEGS, FEET -> 2.0D;
+            default -> 0.0D;
         };
         return base * ModConfigAA.astralShellVirtualArmorMultiplier();
     }
@@ -66,7 +67,7 @@ public final class AstralShellItem extends Item implements ICurioItem {
         if (slotContext.entity() instanceof ServerPlayer player
                 && !prevStack.is(ItemsAA.ASTRAL_SHELL)
                 && player.isAlive() && player.tickCount > 2) {
-            SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9, player.getZ(),
+            SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9D, player.getZ(),
                     SoundsAA.ASTRAL_SHELL_EQUIP, SoundSource.PLAYERS, 0.72F, 1.0F);
         }
     }
@@ -76,7 +77,7 @@ public final class AstralShellItem extends Item implements ICurioItem {
         if (slotContext.entity() instanceof ServerPlayer player
                 && !newStack.is(ItemsAA.ASTRAL_SHELL)
                 && player.isAlive() && player.tickCount > 2) {
-            SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9, player.getZ(),
+            SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9D, player.getZ(),
                     SoundsAA.ASTRAL_SHELL_ARMOR_RELEASE, SoundSource.PLAYERS, 0.72F, 0.95F);
         }
     }

@@ -3,19 +3,19 @@ package com.fly.astraladdon.common.lib;
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.entity.LibraCombat;
 import com.fly.astraladdon.common.entity.NightHunterCombat;
-import com.fly.astraladdon.common.libra.LibraDebt;
-import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.entity.RadiancePrismCombat;
 import com.fly.astraladdon.common.entity.RainySeasonCombat;
+import com.fly.astraladdon.common.libra.LibraDebt;
+import com.fly.astraladdon.common.mana.StellarMana;
 import com.mojang.serialization.Codec;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
-public final class AttachmentsAA {
+public class AttachmentsAA {
+
     public static final DeferredRegister<AttachmentType<?>> REGISTER =
             DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, AstralAddon.MODID);
 
@@ -72,6 +72,4 @@ public final class AttachmentsAA {
             REGISTER.register("libra_fate_loss", () -> AttachmentType.builder(() -> 0.0D)
                     .serialize(Codec.DOUBLE.xmap(v -> Double.isFinite(v) ? Math.max(0.0D, Math.min(1.0D, v)) : 0.0D, v -> v))
                     .build());
-
-    private AttachmentsAA() {}
 }

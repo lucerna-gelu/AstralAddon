@@ -14,45 +14,54 @@ import net.neoforged.neoforge.client.model.generators.loaders.CompositeModelBuil
 import net.neoforged.neoforge.client.model.generators.loaders.SeparateTransformsModelBuilder;
 import net.neoforged.neoforge.common.data.ExistingFileHelper;
 
-public final class AstralAddonItemModelProvider extends ItemModelProvider {
+public class AstralAddonItemModelProvider extends ItemModelProvider {
 
-    public AstralAddonItemModelProvider(PackOutput output, ExistingFileHelper existingFileHelper) {
-        super(output, AstralAddon.MODID, existingFileHelper);
+    public AstralAddonItemModelProvider(PackOutput output, ExistingFileHelper fileHelper) {
+        super(output, AstralAddon.MODID, fileHelper);
     }
 
     @Override
     protected void registerModels() {
-        var bottle = singleTexture("bottled_stars", mcLoc("item/generated"), "layer0", modLoc("item/bottled_stars"));
+        ItemModelBuilder bottle = this.singleTexture(
+                "bottled_stars", this.mcLoc("item/generated"), "layer0", this.modLoc("item/bottled_stars"));
         for (int count = 1; count <= BottledStarsItem.MAX_VISIBLE_STARS; count++) {
             String name = "bottled_stars_" + count;
-            var filled = singleTexture(name, mcLoc("item/generated"), "layer0", modLoc("item/bottled_stars"))
-                    .texture("layer1", modLoc("item/bottled_stars/" + count));
-            bottle.override().predicate(BottledStarsItem.STARS_PROPERTY, count / (float) BottledStarsItem.MAX_VISIBLE_STARS)
-                    .model(filled).end();
+            ItemModelBuilder filled = this.singleTexture(
+                    name, this.mcLoc("item/generated"), "layer0", this.modLoc("item/bottled_stars"))
+                    .texture("layer1", this.modLoc("item/bottled_stars/" + count));
+            bottle.override()
+                    .predicate(BottledStarsItem.STARS_PROPERTY, count / (float) BottledStarsItem.MAX_VISIBLE_STARS)
+                    .model(filled)
+                    .end();
         }
-        singleTexture("celestial_mantle", mcLoc("item/generated"), "layer0", modLoc("item/celestial_mantle"));
-        singleTexture("astral_shell", mcLoc("item/generated"), "layer0", modLoc("item/astral_shell"));
-        singleTexture("night_hunter_crown", mcLoc("item/generated"), "layer0", modLoc("item/night_hunter_crown"));
-        singleTexture("starlight_arrow", mcLoc("item/generated"), "layer0", modLoc("item/starlight_arrow"));
-        singleTexture("where_stars_return", mcLoc("item/generated"), "layer0", modLoc("item/where_stars_return"));
-        singleTexture("starblessed_ankh", mcLoc("item/generated"), "layer0", modLoc("item/starblessed_ankh"));
-        var guidingStar = singleTexture("guiding_star", mcLoc("item/generated"), "layer0", modLoc("item/dimmed_star"));
+        this.singleTexture("celestial_mantle", this.mcLoc("item/generated"), "layer0", this.modLoc("item/celestial_mantle"));
+        this.singleTexture("astral_shell", this.mcLoc("item/generated"), "layer0", this.modLoc("item/astral_shell"));
+        this.singleTexture("night_hunter_crown", this.mcLoc("item/generated"), "layer0", this.modLoc("item/night_hunter_crown"));
+        this.singleTexture("starlight_arrow", this.mcLoc("item/generated"), "layer0", this.modLoc("item/starlight_arrow"));
+        this.singleTexture("where_stars_return", this.mcLoc("item/generated"), "layer0", this.modLoc("item/where_stars_return"));
+        this.singleTexture("starblessed_ankh", this.mcLoc("item/generated"), "layer0", this.modLoc("item/starblessed_ankh"));
+
+        ItemModelBuilder guidingStar = this.singleTexture(
+                "guiding_star", this.mcLoc("item/generated"), "layer0", this.modLoc("item/dimmed_star"));
         String[] starStageTextures = {"item/dimmed_star_1", "item/dimmed_star_2", "item/guiding_star"};
         for (int stage = 1; stage <= GuidingStarItem.STAGE_RADIANT; stage++) {
-            var stageModel = singleTexture("guiding_star_" + stage, mcLoc("item/generated"),
-                    "layer0", modLoc(starStageTextures[stage - 1]));
-            guidingStar.override().predicate(GuidingStarItem.STAGE_PROPERTY, (float) stage)
-                    .model(stageModel).end();
+            ItemModelBuilder stageModel = this.singleTexture(
+                    "guiding_star_" + stage, this.mcLoc("item/generated"),
+                    "layer0", this.modLoc(starStageTextures[stage - 1]));
+            guidingStar.override()
+                    .predicate(GuidingStarItem.STAGE_PROPERTY, (float) stage)
+                    .model(stageModel)
+                    .end();
         }
 
-        // Composite mirror model: 100% opaque extruded white-gold frame + single-slab translucent milky lens
-        // so the lens never gets pixel-extruded internal cuboid seams or front/back parallax ghosting.
-        var prismFrame = nested()
-                .parent(getExistingFile(mcLoc("item/generated")))
-                .texture("layer0", modLoc("item/radiance_prism_frame"))
+        // Composite mirror model: opaque extruded frame + single-slab translucent lens
+        // so the lens avoids internal pixel-extrusion seams and front/back parallax ghosting.
+        ItemModelBuilder prismFrame = this.nested()
+                .parent(this.getExistingFile(this.mcLoc("item/generated")))
+                .texture("layer0", this.modLoc("item/radiance_prism_frame"))
                 .renderType("minecraft:cutout");
-        var prismLens = nested()
-                .texture("lens", modLoc("item/radiance_prism_lens"))
+        ItemModelBuilder prismLens = this.nested()
+                .texture("lens", this.modLoc("item/radiance_prism_lens"))
                 .renderType("minecraft:translucent")
                 .element()
                 .from(0F, 0F, 7.95F)
@@ -61,45 +70,47 @@ public final class AstralAddonItemModelProvider extends ItemModelProvider {
                 .face(Direction.SOUTH).uvs(0F, 0F, 16F, 16F).texture("#lens").end()
                 .face(Direction.NORTH).uvs(16F, 0F, 0F, 16F).texture("#lens").end()
                 .end();
-        withExistingParent("radiance_prism", mcLoc("item/generated"))
-                .texture("particle", modLoc("item/radiance_prism_frame"))
+        this.withExistingParent("radiance_prism", this.mcLoc("item/generated"))
+                .texture("particle", this.modLoc("item/radiance_prism_frame"))
                 .customLoader(CompositeModelBuilder::begin)
                 .child("frame", prismFrame)
                 .child("lens", prismLens)
                 .itemRenderOrder("frame", "lens")
                 .end();
 
-        var cache = withExistingParent("starlight_cache", mcLoc("block/block"))
-                .texture("particle", mcLoc("block/crying_obsidian"))
-                .texture("sky", mcLoc("block/crying_obsidian"))
-                .texture("rim", mcLoc("block/gold_block"))
-                .texture("star", mcLoc("block/sea_lantern"));
-        box(cache, 2, 2, 3, 14, 8, 13, "#sky");
-        box(cache, 2, 9, 3, 14, 13, 13, "#sky");
-        box(cache, 2, 8, 3, 14, 9, 13, "#rim");
-        for (int x : new int[]{3, 12}) box(cache, x, 1.9F, 2.9F, x + 1, 13.1F, 13.1F, "#rim");
-        box(cache, 7.5F, 5, 2, 8.5F, 12, 3, "#star");
-        box(cache, 5.5F, 8, 2.1F, 10.5F, 9, 3, "#star");
-        box(cache, 7, 7.5F, 1.9F, 9, 9.5F, 3, "#rim");
+        ItemModelBuilder cache = this.withExistingParent("starlight_cache", this.mcLoc("block/block"))
+                .texture("particle", this.mcLoc("block/crying_obsidian"))
+                .texture("sky", this.mcLoc("block/crying_obsidian"))
+                .texture("rim", this.mcLoc("block/gold_block"))
+                .texture("star", this.mcLoc("block/sea_lantern"));
+        box(cache, 2F, 2F, 3F, 14F, 8F, 13F, "#sky");
+        box(cache, 2F, 9F, 3F, 14F, 13F, 13F, "#sky");
+        box(cache, 2F, 8F, 3F, 14F, 9F, 13F, "#rim");
+        for (int strapX : new int[]{3, 12}) {
+            box(cache, strapX, 1.9F, 2.9F, strapX + 1, 13.1F, 13.1F, "#rim");
+        }
+        box(cache, 7.5F, 5F, 2F, 8.5F, 12F, 3F, "#star");
+        box(cache, 5.5F, 8F, 2.1F, 10.5F, 9F, 3F, "#star");
+        box(cache, 7F, 7.5F, 1.9F, 9F, 9.5F, 3F, "#rim");
 
-        withExistingParent("astral_blade", mcLoc("item/handheld"))
-                .texture("layer0", modLoc("item/astral_blade"));
-        withExistingParent("astral_blade_white", mcLoc("item/handheld"))
-                .texture("layer0", modLoc("item/astral_blade_white"));
-        withExistingParent("astral_blade_dark", mcLoc("item/handheld"))
-                .texture("layer0", modLoc("item/astral_blade_dark"));
-        withExistingParent("astral_blade_glow", mcLoc("item/handheld"))
-                .texture("layer0", modLoc("item/astral_blade_glow"));
-        withExistingParent("astral_blade_edge", mcLoc("item/handheld"))
-                .texture("layer0", modLoc("item/astral_blade_edge"));
+        this.withExistingParent("astral_blade", this.mcLoc("item/handheld"))
+                .texture("layer0", this.modLoc("item/astral_blade"));
+        this.withExistingParent("astral_blade_white", this.mcLoc("item/handheld"))
+                .texture("layer0", this.modLoc("item/astral_blade_white"));
+        this.withExistingParent("astral_blade_dark", this.mcLoc("item/handheld"))
+                .texture("layer0", this.modLoc("item/astral_blade_dark"));
+        this.withExistingParent("astral_blade_glow", this.mcLoc("item/handheld"))
+                .texture("layer0", this.modLoc("item/astral_blade_glow"));
+        this.withExistingParent("astral_blade_edge", this.mcLoc("item/handheld"))
+                .texture("layer0", this.modLoc("item/astral_blade_edge"));
 
-        var umbrella2d = nested()
-                .parent(getExistingFile(mcLoc("item/generated")))
-                .texture("layer0", modLoc("item/rainy_season"));
-        var umbrella3d = nested()
+        ItemModelBuilder umbrella2d = this.nested()
+                .parent(this.getExistingFile(this.mcLoc("item/generated")))
+                .texture("layer0", this.modLoc("item/rainy_season"));
+        ItemModelBuilder umbrella3d = this.nested()
                 .parent(new ModelFile.UncheckedModelFile("builtin/entity"))
                 .guiLight(BlockModel.GuiLight.FRONT)
-                .texture("particle", modLoc("item/rainy_season"))
+                .texture("particle", this.modLoc("item/rainy_season"))
                 .transforms()
                 .transform(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
                 .rotation(0F, 0F, 0F).translation(0F, 2.5F, 1.0F).scale(0.85F).end()
@@ -114,22 +125,22 @@ public final class AstralAddonItemModelProvider extends ItemModelProvider {
                 .transform(ItemDisplayContext.GROUND)
                 .rotation(0F, 0F, 0F).translation(0F, 4.2F, 0F).scale(0.62F).end()
                 .end();
-        getBuilder("rainy_season")
+        this.getBuilder("rainy_season")
                 .guiLight(BlockModel.GuiLight.FRONT)
-                .texture("particle", modLoc("item/rainy_season"))
+                .texture("particle", this.modLoc("item/rainy_season"))
                 .customLoader(SeparateTransformsModelBuilder::begin)
                 .base(umbrella3d)
                 .perspective(ItemDisplayContext.GUI, umbrella2d)
                 .perspective(ItemDisplayContext.FIXED, umbrella2d)
                 .end();
 
-        var libraIcon = nested()
-                .parent(getExistingFile(mcLoc("item/generated")))
-                .texture("layer0", modLoc("item/libra"));
-        var libra3d = nested()
+        ItemModelBuilder libraIcon = this.nested()
+                .parent(this.getExistingFile(this.mcLoc("item/generated")))
+                .texture("layer0", this.modLoc("item/libra"));
+        ItemModelBuilder libra3d = this.nested()
                 .parent(new ModelFile.UncheckedModelFile("builtin/entity"))
                 .guiLight(BlockModel.GuiLight.FRONT)
-                .texture("particle", modLoc("item/libra"))
+                .texture("particle", this.modLoc("item/libra"))
                 .transforms()
                 .transform(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
                 .rotation(0F, 0F, 0F).translation(0F, 3.0F, 1.0F).scale(0.85F).end()
@@ -144,9 +155,9 @@ public final class AstralAddonItemModelProvider extends ItemModelProvider {
                 .transform(ItemDisplayContext.GROUND)
                 .rotation(0F, 0F, 0F).translation(0F, 2.2F, 0F).scale(0.88F).end()
                 .end();
-        getBuilder("libra")
+        this.getBuilder("libra")
                 .guiLight(BlockModel.GuiLight.FRONT)
-                .texture("particle", modLoc("item/libra"))
+                .texture("particle", this.modLoc("item/libra"))
                 .customLoader(SeparateTransformsModelBuilder::begin)
                 .base(libra3d)
                 .perspective(ItemDisplayContext.GUI, libraIcon)
@@ -154,7 +165,10 @@ public final class AstralAddonItemModelProvider extends ItemModelProvider {
                 .end();
     }
 
-    private static void box(ItemModelBuilder model, float x, float y, float z, float x2, float y2, float z2, String texture) {
-        model.element().from(x, y, z).to(x2, y2, z2).allFaces((direction, face) -> face.texture(texture)).end();
+    private static void box(ItemModelBuilder model, float minX, float minY, float minZ,
+                            float maxX, float maxY, float maxZ, String texture) {
+        model.element().from(minX, minY, minZ).to(maxX, maxY, maxZ)
+                .allFaces((direction, face) -> face.texture(texture))
+                .end();
     }
 }

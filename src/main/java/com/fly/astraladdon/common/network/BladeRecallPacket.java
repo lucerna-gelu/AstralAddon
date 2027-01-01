@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public record BladeRecallPacket(boolean held) implements CustomPacketPayload {
+
     private static final Type<BladeRecallPacket> TYPE = new Type<>(AstralAddon.key("blade_recall"));
     private static final StreamCodec<RegistryFriendlyByteBuf, BladeRecallPacket> CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, BladeRecallPacket::held, BladeRecallPacket::new);

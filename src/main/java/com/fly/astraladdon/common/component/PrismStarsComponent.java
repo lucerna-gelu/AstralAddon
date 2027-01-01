@@ -14,6 +14,7 @@ import net.neoforged.neoforge.common.util.AttributeTooltipContext;
 import java.util.function.Consumer;
 
 public record PrismStarsComponent(int stars, int rolls) implements DynamicTooltipComponent {
+
     public static final PrismStarsComponent EMPTY = new PrismStarsComponent(0, 0);
 
     public static final Codec<PrismStarsComponent> CODEC = RecordCodecBuilder.create(inst -> inst.group(
@@ -27,9 +28,9 @@ public record PrismStarsComponent(int stars, int rolls) implements DynamicToolti
 
     @Override
     public void addTooltips(ItemStack stack, Consumer<Component> tooltipAdder, AttributeTooltipContext context) {
-        if (stars > 0) {
-            String key = stars == 1 ? "item.astraladdon.prism_stars.single" : "item.astraladdon.prism_stars";
-            tooltipAdder.accept(Component.translatable(key, stars)
+        if (this.stars > 0) {
+            String key = this.stars == 1 ? "item.astraladdon.prism_stars.single" : "item.astraladdon.prism_stars";
+            tooltipAdder.accept(Component.translatable(key, this.stars)
                     .withStyle(style -> style.withColor(ChatFormatting.GOLD).withItalic(false)));
         }
     }

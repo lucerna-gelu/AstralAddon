@@ -17,14 +17,15 @@ import net.minecraft.world.level.Level;
 
 import java.util.List;
 
-public final class LibraItem extends Item {
+public class LibraItem extends Item {
+
     public LibraItem(Properties properties) {
         super(properties);
     }
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        var stack = player.getItemInHand(hand);
+        ItemStack stack = player.getItemInHand(hand);
         if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || !LibraCombat.canUse(player)) {
             return InteractionResultHolder.fail(stack);
         }

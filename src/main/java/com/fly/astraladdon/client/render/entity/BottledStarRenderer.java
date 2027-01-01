@@ -1,60 +1,42 @@
 package com.fly.astraladdon.client.render.entity;
 
-import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.lib.RenderTypesAA;
+import com.fly.astraladdon.client.render.ConstellationRenderer;
+import com.fly.astraladdon.client.render.StellarManaSky;
 import com.fly.astraladdon.common.entity.BottledStarProjectile;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
-import hellfirepvp.astralsorcery.client.util.Blending;
-import net.minecraft.client.renderer.GameRenderer;
+import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
+import net.minecraft.util.Mth;
 
-public final class BottledStarRenderer extends EntityRenderer<BottledStarProjectile> {
-    private static final ResourceLocation TEXTURE = AstralAddon.key("textures/effect/stellar_star.png");
-    private static final RenderType STAR_ADDITIVE = RenderType.create("astraladdon:bottled_star",
-            DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS, 2048, false, false,
-            RenderTypeBuilder.builder()
-                    .shader(new RenderStateShard.ShaderStateShard(GameRenderer::getPositionTexColorShader))
-                    .atlasTexture(TEXTURE)
-                    .disableDepthMask().disableCull()
-                    .blend(Blending.ADDITIVE_ALPHA).build());
+public class BottledStarRenderer extends EntityRenderer<BottledStarProjectile> {
+
+    private static final int GLOW_COLOR = 0x8FD8FF;
+    private static final double CORE_RADIUS = 0.145D;
 
     public BottledStarRenderer(EntityRendererProvider.Context context) {
         super(context);
     }
 
-    public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
-        event.registerRenderBuffer(STAR_ADDITIVE);
-    }
-
     @Override
     public ResourceLocation getTextureLocation(BottledStarProjectile star) {
-        return TEXTURE;
+        return StellarManaSky.FOUR_POINT_STAR;
     }
 
     @Override
     public void render(BottledStarProjectile star, float yaw, float partialTick, PoseStack poses,
                        MultiBufferSource buffers, int packedLight) {
+        float time = star.tickCount + partialTick;
+        float flare = 0.42F + 0.18F * Mth.sin(time * 0.45F + star.getId());
         poses.pushPose();
-        poses.mulPose(entityRenderDispatcher.cameraOrientation());
-        PoseStack.Pose pose = poses.last();
-        var vertices = buffers.getBuffer(STAR_ADDITIVE);
-        vertex(vertices, pose, -0.22F, -0.22F, 0, 1);
-        vertex(vertices, pose, 0.22F, -0.22F, 1, 1);
-        vertex(vertices, pose, 0.22F, 0.22F, 1, 0);
-        vertex(vertices, pose, -0.22F, 0.22F, 0, 0);
+        poses.mulPose(this.entityRenderDispatcher.cameraOrientation());
+        poses.mulPose(Axis.ZP.rotationDegrees(time * 14F));
+        VertexConsumer vertices = buffers.getBuffer(RenderTypesAA.ENTITY_TRIANGLES_DEPTH);
+        ConstellationRenderer.star(vertices, poses.last(), CORE_RADIUS, GLOW_COLOR, 0.96F, flare);
         poses.popPose();
-    }
-
-    private static void vertex(VertexConsumer vertices, PoseStack.Pose pose, float x, float y, float u, float v) {
-        vertices.addVertex(pose, x, y, 0).setUv(u, v).setColor(0xFFFFFFFF);
     }
 }

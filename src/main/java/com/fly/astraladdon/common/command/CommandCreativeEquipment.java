@@ -7,8 +7,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
-final class CommandCreativeEquipment {
-    private CommandCreativeEquipment() {}
+class CommandCreativeEquipment {
 
     static LiteralArgumentBuilder<CommandSourceStack> debug() {
         return Commands.literal("creative_requirements")

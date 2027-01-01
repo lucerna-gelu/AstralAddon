@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
 import hellfirepvp.astralsorcery.client.util.Blending;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -22,9 +23,10 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Starlight collision-box wireframes for live phase states, randomized split echoes, and frozen wall-crossing afterimages. */
-public final class SpectralPlayerLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
-    private static final int ICE = 0xC6ECFF, LILAC = 0xBCB4FF;
+public class SpectralPlayerLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
+
+    private static final int ICE = 0xC6ECFF;
+    private static final int LILAC = 0xBCB4FF;
     private static final RenderType VEIL = RenderType.create(AstralAddon.key("spectral_veil").toString(),
             DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 32768, false, false,
             RenderTypeBuilder.builder().shader(RenderStateShard.POSITION_COLOR_SHADER)
@@ -32,11 +34,25 @@ public final class SpectralPlayerLayer extends RenderLayer<AbstractClientPlayer,
                     .blend(Blending.ADDITIVE_ALPHA).particleShaderTarget().build());
     private static final int[] AXES = {1, 2, 4};
 
-    // The particle target is cleared after the entity pass in Fabulous graphics.
-    // Capture only rendered players here and emit their boxes alongside the stairway.
-    private record Sample(Vec3[] corners, SpectralTraces.Echo echo, boolean near) {}
+    // The particle target is cleared after the entity pass in Fabulous graphics;
+    // capture rendered players here and emit their boxes during the particle stage.
     private static final List<Sample> SAMPLES = new ArrayList<>();
     private static boolean capturing;
+
+    public SpectralPlayerLayer(PlayerRenderer renderer) {
+        super(renderer);
+    }
+
+    @Override
+    public void render(PoseStack stack, MultiBufferSource buffers, int light, AbstractClientPlayer player,
+                       float stride, float speed, float partial, float age, float yaw, float pitch) {
+        if (!capturing) return;
+        SpectralTraces.Echo echo = SpectralTraces.echo(player, partial);
+        if (echo == null || echo.light() < 0.02F || player.isInvisible() || player.isSpectator()) return;
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 translation = player.getPosition(partial).subtract(player.position());
+        addBox(player.getBoundingBox().move(translation), camera.getPosition(), echo);
+    }
 
     static void beginFrame() {
         SAMPLES.clear();
@@ -56,35 +72,10 @@ public final class SpectralPlayerLayer extends RenderLayer<AbstractClientPlayer,
         return !SAMPLES.isEmpty();
     }
 
-    public SpectralPlayerLayer(PlayerRenderer renderer) {
-        super(renderer);
-    }
-
-    @Override
-    public void render(PoseStack stack, MultiBufferSource buffers, int light, AbstractClientPlayer player,
-                       float stride, float speed, float partial, float age, float yaw, float pitch) {
-        if (!capturing) return;
-        var echo = SpectralTraces.echo(player, partial);
-        if (echo == null || echo.light() < 0.02f || player.isInvisible() || player.isSpectator()) return;
-        var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-        Vec3 translation = player.getPosition(partial).subtract(player.position());
-        addBox(player.getBoundingBox().move(translation), camera.getPosition(), echo);
-    }
-
     static void addBox(AABB worldBox, Vec3 eye, SpectralTraces.Echo echo) {
         double distance = worldBox.getCenter().distanceToSqr(eye);
-        if (distance > 32 * 32 || worldBox.contains(eye) || echo.light() < 0.01f) return;
-        SAMPLES.add(new Sample(corners(worldBox.move(eye.scale(-1))), echo, distance < 16 * 16));
-    }
-
-    private static Vec3[] corners(AABB box) {
-        Vec3[] corners = new Vec3[8];
-        for (int i = 0; i < 8; i++) {
-            corners[i] = new Vec3((i & 1) == 0 ? box.minX : box.maxX,
-                    (i & 2) == 0 ? box.minY : box.maxY,
-                    (i & 4) == 0 ? box.minZ : box.maxZ);
-        }
-        return corners;
+        if (distance > 32.0D * 32.0D || worldBox.contains(eye) || echo.light() < 0.01F) return;
+        SAMPLES.add(new Sample(corners(worldBox.move(eye.scale(-1.0D))), echo, distance < 16.0D * 16.0D));
     }
 
     static void draw(MultiBufferSource.BufferSource buffers, Vec3 right, Vec3 up) {
@@ -92,17 +83,28 @@ public final class SpectralPlayerLayer extends RenderLayer<AbstractClientPlayer,
             RenderType type = through ? VEIL : GuidingStarEffects.STARLIGHT_STARS;
             VertexConsumer lines = buffers.getBuffer(type);
             for (Sample sample : SAMPLES) {
-                var echo = sample.echo;
+                SpectralTraces.Echo echo = sample.echo;
                 if ((sample.near && echo.through()) != through) continue;
                 float light = echo.light();
                 outline(lines, sample, right, up, echo.offsetA(), light, ICE);
                 if (echo.split() && sample.near) {
-                    outline(lines, sample, right, up, echo.offsetB(), light * 0.78f, LILAC);
+                    outline(lines, sample, right, up, echo.offsetB(), light * 0.78F, LILAC);
                 }
             }
             buffers.endBatch(type);
         }
         clear();
+    }
+
+    private static Vec3[] corners(AABB box) {
+        Vec3[] corners = new Vec3[8];
+        for (int i = 0; i < 8; i++) {
+            corners[i] = new Vec3(
+                    (i & 1) == 0 ? box.minX : box.maxX,
+                    (i & 2) == 0 ? box.minY : box.maxY,
+                    (i & 4) == 0 ? box.minZ : box.maxZ);
+        }
+        return corners;
     }
 
     private static void outline(VertexConsumer lines, Sample sample, Vec3 right, Vec3 up,
@@ -116,7 +118,9 @@ public final class SpectralPlayerLayer extends RenderLayer<AbstractClientPlayer,
                         tint, alpha, sample.near);
             }
             ConstellationRenderer.spectralCorner(lines, from, right, up,
-                    sample.near ? 0.061 : 0.075, tint, Math.min(1, alpha * 1.18f), sample.near);
+                    sample.near ? 0.061D : 0.075D, tint, Math.min(1.0F, alpha * 1.18F), sample.near);
         }
     }
+
+    private record Sample(Vec3[] corners, SpectralTraces.Echo echo, boolean near) {}
 }

@@ -13,6 +13,7 @@ import net.neoforged.api.distmarker.OnlyIn;
 
 // Altar updates clear the active recipe on both cancellation and success.
 public record BladeAttunementFinish(BlockPos altar, ResourceLocation constellation) implements VisualEffectTypes.Effect {
+
     public static final VisualEffectTypes.EffectType<BladeAttunementFinish> TYPE = new VisualEffectTypes.EffectType<>(
             AstralAddon.key("blade_attunement_finish"), StreamCodec.composite(
                     BlockPos.STREAM_CODEC, BladeAttunementFinish::altar,
@@ -22,8 +23,10 @@ public record BladeAttunementFinish(BlockPos altar, ResourceLocation constellati
     @Override
     @OnlyIn(Dist.CLIENT)
     public void playEffect(RandomSource random) {
-        var star = BladeAttunement.fromId(constellation);
-        if (star != null) BladeAttunementEffects.finish(altar, star.constellation(), random);
+        BladeAttunement star = BladeAttunement.fromId(this.constellation);
+        if (star != null) {
+            BladeAttunementEffects.finish(this.altar, star.constellation(), random);
+        }
     }
 
     @Override

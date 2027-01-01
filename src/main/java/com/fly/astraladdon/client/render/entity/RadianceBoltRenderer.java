@@ -17,10 +17,10 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
-public final class RadianceBoltRenderer extends EntityRenderer<RadianceBoltProjectile> {
+public class RadianceBoltRenderer extends EntityRenderer<RadianceBoltProjectile> {
+
     public static final ResourceLocation GLOW = AstralAddon.key("textures/effect/radiance_orb.png");
 
-    // Pure additive blending so the orb always adds pure white brilliance instead of darkening/greying the backdrop.
     public static final RenderType ORB_ADDITIVE = RenderType.create("astraladdon:radiance_bolt_orb",
             DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS, 2048, false, false,
             RenderTypeBuilder.builder()
@@ -45,9 +45,8 @@ public final class RadianceBoltRenderer extends EntityRenderer<RadianceBoltProje
         float radius = bolt.flying() ? 0.225F + 0.024F * Mth.sin(time * 0.9F)
                 : Mth.lerp(Mth.clamp(time / RadianceBoltProjectile.GATHER_TICKS, 0F, 1F), 0.055F, 0.225F);
         poses.pushPose();
-        poses.mulPose(entityRenderDispatcher.cameraOrientation());
-        var vertices = buffers.getBuffer(ORB_ADDITIVE);
-        // Stacked pure-white additive glow: wide soft bloom + radiant inner core.
+        poses.mulPose(this.entityRenderDispatcher.cameraOrientation());
+        VertexConsumer vertices = buffers.getBuffer(ORB_ADDITIVE);
         draw(vertices, poses.last(), radius * 1.85F, 0x9EFFFFFF);
         draw(vertices, poses.last(), radius * 1.15F, 0xFFFFFFFF);
         draw(vertices, poses.last(), radius * 0.78F, 0xFFFFFFFF);

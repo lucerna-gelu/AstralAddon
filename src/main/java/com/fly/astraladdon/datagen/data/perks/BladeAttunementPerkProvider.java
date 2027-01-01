@@ -6,13 +6,14 @@ import hellfirepvp.astralsorcery.common.lib.types.PerkTypesAS;
 import hellfirepvp.astralsorcery.common.perk.data.builder.PerkDataBuilder;
 import hellfirepvp.astralsorcery.common.perk.data.builder.PerkDataProvider;
 import hellfirepvp.astralsorcery.common.perk.tree.PerkCategory;
+import hellfirepvp.astralsorcery.common.perk.tree.perk.MajorPerk;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
-public final class BladeAttunementPerkProvider extends PerkDataProvider {
+public class BladeAttunementPerkProvider extends PerkDataProvider {
 
     public BladeAttunementPerkProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
         super(output, registries);
@@ -20,8 +21,8 @@ public final class BladeAttunementPerkProvider extends PerkDataProvider {
 
     @Override
     public void registerPerks(HolderLookup.Provider registries, Consumer<BuiltPerk> registrar) {
-        for (var node : BladeAttunementPerks.NODES) {
-            var builder = PerkDataBuilder.builder(PerkTypesAS.MAJOR_PERK)
+        for (BladeAttunementPerks.Slot node : BladeAttunementPerks.NODES) {
+            PerkDataBuilder<MajorPerk> builder = PerkDataBuilder.builder(PerkTypesAS.MAJOR_PERK)
                     .create(node.id(), node.x(), node.y())
                     .setCategory(PerkCategory.DEFAULT)
                     .setNameKey("perk.astraladdon.blade_attunement_slot");

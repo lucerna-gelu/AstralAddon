@@ -36,23 +36,20 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Custom 3D renderer for Libra:
- * - First-person: poised serenely in the lower hand corner facing squarely toward the player; left-click
- *   flashes both stars inside the smooth lathe bowls; right-click floats upward while rotating with
- *   a blooming fulcrum equinox ring and rising pan-rim starlight.
- * - Third-person / multiplayer: hovers overhead above the player's head, rotating slowly under world
- *   gravity with dedicated left-click ritual dip+star flash and right-click ascending spin animations.
+ * Custom 3D balance renderer for Libra in first-person, ground, and third-person overhead views.
  */
-public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
+public class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
+
     public static final IClientItemExtensions EXTENSIONS = new IClientItemExtensions() {
+
         private LibraItemRenderer renderer;
 
         @Override
         public BlockEntityWithoutLevelRenderer getCustomRenderer() {
-            if (renderer == null) {
-                renderer = new LibraItemRenderer(Minecraft.getInstance());
+            if (this.renderer == null) {
+                this.renderer = new LibraItemRenderer(Minecraft.getInstance());
             }
-            return renderer;
+            return this.renderer;
         }
 
         @Override
@@ -72,8 +69,8 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
             float leftFlash = mainArm ? LibraInputHandler.leftStarFlash(partialTick) : 0F;
             float verdictFlash = mainArm ? LibraInputHandler.verdictFlash(partialTick) : 0F;
 
-            // Cancel vanilla GameRenderer.bobView walk bounce so the floating balance glides dead-steady.
-            var client = Minecraft.getInstance();
+            // Cancel view bobbing so the floating balance stays steady in the corner of the screen.
+            Minecraft client = Minecraft.getInstance();
             if (client.options.bobView().get()) {
                 float walkDelta = player.walkDist - player.walkDistO;
                 float walkPos = -(player.walkDist + walkDelta * partialTick);
@@ -84,17 +81,14 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
                         Math.abs(Mth.cos(walkPos * Mth.PI) * bob), 0F);
             }
 
-            // Lower-corner framing mirrored by active hand; floats upward cleanly on right-click
             float handSign = arm == HumanoidArm.RIGHT ? 1F : -1F;
             float x = handSign * Mth.lerp(channel, 0.72F, 0.62F);
             float y = Mth.lerp(channel, -0.42F, -0.18F) - equipProcess * 0.45F;
             float z = Mth.lerp(channel, -0.95F, -0.98F);
 
-            // Subtle poised breath on left-click star flash & verdict release
             y += leftFlash * 0.014F + verdictFlash * 0.036F;
             z += verdictFlash * 0.025F;
 
-            // Delicate celestial resonance micro-shimmer at high right-click charge
             if (usingNow && rawChannel > 0.55F) {
                 float tremor = Mth.clamp((rawChannel - 0.55F) / 0.45F, 0F, 1F) * 0.0028F;
                 x += Mth.sin(useAge * 2.8F) * tremor;
@@ -103,7 +97,6 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
 
             poseStack.translate(x, y, z);
 
-            // Keep balance squarely facing the player (zero yaw angle!) with subtle gravity pitch compensation
             float pitchComp = Mth.clamp(player.getViewXRot(partialTick) * 0.28F, -16F, 16F);
             poseStack.mulPose(Axis.XP.rotationDegrees(pitchComp));
             poseStack.scale(0.68F, 0.68F, 0.68F);
@@ -141,19 +134,19 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
     private static final int COLOR_DEEP_GOLD = 0x8A5E1A;
     private static final int COLOR_HOT_GOLD = 0xFFF3C4;
 
-    // High-resolution 32-segment circular lookup for silky-smooth curved 3D bowls & fulcrum rings
     private static final int BOWL_SIDES = 32;
     private static final float[] BOWL_COS = new float[BOWL_SIDES + 1];
     private static final float[] BOWL_SIN = new float[BOWL_SIDES + 1];
     private static final float[] BOWL_LIGHT = new float[BOWL_SIDES + 1];
 
+    private static final Map<Integer, PoseState> EVOKER_POSES = new HashMap<>();
+
     static {
         for (int i = 0; i <= BOWL_SIDES; i++) {
-            double a = i * Math.TAU / BOWL_SIDES;
-            BOWL_COS[i] = (float) Math.cos(a);
-            BOWL_SIN[i] = (float) Math.sin(a);
-            // Continuous smooth studio directional light around circumference (shared across adjacent vertices)
-            BOWL_LIGHT[i] = 0.89F + 0.11F * (float) Math.cos(a - 0.85);
+            double angle = i * Math.TAU / BOWL_SIDES;
+            BOWL_COS[i] = (float) Math.cos(angle);
+            BOWL_SIN[i] = (float) Math.sin(angle);
+            BOWL_LIGHT[i] = 0.89F + 0.11F * (float) Math.cos(angle - 0.85);
         }
     }
 
@@ -166,18 +159,12 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
         event.registerRenderBuffer(GLOW_ADDITIVE);
     }
 
-    private static final Map<Integer, PoseState> EVOKER_POSES = new HashMap<>();
-
     public static void clearPoseStates() {
         EVOKER_POSES.clear();
     }
 
-    /**
-     * Ticks smooth, non-twitching Evoker dual-arm raise blend for every player holding Libra.
-     * Never snaps back to 0 mid-cast even when packets arrive or left-click is pressed repeatedly.
-     */
     public static void tickEvokerPoses(ClientLevel level, long now) {
-        var client = Minecraft.getInstance();
+        Minecraft client = Minecraft.getInstance();
         for (Player player : level.players()) {
             boolean holding = player.isAlive() && !player.isSpectator()
                     && (player.getMainHandItem().is(ItemsAA.LIBRA) || player.getOffhandItem().is(ItemsAA.LIBRA));
@@ -197,7 +184,9 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
 
             PoseState state = EVOKER_POSES.get(player.getId());
             if (!casting && (state == null || state.blend < 0.004F)) {
-                if (state != null) EVOKER_POSES.remove(player.getId());
+                if (state != null) {
+                    EVOKER_POSES.remove(player.getId());
+                }
                 continue;
             }
             if (state == null) {
@@ -217,7 +206,6 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
         EVOKER_POSES.keySet().removeIf(id -> level.getEntity(id) == null);
     }
 
-    /** Smooth 0..1 interpolated blend for third-person Evoker dual-arm spellcasting pose. */
     public static float evokerCastPoseBlend(Player player) {
         PoseState state = EVOKER_POSES.get(player.getId());
         if (state == null) return 0F;
@@ -225,7 +213,6 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
         return Mth.clamp(Mth.lerp(partial, state.prevBlend, state.blend), 0F, 1F);
     }
 
-    /** Smooth 0..1 weight for Evoker arm sway (active on right-click channel; steady poised raise on left-click). */
     public static float evokerCastWaveWeight(Player player) {
         PoseState state = EVOKER_POSES.get(player.getId());
         if (state == null) return 0F;
@@ -233,11 +220,61 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
         return Mth.clamp(Mth.lerp(partial, state.prevWave, state.waveWeight), 0F, 1F);
     }
 
-    private static final class PoseState {
-        float prevBlend;
-        float blend;
-        float prevWave;
-        float waveWeight;
+    public static void renderWorldFloating(MultiBufferSource.BufferSource buffers, Player player,
+                                           Vec3 camPos, float partial, long now) {
+        Minecraft client = Minecraft.getInstance();
+        boolean isLocal = player == client.player;
+        float time = (now % 24000L) + partial;
+
+        float tiltRatio = isLocal ? LibraInputHandler.currentTilt(partial) : 0F;
+        float charge = isLocal
+                ? LibraInputHandler.chargeProgress(partial)
+                : (player.isUsingItem() && player.getUseItem().is(ItemsAA.LIBRA)
+                        ? Mth.clamp((player.getTicksUsingItem() + partial) / 20F, 0F, 1F) : 0F);
+
+        float leftAge = isLocal
+                ? LibraInputHandler.leftCastAge(partial)
+                : LibraEffects.remoteLeftCastAge(player.getId(), now, partial);
+        float leftFlash = 0F;
+        float leftDip = 0F;
+        if (leftAge < LibraInputHandler.LEFT_CAST_TICKS) {
+            float progress = leftAge / LibraInputHandler.LEFT_CAST_TICKS;
+            leftFlash = leftAge < 1.6F ? leftAge / 1.6F
+                    : (1F - (leftAge - 1.6F) / (LibraInputHandler.LEFT_CAST_TICKS - 1.6F));
+            leftFlash *= leftFlash;
+            leftDip = progress < 0.28F
+                    ? -0.055F * Mth.sin((progress / 0.28F) * Mth.PI)
+                    : 0.090F * Mth.sin(((progress - 0.28F) / 0.72F) * Mth.PI) * (1F - progress);
+        }
+
+        float verdictAge = isLocal
+                ? LibraInputHandler.verdictKickAge(partial)
+                : LibraEffects.remoteVerdictAge(player.getId(), now, partial);
+        float verdictFlash = verdictAge < LibraInputHandler.VERDICT_KICK_TICKS
+                ? (1F - verdictAge / LibraInputHandler.VERDICT_KICK_TICKS)
+                : 0F;
+        verdictFlash *= verdictFlash;
+
+        float snap = isLocal ? LibraInputHandler.snapFlash(partial) : Math.max(leftFlash, verdictFlash);
+        float starFlash = Math.max(leftFlash, verdictFlash);
+        float extraSpin = isLocal ? LibraInputHandler.channelSpin(partial) : (charge * time * 14.0F);
+
+        float slowOverheadRot = (time * 1.15F + extraSpin) % 360.0F;
+        float bob = Mth.sin(time * 0.072F) * 0.032F;
+        float chargeEase = charge * charge * (3F - 2F * charge);
+        double overheadY = player.getBbHeight() + 0.74 + bob + chargeEase * 0.56 + leftDip + verdictFlash * 0.14;
+
+        Vec3 pos = player.getPosition(partial).add(0.0, overheadY, 0.0).subtract(camPos);
+
+        PoseStack poses = new PoseStack();
+        poses.translate(pos.x, pos.y, pos.z);
+        poses.mulPose(Axis.YP.rotationDegrees(slowOverheadRot));
+        float worldScale = 0.96F + chargeEase * 0.18F + leftFlash * 0.11F + verdictFlash * 0.14F;
+        poses.scale(worldScale, worldScale, worldScale);
+
+        renderBalanceGeometry(buffers, poses, time, tiltRatio, charge, snap, starFlash, verdictFlash);
+        buffers.endBatch(CORE_SOLID);
+        buffers.endBatch(GLOW_ADDITIVE);
     }
 
     @Override
@@ -248,7 +285,7 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
             return;
         }
 
-        var client = Minecraft.getInstance();
+        Minecraft client = Minecraft.getInstance();
         float partial = client.getTimer().getGameTimeDeltaPartialTick(true);
         float time = client.level != null ? (client.level.getGameTime() % 24000L) + partial : 0F;
 
@@ -270,75 +307,10 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
         poses.pushPose();
         poses.translate(0.5F, (grounded ? 0.61F : 0.62F) + bob, 0.5F);
         poses.scale(scale, scale, scale);
-        // Faces dead-front (0 deg) at rest; rotates smoothly during right-click and settles cleanly back to 0 deg!
         poses.mulPose(Axis.YP.rotationDegrees(spin));
 
         renderBalanceGeometry(buffers, poses, time, tiltRatio, charge, snap, starFlash, verdictFlash);
         poses.popPose();
-    }
-
-    /**
-     * Third-person / multiplayer floating Libra hovering directly ABOVE the player's head:
-     * - Slowly rotates continuously around Y under world gravity (-Y)
-     * - Left-click: crisp ritual dip & rebound + twin bowl star flash + beam leveling glint
-     * - Right-click: floats smoothly higher overhead, accelerates rotation, blooms equinox halo ring
-     */
-    public static void renderWorldFloating(MultiBufferSource.BufferSource buffers, Player player,
-                                           Vec3 camPos, float partial, long now) {
-        var client = Minecraft.getInstance();
-        boolean isLocal = player == client.player;
-        float time = (now % 24000L) + partial;
-
-        float tiltRatio = isLocal ? LibraInputHandler.currentTilt(partial) : 0F;
-        float charge = isLocal
-                ? LibraInputHandler.chargeProgress(partial)
-                : (player.isUsingItem() && player.getUseItem().is(ItemsAA.LIBRA)
-                        ? Mth.clamp((player.getTicksUsingItem() + partial) / 20F, 0F, 1F) : 0F);
-
-        float leftAge = isLocal
-                ? LibraInputHandler.leftCastAge(partial)
-                : LibraEffects.remoteLeftCastAge(player.getId(), now, partial);
-        float leftFlash = 0F;
-        float leftDip = 0F;
-        if (leftAge < LibraInputHandler.LEFT_CAST_TICKS) {
-            float p = leftAge / LibraInputHandler.LEFT_CAST_TICKS;
-            leftFlash = leftAge < 1.6F ? leftAge / 1.6F : (1F - (leftAge - 1.6F) / (LibraInputHandler.LEFT_CAST_TICKS - 1.6F));
-            leftFlash *= leftFlash;
-            // Crisp downward poise dip followed by buoyant upward rebound
-            leftDip = p < 0.28F
-                    ? -0.055F * Mth.sin((p / 0.28F) * Mth.PI)
-                    : 0.090F * Mth.sin(((p - 0.28F) / 0.72F) * Mth.PI) * (1F - p);
-        }
-
-        float verdictAge = isLocal
-                ? LibraInputHandler.verdictKickAge(partial)
-                : LibraEffects.remoteVerdictAge(player.getId(), now, partial);
-        float verdictFlash = verdictAge < LibraInputHandler.VERDICT_KICK_TICKS
-                ? (1F - verdictAge / LibraInputHandler.VERDICT_KICK_TICKS)
-                : 0F;
-        verdictFlash *= verdictFlash;
-
-        float snap = isLocal ? LibraInputHandler.snapFlash(partial) : Math.max(leftFlash, verdictFlash);
-        float starFlash = Math.max(leftFlash, verdictFlash);
-        float extraSpin = isLocal ? LibraInputHandler.channelSpin(partial) : (charge * time * 14.0F);
-
-        // Serene slow continuous overhead rotation (~1.15 deg/tick) + accelerated right-click spin
-        float slowOverheadRot = (time * 1.15F + extraSpin) % 360.0F;
-        float bob = Mth.sin(time * 0.072F) * 0.032F;
-        float chargeEase = charge * charge * (3F - 2F * charge);
-        double overheadY = player.getBbHeight() + 0.74 + bob + chargeEase * 0.56 + leftDip + verdictFlash * 0.14;
-
-        Vec3 pos = player.getPosition(partial).add(0, overheadY, 0).subtract(camPos);
-
-        PoseStack poses = new PoseStack();
-        poses.translate(pos.x, pos.y, pos.z);
-        poses.mulPose(Axis.YP.rotationDegrees(slowOverheadRot));
-        float worldScale = 0.96F + chargeEase * 0.18F + leftFlash * 0.11F + verdictFlash * 0.14F;
-        poses.scale(worldScale, worldScale, worldScale);
-
-        renderBalanceGeometry(buffers, poses, time, tiltRatio, charge, snap, starFlash, verdictFlash);
-        buffers.endBatch(CORE_SOLID);
-        buffers.endBatch(GLOW_ADDITIVE);
     }
 
     private static void renderBalanceGeometry(MultiBufferSource buffers, PoseStack poses,
@@ -348,35 +320,32 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
         renderPass(buffers.getBuffer(GLOW_ADDITIVE), poses, false, time, tiltRatio, charge, snap, starFlash, verdictFlash);
     }
 
-    private static void renderPass(VertexConsumer vc, PoseStack poses, boolean solidPass,
+    private static void renderPass(VertexConsumer vertices, PoseStack poses, boolean solidPass,
                                    float time, float tiltRatio, float charge, float snap,
                                    float starFlash, float verdictFlash) {
         float idleSway = Mth.sin(time * 0.060F) * 1.15F * (1F - charge);
         float tiltDegrees = Mth.clamp(tiltRatio * 34.0F, -8F, 40F) + idleSway;
 
-        // 1. Central 3D Four-Point Star Fulcrum
         float fulcrumBoost = Math.max(snap, Math.max(starFlash * 0.65F, verdictFlash));
         float fulcrumSize = 0.054F + fulcrumBoost * 0.026F + charge * 0.016F;
         if (solidPass) {
-            drawFourPointStar(vc, poses.last(), 0F, 0F, 0F, fulcrumSize, COLOR_MOON_WHITE, 1.0F);
+            drawFourPointStar(vertices, poses.last(), 0F, 0F, 0F, fulcrumSize, COLOR_MOON_WHITE, 1.0F);
         } else {
-            drawFourPointStar(vc, poses.last(), 0F, 0F, 0F, fulcrumSize * 1.95F,
+            drawFourPointStar(vertices, poses.last(), 0F, 0F, 0F, fulcrumSize * 1.95F,
                     FastColor.ARGB32.lerp(verdictFlash * 0.65F, COLOR_STAR_GOLD, COLOR_MOON_WHITE),
                     0.62F + fulcrumBoost * 0.36F);
 
-            // Right-click ascending celestial equinox halo ring blooming around the fulcrum!
             float ringStrength = Math.max(charge, verdictFlash);
             if (ringStrength > 0.03F) {
-                float ringR = 0.12F + charge * 0.24F + verdictFlash * 0.28F;
-                float ringAlpha = (charge * 0.65F + verdictFlash * 0.85F);
-                drawHorizontalGlowRing(vc, poses.last(), 0F, 0F, 0F,
-                        ringR - 0.018F, ringR + 0.018F, COLOR_STAR_GOLD, ringAlpha * 0.55F);
-                drawHorizontalGlowRing(vc, poses.last(), 0F, 0F, 0F,
-                        ringR - 0.005F, ringR + 0.005F, COLOR_MOON_WHITE, ringAlpha * 0.90F);
+                float ringRadius = 0.12F + charge * 0.24F + verdictFlash * 0.28F;
+                float ringAlpha = charge * 0.65F + verdictFlash * 0.85F;
+                drawHorizontalGlowRing(vertices, poses.last(), 0F, 0F, 0F,
+                        ringRadius - 0.018F, ringRadius + 0.018F, COLOR_STAR_GOLD, ringAlpha * 0.55F);
+                drawHorizontalGlowRing(vertices, poses.last(), 0F, 0F, 0F,
+                        ringRadius - 0.005F, ringRadius + 0.005F, COLOR_MOON_WHITE, ringAlpha * 0.90F);
             }
         }
 
-        // 2. Sculpted 3D Balance Beam (diamond cross-section tapered bar)
         float halfSpan = 0.295F;
         float glowBoost = Mth.clamp(tiltRatio * 0.60F + fulcrumBoost + charge * 0.55F, 0F, 1F);
         int beamGlowColor = FastColor.ARGB32.lerp(glowBoost, COLOR_STAR_GOLD, COLOR_HOT_GOLD);
@@ -388,31 +357,31 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
         poses.mulPose(Axis.ZP.rotationDegrees(tiltDegrees));
 
         if (solidPass) {
-            draw3DBeamBar(vc, poses.last(), -halfSpan, halfSpan, 0.012F, COLOR_STAR_GOLD, COLOR_DEEP_GOLD, COLOR_MOON_WHITE);
-            drawOctahedron(vc, poses.last(), -halfSpan, 0F, 0F, 0.018F, COLOR_MOON_WHITE, COLOR_STAR_GOLD);
-            drawOctahedron(vc, poses.last(), halfSpan, 0F, 0F, 0.018F, COLOR_MOON_WHITE, COLOR_STAR_SILVER);
+            draw3DBeamBar(vertices, poses.last(), -halfSpan, halfSpan, 0.012F,
+                    COLOR_STAR_GOLD, COLOR_DEEP_GOLD, COLOR_MOON_WHITE);
+            drawOctahedron(vertices, poses.last(), -halfSpan, 0F, 0F, 0.018F, COLOR_MOON_WHITE, COLOR_STAR_GOLD);
+            drawOctahedron(vertices, poses.last(), halfSpan, 0F, 0F, 0.018F, COLOR_MOON_WHITE, COLOR_STAR_SILVER);
         } else {
-            drawBeamGlow(vc, poses.last(), -halfSpan, halfSpan, 0.022F + fulcrumBoost * 0.016F,
+            drawBeamGlow(vertices, poses.last(), -halfSpan, halfSpan, 0.022F + fulcrumBoost * 0.016F,
                     beamGlowColor, 0.52F + fulcrumBoost * 0.38F);
         }
 
-        // 3. Left Smooth 32-Segment 3D Lathe Bowl (Sun / Self): strictly vertical under world gravity
+        // Counter-rotate each pan so the hanging bowls stay vertical regardless of beam tilt.
         float debtWeight = Mth.clamp(tiltRatio, 0F, 1.35F);
         int southGlow = FastColor.ARGB32.lerp(Mth.clamp(debtWeight, 0F, 1F), COLOR_STAR_GOLD, COLOR_HOT_GOLD);
 
         poses.pushPose();
         poses.translate(-halfSpan, 0F, 0F);
         poses.mulPose(Axis.ZP.rotationDegrees(-tiltDegrees));
-        drawSmooth3DHangingBowl(vc, solidPass, poses.last(), 0.235F, 0.120F, 0.048F,
+        drawSmooth3DHangingBowl(vertices, solidPass, poses.last(), 0.235F, 0.120F, 0.048F,
                 COLOR_STAR_GOLD, COLOR_MID_GOLD, COLOR_DEEP_GOLD, southGlow,
                 debtWeight, time, true, charge, starFlash, verdictFlash);
         poses.popPose();
 
-        // 4. Right Smooth 32-Segment 3D Lathe Bowl (Moon / Foe): strictly vertical under world gravity
         poses.pushPose();
         poses.translate(halfSpan, 0F, 0F);
         poses.mulPose(Axis.ZP.rotationDegrees(-tiltDegrees));
-        drawSmooth3DHangingBowl(vc, solidPass, poses.last(), 0.235F, 0.120F, 0.048F,
+        drawSmooth3DHangingBowl(vertices, solidPass, poses.last(), 0.235F, 0.120F, 0.048F,
                 COLOR_STAR_SILVER, COLOR_MID_SILVER, COLOR_DEEP_SILVER, COLOR_STAR_SILVER,
                 charge * 0.50F + starFlash * 0.45F, -time, false, charge, starFlash, verdictFlash);
         poses.popPose();
@@ -420,34 +389,27 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
         poses.popPose();
     }
 
-    /**
-     * Silky-smooth 32-segment curved lathe bowl with 5 continuous latitude rings, smooth vertical +
-     * studio directional metallic shading (ZERO polygon edges, ZERO sideways gradient bugs),
-     * 3 crisp suspension cords, and a luminous star crystal that flashes on left-click & levitates on right-click.
-     */
-    private static void drawSmooth3DHangingBowl(VertexConsumer vc, boolean solidPass, PoseStack.Pose pose,
+    private static void drawSmooth3DHangingBowl(VertexConsumer vertices, boolean solidPass, PoseStack.Pose pose,
                                                 float dropLen, float rimR, float bowlDepth,
                                                 int brightMetal, int midMetal, int shadeMetal, int coreGlow,
                                                 float weight, float time, boolean isSouth,
                                                 float charge, float starFlash, float verdictFlash) {
         float rimY = -dropLen;
 
-        // 3 spatial suspension starlight cords spaced 120 deg apart around the smooth bowl rim
         for (int s = 0; s < 3; s++) {
-            float a = (float) (s * (Math.TAU / 3.0) + Math.PI * 0.5);
-            float tx = Mth.cos(a) * (rimR * 0.96F);
-            float tz = Mth.sin(a) * (rimR * 0.96F);
+            float angle = (float) (s * (Math.TAU / 3.0) + Math.PI * 0.5);
+            float tipX = Mth.cos(angle) * (rimR * 0.96F);
+            float tipZ = Mth.sin(angle) * (rimR * 0.96F);
             if (solidPass) {
-                draw3DCord(vc, pose, 0F, 0F, 0F, tx, rimY, tz, 0.0028F, COLOR_MOON_WHITE, brightMetal);
+                draw3DCord(vertices, pose, 0F, 0F, 0F, tipX, rimY, tipZ, 0.0028F, COLOR_MOON_WHITE, brightMetal);
             } else {
                 float cordGlowW = 0.0072F + charge * 0.0030F + starFlash * 0.0035F;
-                draw3DCord(vc, pose, 0F, 0F, 0F, tx, rimY, tz, cordGlowW,
+                draw3DCord(vertices, pose, 0F, 0F, 0F, tipX, rimY, tipZ, cordGlowW,
                         FastColor.ARGB32.lerp(starFlash * 0.55F, coreGlow, COLOR_MOON_WHITE), coreGlow);
             }
         }
 
         if (solidPass) {
-            // Smooth 5-ring curved outer saucer profile: flared rim lip -> outer rim -> upper belly -> lower belly -> rounded base
             float[] ringR = {
                     rimR * 1.055F,
                     rimR,
@@ -470,42 +432,47 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
                     shadeMetal
             };
 
-            // Outer lathe body (strictly top-ring -> bottom-ring vertex order so shading flows smoothly vertically!)
+            // Emit each lathe band top-to-bottom so vertex color interpolation runs vertically.
             for (int r = 0; r < ringR.length - 1; r++) {
-                float rTop = ringR[r], yTop = ringY[r];
-                float rBot = ringR[r + 1], yBot = ringY[r + 1];
-                int baseTop = ringRgb[r], baseBot = ringRgb[r + 1];
+                float rTop = ringR[r];
+                float yTop = ringY[r];
+                float rBot = ringR[r + 1];
+                float yBot = ringY[r + 1];
+                int baseTop = ringRgb[r];
+                int baseBot = ringRgb[r + 1];
                 for (int i = 0; i < BOWL_SIDES; i++) {
-                    float c0 = BOWL_COS[i], s0 = BOWL_SIN[i];
-                    float c1 = BOWL_COS[i + 1], s1 = BOWL_SIN[i + 1];
-                    int ct0 = shadeColor(baseTop, BOWL_LIGHT[i], 0.98F);
-                    int ct1 = shadeColor(baseTop, BOWL_LIGHT[i + 1], 0.98F);
-                    int cb0 = shadeColor(baseBot, BOWL_LIGHT[i], 0.98F);
-                    int cb1 = shadeColor(baseBot, BOWL_LIGHT[i + 1], 0.98F);
-                    quadRing(vc, pose,
-                            c0 * rTop, yTop, s0 * rTop,
-                            c1 * rTop, yTop, s1 * rTop,
-                            c1 * rBot, yBot, s1 * rBot,
-                            c0 * rBot, yBot, s0 * rBot,
-                            ct0, ct1, cb1, cb0);
+                    float cos0 = BOWL_COS[i];
+                    float sin0 = BOWL_SIN[i];
+                    float cos1 = BOWL_COS[i + 1];
+                    float sin1 = BOWL_SIN[i + 1];
+                    int topColor0 = shadeColor(baseTop, BOWL_LIGHT[i], 0.98F);
+                    int topColor1 = shadeColor(baseTop, BOWL_LIGHT[i + 1], 0.98F);
+                    int botColor0 = shadeColor(baseBot, BOWL_LIGHT[i], 0.98F);
+                    int botColor1 = shadeColor(baseBot, BOWL_LIGHT[i + 1], 0.98F);
+                    quadRing(vertices, pose,
+                            cos0 * rTop, yTop, sin0 * rTop,
+                            cos1 * rTop, yTop, sin1 * rTop,
+                            cos1 * rBot, yBot, sin1 * rBot,
+                            cos0 * rBot, yBot, sin0 * rBot,
+                            topColor0, topColor1, botColor1, botColor0);
                 }
             }
 
-            // Smooth rounded bottom center cap
             float capY = rimY - bowlDepth * 1.04F;
-            int cCapCenter = shadeColor(shadeMetal, 0.86F, 0.98F);
+            int capCenterColor = shadeColor(shadeMetal, 0.86F, 0.98F);
             float lastR = ringR[ringR.length - 1];
             float lastY = ringY[ringY.length - 1];
             for (int i = 0; i < BOWL_SIDES; i++) {
-                float c0 = BOWL_COS[i], s0 = BOWL_SIN[i];
-                float c1 = BOWL_COS[i + 1], s1 = BOWL_SIN[i + 1];
-                tri(vc, pose,
-                        0F, capY, 0F, cCapCenter,
-                        c1 * lastR, lastY, s1 * lastR, shadeColor(shadeMetal, BOWL_LIGHT[i + 1], 0.98F),
-                        c0 * lastR, lastY, s0 * lastR, shadeColor(shadeMetal, BOWL_LIGHT[i], 0.98F));
+                float cos0 = BOWL_COS[i];
+                float sin0 = BOWL_SIN[i];
+                float cos1 = BOWL_COS[i + 1];
+                float sin1 = BOWL_SIN[i + 1];
+                tri(vertices, pose,
+                        0F, capY, 0F, capCenterColor,
+                        cos1 * lastR, lastY, sin1 * lastR, shadeColor(shadeMetal, BOWL_LIGHT[i + 1], 0.98F),
+                        cos0 * lastR, lastY, sin0 * lastR, shadeColor(shadeMetal, BOWL_LIGHT[i], 0.98F));
             }
 
-            // Smooth satin concave inner basin (visible from first-person & oblique angles)
             float inRimR = rimR * 0.96F;
             float inRimY = rimY + 0.005F;
             float inMidR = rimR * 0.56F;
@@ -514,228 +481,239 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
             int inRimRgb = FastColor.ARGB32.lerp(0.32F, brightMetal, COLOR_MOON_WHITE);
             int inMidRgb = midMetal;
             int inCenterRgb = FastColor.ARGB32.lerp(0.35F, brightMetal, COLOR_MOON_WHITE);
-            int cInCenter = shadeColor(inCenterRgb, 1.0F, 0.96F);
+            int innerCenterColor = shadeColor(inCenterRgb, 1.0F, 0.96F);
             for (int i = 0; i < BOWL_SIDES; i++) {
-                float c0 = BOWL_COS[i], s0 = BOWL_SIN[i];
-                float c1 = BOWL_COS[i + 1], s1 = BOWL_SIN[i + 1];
-                quadRing(vc, pose,
-                        c0 * inRimR, inRimY, s0 * inRimR,
-                        c1 * inRimR, inRimY, s1 * inRimR,
-                        c1 * inMidR, inMidY, s1 * inMidR,
-                        c0 * inMidR, inMidY, s0 * inMidR,
+                float cos0 = BOWL_COS[i];
+                float sin0 = BOWL_SIN[i];
+                float cos1 = BOWL_COS[i + 1];
+                float sin1 = BOWL_SIN[i + 1];
+                quadRing(vertices, pose,
+                        cos0 * inRimR, inRimY, sin0 * inRimR,
+                        cos1 * inRimR, inRimY, sin1 * inRimR,
+                        cos1 * inMidR, inMidY, sin1 * inMidR,
+                        cos0 * inMidR, inMidY, sin0 * inMidR,
                         shadeColor(inRimRgb, BOWL_LIGHT[i], 0.96F),
                         shadeColor(inRimRgb, BOWL_LIGHT[i + 1], 0.96F),
                         shadeColor(inMidRgb, BOWL_LIGHT[i + 1], 0.96F),
                         shadeColor(inMidRgb, BOWL_LIGHT[i], 0.96F));
-                tri(vc, pose,
-                        0F, inCenterY, 0F, cInCenter,
-                        c0 * inMidR, inMidY, s0 * inMidR, shadeColor(inMidRgb, BOWL_LIGHT[i], 0.96F),
-                        c1 * inMidR, inMidY, s1 * inMidR, shadeColor(inMidRgb, BOWL_LIGHT[i + 1], 0.96F));
+                tri(vertices, pose,
+                        0F, inCenterY, 0F, innerCenterColor,
+                        cos0 * inMidR, inMidY, sin0 * inMidR, shadeColor(inMidRgb, BOWL_LIGHT[i], 0.96F),
+                        cos1 * inMidR, inMidY, sin1 * inMidR, shadeColor(inMidRgb, BOWL_LIGHT[i + 1], 0.96F));
             }
         } else {
-            // Smooth luminous halo ring hugging the rim + expanding star-flash pulse ring on left-click!
             float baseGlowA = 0.40F + charge * 0.28F + starFlash * 0.42F;
             int rimGlowRgb = FastColor.ARGB32.lerp(starFlash * 0.50F, coreGlow, COLOR_MOON_WHITE);
-            drawHorizontalGlowRing(vc, pose, 0F, rimY + 0.006F, 0F,
+            drawHorizontalGlowRing(vertices, pose, 0F, rimY + 0.006F, 0F,
                     rimR * 0.92F, rimR * (1.22F + starFlash * 0.24F), rimGlowRgb, baseGlowA);
 
-            // Rising celestial rim aura curtain during right-click float ascension!
             if (charge > 0.06F || verdictFlash > 0.05F) {
-                float curtainH = (charge * 0.095F + verdictFlash * 0.13F);
+                float curtainH = charge * 0.095F + verdictFlash * 0.13F;
                 float curtainA = charge * 0.34F + verdictFlash * 0.52F;
-                int cBot = color(FastColor.ARGB32.lerp(verdictFlash * 0.6F, coreGlow, COLOR_MOON_WHITE), curtainA);
-                int cTop = color(COLOR_MOON_WHITE, 0F);
+                int botColor = color(FastColor.ARGB32.lerp(verdictFlash * 0.6F, coreGlow, COLOR_MOON_WHITE), curtainA);
+                int topColor = color(COLOR_MOON_WHITE, 0F);
                 float rBot = rimR * 0.98F;
                 float rTop = rimR * (1.06F + verdictFlash * 0.16F);
                 for (int i = 0; i < BOWL_SIDES; i++) {
-                    float c0 = BOWL_COS[i], s0 = BOWL_SIN[i];
-                    float c1 = BOWL_COS[i + 1], s1 = BOWL_SIN[i + 1];
-                    quadRing(vc, pose,
-                            c0 * rTop, rimY + curtainH, s0 * rTop,
-                            c1 * rTop, rimY + curtainH, s1 * rTop,
-                            c1 * rBot, rimY + 0.004F, s1 * rBot,
-                            c0 * rBot, rimY + 0.004F, s0 * rBot,
-                            cTop, cTop, cBot, cBot);
+                    float cos0 = BOWL_COS[i];
+                    float sin0 = BOWL_SIN[i];
+                    float cos1 = BOWL_COS[i + 1];
+                    float sin1 = BOWL_SIN[i + 1];
+                    quadRing(vertices, pose,
+                            cos0 * rTop, rimY + curtainH, sin0 * rTop,
+                            cos1 * rTop, rimY + curtainH, sin1 * rTop,
+                            cos1 * rBot, rimY + 0.004F, sin1 * rBot,
+                            cos0 * rBot, rimY + 0.004F, sin0 * rBot,
+                            topColor, topColor, botColor, botColor);
                 }
             }
         }
 
-        // Luminous star crystal floating inside the smooth bowl:
-        // - Left-click: crisp blazing starlight flash in BOTH pans!
-        // - Right-click: levitates gracefully upward above the dish and brightens into a radiant beacon!
         float orbY = rimY + 0.026F + charge * 0.026F + starFlash * 0.012F + Mth.sin(time * 0.11F) * 0.004F;
         float baseStarR = isSouth ? (0.027F + weight * 0.024F) : (0.025F + weight * 0.014F);
         float starRadius = baseStarR * (1.0F + charge * 0.25F + starFlash * 0.45F);
         float starAlpha = Mth.clamp(0.76F + Math.min(1F, weight) * 0.20F + charge * 0.22F + starFlash * 0.30F, 0F, 1F);
-        drawStarNode(vc, solidPass, pose, 0F, orbY, 0F, starRadius, coreGlow, COLOR_MOON_WHITE,
+        drawStarNode(vertices, solidPass, pose, 0F, orbY, 0F, starRadius, coreGlow, COLOR_MOON_WHITE,
                 starAlpha, time * (0.09F + charge * 0.16F), starFlash);
     }
 
-    private static void drawHorizontalGlowRing(VertexConsumer vc, PoseStack.Pose pose,
+    private static void drawHorizontalGlowRing(VertexConsumer vertices, PoseStack.Pose pose,
                                                float cx, float cy, float cz,
                                                float rIn, float rOut, int rgb, float alpha) {
         if (alpha <= 0.01F) return;
         float rMid = (rIn + rOut) * 0.5F;
-        int cEdge = color(rgb, 0F);
-        int cPeak = color(rgb, alpha);
+        int edgeColor = color(rgb, 0F);
+        int peakColor = color(rgb, alpha);
         for (int i = 0; i < BOWL_SIDES; i++) {
-            float c0 = BOWL_COS[i], s0 = BOWL_SIN[i];
-            float c1 = BOWL_COS[i + 1], s1 = BOWL_SIN[i + 1];
-            quadRing(vc, pose,
-                    cx + c0 * rIn, cy, cz + s0 * rIn,
-                    cx + c1 * rIn, cy, cz + s1 * rIn,
-                    cx + c1 * rMid, cy, cz + s1 * rMid,
-                    cx + c0 * rMid, cy, cz + s0 * rMid,
-                    cEdge, cEdge, cPeak, cPeak);
-            quadRing(vc, pose,
-                    cx + c0 * rMid, cy, cz + s0 * rMid,
-                    cx + c1 * rMid, cy, cz + s1 * rMid,
-                    cx + c1 * rOut, cy, cz + s1 * rOut,
-                    cx + c0 * rOut, cy, cz + s0 * rOut,
-                    cPeak, cPeak, cEdge, cEdge);
+            float cos0 = BOWL_COS[i];
+            float sin0 = BOWL_SIN[i];
+            float cos1 = BOWL_COS[i + 1];
+            float sin1 = BOWL_SIN[i + 1];
+            quadRing(vertices, pose,
+                    cx + cos0 * rIn, cy, cz + sin0 * rIn,
+                    cx + cos1 * rIn, cy, cz + sin1 * rIn,
+                    cx + cos1 * rMid, cy, cz + sin1 * rMid,
+                    cx + cos0 * rMid, cy, cz + sin0 * rMid,
+                    edgeColor, edgeColor, peakColor, peakColor);
+            quadRing(vertices, pose,
+                    cx + cos0 * rMid, cy, cz + sin0 * rMid,
+                    cx + cos1 * rMid, cy, cz + sin1 * rMid,
+                    cx + cos1 * rOut, cy, cz + sin1 * rOut,
+                    cx + cos0 * rOut, cy, cz + sin0 * rOut,
+                    peakColor, peakColor, edgeColor, edgeColor);
         }
     }
 
-    private static void draw3DCord(VertexConsumer vc, PoseStack.Pose pose,
+    private static void draw3DCord(VertexConsumer vertices, PoseStack.Pose pose,
                                    float x0, float y0, float z0, float x1, float y1, float z1,
                                    float halfW, int topRgb, int botRgb) {
-        int cTop = color(topRgb, 0.80F);
-        int cBot = color(botRgb, 0.92F);
-        quadRing(vc, pose,
+        int topColor = color(topRgb, 0.80F);
+        int botColor = color(botRgb, 0.92F);
+        quadRing(vertices, pose,
                 x0 - halfW, y0, z0,
                 x0 + halfW, y0, z0,
                 x1 + halfW, y1, z1,
                 x1 - halfW, y1, z1,
-                cTop, cTop, cBot, cBot);
-        quadRing(vc, pose,
+                topColor, topColor, botColor, botColor);
+        quadRing(vertices, pose,
                 x0, y0, z0 - halfW,
                 x0, y0, z0 + halfW,
                 x1, y1, z1 + halfW,
                 x1, y1, z1 - halfW,
-                cTop, cTop, cBot, cBot);
+                topColor, topColor, botColor, botColor);
     }
 
-    /** True 3D diamond-section tapered beam bar with proper vertical top/side/bottom facet shading. */
-    private static void draw3DBeamBar(VertexConsumer vc, PoseStack.Pose pose, float x0, float x1,
+    private static void draw3DBeamBar(VertexConsumer vertices, PoseStack.Pose pose, float x0, float x1,
                                       float midR, int goldRgb, int shadeRgb, int topRgb) {
-        float xm = (x0 + x1) * 0.5F;
+        float midX = (x0 + x1) * 0.5F;
         float tipR = midR * 0.36F;
-        int cTop = color(topRgb, 1.0F);
-        int cSide = color(goldRgb, 1.0F);
-        int cBot = color(shadeRgb, 1.0F);
+        int topColor = color(topRgb, 1.0F);
+        int sideColor = color(goldRgb, 1.0F);
+        int botColor = color(shadeRgb, 1.0F);
 
-        drawBeamSegment3D(vc, pose, x0, tipR, xm, midR, cTop, cSide, cBot);
-        drawBeamSegment3D(vc, pose, xm, midR, x1, tipR, cTop, cSide, cBot);
+        drawBeamSegment3D(vertices, pose, x0, tipR, midX, midR, topColor, sideColor, botColor);
+        drawBeamSegment3D(vertices, pose, midX, midR, x1, tipR, topColor, sideColor, botColor);
     }
 
-    private static void drawBeamSegment3D(VertexConsumer vc, PoseStack.Pose pose,
+    private static void drawBeamSegment3D(VertexConsumer vertices, PoseStack.Pose pose,
                                           float xa, float ra, float xb, float rb,
-                                          int cTop, int cSide, int cBot) {
-        // Upper-front, upper-back, lower-front, lower-back 4-sided diamond prism (consistent top->side->bottom shading)
-        quadRing(vc, pose, xa, ra, 0F, xb, rb, 0F, xb, 0F, rb, xa, 0F, ra, cTop, cTop, cSide, cSide);
-        quadRing(vc, pose, xa, ra, 0F, xb, rb, 0F, xb, 0F, -rb, xa, 0F, -ra, cTop, cTop, cSide, cSide);
-        quadRing(vc, pose, xa, 0F, ra, xb, 0F, rb, xb, -rb, 0F, xa, -ra, 0F, cSide, cSide, cBot, cBot);
-        quadRing(vc, pose, xa, 0F, -ra, xb, 0F, -rb, xb, -rb, 0F, xa, -ra, 0F, cSide, cSide, cBot, cBot);
+                                          int topColor, int sideColor, int botColor) {
+        quadRing(vertices, pose, xa, ra, 0F, xb, rb, 0F, xb, 0F, rb, xa, 0F, ra, topColor, topColor, sideColor, sideColor);
+        quadRing(vertices, pose, xa, ra, 0F, xb, rb, 0F, xb, 0F, -rb, xa, 0F, -ra, topColor, topColor, sideColor, sideColor);
+        quadRing(vertices, pose, xa, 0F, ra, xb, 0F, rb, xb, -rb, 0F, xa, -ra, 0F, sideColor, sideColor, botColor, botColor);
+        quadRing(vertices, pose, xa, 0F, -ra, xb, 0F, -rb, xb, -rb, 0F, xa, -ra, 0F, sideColor, sideColor, botColor, botColor);
     }
 
-    private static void drawBeamGlow(VertexConsumer vc, PoseStack.Pose pose, float x0, float x1,
+    private static void drawBeamGlow(VertexConsumer vertices, PoseStack.Pose pose, float x0, float x1,
                                      float midHalfWidth, int rgb, float alpha) {
         int midColor = color(rgb, alpha);
         int tipColor = color(rgb, alpha * 0.35F);
-        float xm = (x0 + x1) * 0.5F;
+        float midX = (x0 + x1) * 0.5F;
         float tipW = midHalfWidth * 0.30F;
-        quadRing(vc, pose, x0, -tipW, 0F, x0, tipW, 0F, xm, midHalfWidth, 0F, xm, -midHalfWidth, 0F,
+        quadRing(vertices, pose, x0, -tipW, 0F, x0, tipW, 0F, midX, midHalfWidth, 0F, midX, -midHalfWidth, 0F,
                 tipColor, tipColor, midColor, midColor);
-        quadRing(vc, pose, xm, -midHalfWidth, 0F, xm, midHalfWidth, 0F, x1, tipW, 0F, x1, -tipW, 0F,
+        quadRing(vertices, pose, midX, -midHalfWidth, 0F, midX, midHalfWidth, 0F, x1, tipW, 0F, x1, -tipW, 0F,
                 midColor, midColor, tipColor, tipColor);
-        quadRing(vc, pose, x0, 0F, -tipW, x0, 0F, tipW, xm, 0F, midHalfWidth, xm, 0F, -midHalfWidth,
+        quadRing(vertices, pose, x0, 0F, -tipW, x0, 0F, tipW, midX, 0F, midHalfWidth, midX, 0F, -midHalfWidth,
                 tipColor, tipColor, midColor, midColor);
-        quadRing(vc, pose, xm, 0F, -midHalfWidth, xm, 0F, midHalfWidth, x1, 0F, tipW, x1, 0F, -tipW,
+        quadRing(vertices, pose, midX, 0F, -midHalfWidth, midX, 0F, midHalfWidth, x1, 0F, tipW, x1, 0F, -tipW,
                 midColor, midColor, tipColor, tipColor);
     }
 
-    private static void drawOctahedron(VertexConsumer vc, PoseStack.Pose pose,
-                                       float cx, float cy, float cz, float r, int topRgb, int sideRgb) {
-        int ct = color(topRgb, 1.0F);
-        int cs = color(sideRgb, 1.0F);
-        float[][] eq = {{cx + r, cy, cz}, {cx, cy, cz + r}, {cx - r, cy, cz}, {cx, cy, cz - r}};
+    private static void drawOctahedron(VertexConsumer vertices, PoseStack.Pose pose,
+                                       float cx, float cy, float cz, float radius, int topRgb, int sideRgb) {
+        int topColor = color(topRgb, 1.0F);
+        int sideColor = color(sideRgb, 1.0F);
+        float[][] equator = {
+                {cx + radius, cy, cz},
+                {cx, cy, cz + radius},
+                {cx - radius, cy, cz},
+                {cx, cy, cz - radius}
+        };
         for (int i = 0; i < 4; i++) {
-            float[] a = eq[i];
-            float[] b = eq[(i + 1) & 3];
-            tri(vc, pose, cx, cy + r, cz, ct, a[0], a[1], a[2], cs, b[0], b[1], b[2], cs);
-            tri(vc, pose, cx, cy - r, cz, ct, b[0], b[1], b[2], cs, a[0], a[1], a[2], cs);
+            float[] cornerA = equator[i];
+            float[] cornerB = equator[(i + 1) & 3];
+            tri(vertices, pose, cx, cy + radius, cz, topColor,
+                    cornerA[0], cornerA[1], cornerA[2], sideColor,
+                    cornerB[0], cornerB[1], cornerB[2], sideColor);
+            tri(vertices, pose, cx, cy - radius, cz, topColor,
+                    cornerB[0], cornerB[1], cornerB[2], sideColor,
+                    cornerA[0], cornerA[1], cornerA[2], sideColor);
         }
     }
 
-    private static void drawStarNode(VertexConsumer vc, boolean solidPass, PoseStack.Pose pose,
+    private static void drawStarNode(VertexConsumer vertices, boolean solidPass, PoseStack.Pose pose,
                                      float cx, float cy, float cz, float radius,
                                      int glowRgb, int coreRgb, float alpha, float spin, float starFlash) {
         if (!solidPass) {
-            // Base soft star halo + dramatic left-click / verdict four-point starlight ray flare!
             float flareMult = 1.0F + starFlash * 1.45F;
-            drawFourPointStar(vc, pose, cx, cy, cz, radius * 2.15F * flareMult, glowRgb,
+            drawFourPointStar(vertices, pose, cx, cy, cz, radius * 2.15F * flareMult, glowRgb,
                     Mth.clamp(alpha * 0.56F + starFlash * 0.42F, 0F, 1F));
-            drawFourPointStar(vc, pose, cx, cy, cz, radius * 1.45F * (1.0F + starFlash * 1.15F), coreRgb,
+            drawFourPointStar(vertices, pose, cx, cy, cz, radius * 1.45F * (1.0F + starFlash * 1.15F), coreRgb,
                     Mth.clamp(alpha * 0.86F + starFlash * 0.30F, 0F, 1F));
             return;
         }
-        float r = radius * 0.60F;
-        float cs = Mth.cos(spin);
-        float sn = Mth.sin(spin);
-        float[][] eq = {
-                {cx + cs * r, cy, cz + sn * r},
-                {cx - sn * r, cy, cz + cs * r},
-                {cx - cs * r, cy, cz - sn * r},
-                {cx + sn * r, cy, cz - cs * r}
+        float coreRadius = radius * 0.60F;
+        float cosSpin = Mth.cos(spin);
+        float sinSpin = Mth.sin(spin);
+        float[][] equator = {
+                {cx + cosSpin * coreRadius, cy, cz + sinSpin * coreRadius},
+                {cx - sinSpin * coreRadius, cy, cz + cosSpin * coreRadius},
+                {cx - cosSpin * coreRadius, cy, cz - sinSpin * coreRadius},
+                {cx + sinSpin * coreRadius, cy, cz - cosSpin * coreRadius}
         };
         int coreTint = color(coreRgb, 1.0F);
         int edgeTint = color(FastColor.ARGB32.lerp(starFlash * 0.70F, glowRgb, coreRgb), 0.96F);
         for (int i = 0; i < 4; i++) {
-            float[] a = eq[i];
-            float[] b = eq[(i + 1) & 3];
-            tri(vc, pose, cx, cy + r * 1.25F, cz, coreTint, a[0], a[1], a[2], edgeTint, b[0], b[1], b[2], edgeTint);
-            tri(vc, pose, cx, cy - r * 1.25F, cz, coreTint, b[0], b[1], b[2], edgeTint, a[0], a[1], a[2], edgeTint);
+            float[] cornerA = equator[i];
+            float[] cornerB = equator[(i + 1) & 3];
+            tri(vertices, pose, cx, cy + coreRadius * 1.25F, cz, coreTint,
+                    cornerA[0], cornerA[1], cornerA[2], edgeTint,
+                    cornerB[0], cornerB[1], cornerB[2], edgeTint);
+            tri(vertices, pose, cx, cy - coreRadius * 1.25F, cz, coreTint,
+                    cornerB[0], cornerB[1], cornerB[2], edgeTint,
+                    cornerA[0], cornerA[1], cornerA[2], edgeTint);
         }
     }
 
-    private static void drawFourPointStar(VertexConsumer vc, PoseStack.Pose pose,
+    private static void drawFourPointStar(VertexConsumer vertices, PoseStack.Pose pose,
                                           float cx, float cy, float cz, float radius, int rgb, float alpha) {
         float waist = radius * 0.20F;
         int center = color(rgb, alpha);
         int edge = color(rgb, alpha * 0.12F);
-        float[][] pts = {
+        float[][] points = {
                 {0F, radius}, {waist, waist}, {radius, 0F}, {waist, -waist},
                 {0F, -radius}, {-waist, -waist}, {-radius, 0F}, {-waist, waist}
         };
         for (int i = 0; i < 8; i++) {
-            float[] a = pts[i];
-            float[] b = pts[(i + 1) & 7];
-            tri(vc, pose, cx, cy, cz, center,
-                    cx + a[0], cy + a[1], cz, edge,
-                    cx + b[0], cy + b[1], cz, edge);
-            tri(vc, pose, cx, cy, cz, center,
-                    cx, cy + a[1], cz + a[0], edge,
-                    cx, cy + b[1], cz + b[0], edge);
+            float[] pointA = points[i];
+            float[] pointB = points[(i + 1) & 7];
+            tri(vertices, pose, cx, cy, cz, center,
+                    cx + pointA[0], cy + pointA[1], cz, edge,
+                    cx + pointB[0], cy + pointB[1], cz, edge);
+            tri(vertices, pose, cx, cy, cz, center,
+                    cx, cy + pointA[1], cz + pointA[0], edge,
+                    cx, cy + pointB[1], cz + pointB[0], edge);
         }
     }
 
-    private static void quadRing(VertexConsumer vc, PoseStack.Pose pose,
+    private static void quadRing(VertexConsumer vertices, PoseStack.Pose pose,
                                  float ax, float ay, float az,
                                  float bx, float by, float bz,
                                  float cx, float cy, float cz,
                                  float dx, float dy, float dz,
-                                 int ca, int cb, int cc, int cd) {
-        tri(vc, pose, ax, ay, az, ca, bx, by, bz, cb, cx, cy, cz, cc);
-        tri(vc, pose, ax, ay, az, ca, cx, cy, cz, cc, dx, dy, dz, cd);
+                                 int colorA, int colorB, int colorC, int colorD) {
+        tri(vertices, pose, ax, ay, az, colorA, bx, by, bz, colorB, cx, cy, cz, colorC);
+        tri(vertices, pose, ax, ay, az, colorA, cx, cy, cz, colorC, dx, dy, dz, colorD);
     }
 
-    private static void tri(VertexConsumer vc, PoseStack.Pose pose,
-                            float ax, float ay, float az, int ca,
-                            float bx, float by, float bz, int cb,
-                            float cx, float cy, float cz, int cc) {
-        vc.addVertex(pose, ax, ay, az).setColor(ca);
-        vc.addVertex(pose, bx, by, bz).setColor(cb);
-        vc.addVertex(pose, cx, cy, cz).setColor(cc);
+    private static void tri(VertexConsumer vertices, PoseStack.Pose pose,
+                            float ax, float ay, float az, int colorA,
+                            float bx, float by, float bz, int colorB,
+                            float cx, float cy, float cz, int colorC) {
+        vertices.addVertex(pose, ax, ay, az).setColor(colorA);
+        vertices.addVertex(pose, bx, by, bz).setColor(colorB);
+        vertices.addVertex(pose, cx, cy, cz).setColor(colorC);
     }
 
     private static int shadeColor(int rgb, float factor, float alpha) {
@@ -747,5 +725,13 @@ public final class LibraItemRenderer extends BlockEntityWithoutLevelRenderer {
 
     private static int color(int rgb, float alpha) {
         return Math.round(255 * Mth.clamp(alpha, 0F, 1F)) << 24 | (rgb & 0xFFFFFF);
+    }
+
+    private static class PoseState {
+
+        float prevBlend;
+        float blend;
+        float prevWave;
+        float waveWeight;
     }
 }

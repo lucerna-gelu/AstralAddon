@@ -22,7 +22,8 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class LibraInputHandler {
+public class LibraInputHandler {
+
     public static final int LEFT_CAST_TICKS = 12;
     public static final int VERDICT_KICK_TICKS = 10;
 
@@ -47,19 +48,23 @@ public final class LibraInputHandler {
     private static float prevSnapFlash;
     private static float snapFlash;
 
-    private LibraInputHandler() {}
-
     public static void clear() {
         previousPlayer = null;
         useHeld = false;
         hoveredTargetId = -1;
         hoveredDebt = 0F;
-        prevTilt = tilt = tiltVelocity = 0F;
-        prevCharge = charge = 0F;
-        prevChannelSpin = channelSpin = channelSpinSpeed = 0F;
+        prevTilt = 0F;
+        tilt = 0F;
+        tiltVelocity = 0F;
+        prevCharge = 0F;
+        charge = 0F;
+        prevChannelSpin = 0F;
+        channelSpin = 0F;
+        channelSpinSpeed = 0F;
         leftCastAge = LEFT_CAST_TICKS;
         verdictKickAge = VERDICT_KICK_TICKS;
-        prevSnapFlash = snapFlash = 0F;
+        prevSnapFlash = 0F;
+        snapFlash = 0F;
     }
 
     public static void onWeighImpulse(float ratio) {
@@ -68,7 +73,7 @@ public final class LibraInputHandler {
     }
 
     public static void onLeftCastAnim() {
-        // Guard against double-reset when server SINGLE_CAST packet arrives 1-3 ticks after local click
+        // Avoid double-reset when the server packet arrives shortly after the local click.
         if (leftCastAge >= 4) {
             leftCastAge = 0;
             tiltVelocity -= Math.max(0.28F, tilt * 0.90F);
@@ -94,7 +99,6 @@ public final class LibraInputHandler {
         return player != null && player.isUsingItem() && player.getUseItem().is(ItemsAA.LIBRA);
     }
 
-    /** Normalized tilt: flat (0) unless pointing at an indebted creature. */
     public static float currentTilt(float partialTick) {
         return Mth.clamp(Mth.lerp(partialTick, prevTilt, tilt), -0.15F, 1.35F);
     }
@@ -119,31 +123,31 @@ public final class LibraInputHandler {
         return Mth.clamp(Mth.lerp(partialTick, prevSnapFlash, snapFlash), 0F, 1F);
     }
 
-    /** Crisp 0..1 flash curve for the twin stars inside both pans on left-click. */
     public static float leftStarFlash(float partialTick) {
         float age = leftCastAge(partialTick);
         if (age >= LEFT_CAST_TICKS) return 0F;
         if (age < 1.6F) {
             return Mth.clamp(age / 1.6F, 0F, 1F);
         }
-        float t = (age - 1.6F) / (LEFT_CAST_TICKS - 1.6F);
-        return (1F - t) * (1F - t);
+        float progress = (age - 1.6F) / (LEFT_CAST_TICKS - 1.6F);
+        return (1F - progress) * (1F - progress);
     }
 
-    /** Crisp 0..1 flash curve on right-click Grand Verdict release. */
     public static float verdictFlash(float partialTick) {
         float age = verdictKickAge(partialTick);
         if (age >= VERDICT_KICK_TICKS) return 0F;
-        float t = age / VERDICT_KICK_TICKS;
-        return (1F - t) * (1F - t);
+        float progress = age / VERDICT_KICK_TICKS;
+        return (1F - progress) * (1F - progress);
     }
 
     @SubscribeEvent
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
-        var client = Minecraft.getInstance();
-        var player = client.player;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (event.isCanceled() || player == null || client.gameMode == null || player.isSpectator()
-                || !player.getMainHandItem().is(ItemsAA.LIBRA)) return;
+                || !player.getMainHandItem().is(ItemsAA.LIBRA)) {
+            return;
+        }
 
         if (event.isAttack()) {
             event.setCanceled(true);
@@ -177,8 +181,8 @@ public final class LibraInputHandler {
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        var client = Minecraft.getInstance();
-        var player = client.player;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (previousPlayer != player) {
             clear();
             previousPlayer = player;
@@ -192,7 +196,6 @@ public final class LibraInputHandler {
                 && !player.isSpectator();
         LibraDebt state = player.getExistingDataOrNull(AttachmentsAA.LIBRA_DEBT);
 
-        // 1. Track gazed indebted target
         hoveredTargetId = -1;
         hoveredDebt = 0F;
         if (holding && client.screen == null && LibraCombat.canUse(player) && state != null && !state.isEmpty()) {
@@ -208,7 +211,6 @@ public final class LibraInputHandler {
             }
         }
 
-        // 2. Right-click charge & smooth accelerating spin that settles cleanly back to front-facing (0 deg)
         prevCharge = charge;
         prevChannelSpin = channelSpin;
         boolean charging = channeling(player);
@@ -239,11 +241,13 @@ public final class LibraInputHandler {
             }
         }
 
-        // 3. Left-click ritual pulse & verdict recoil timers
-        if (leftCastAge < LEFT_CAST_TICKS) leftCastAge++;
-        if (verdictKickAge < VERDICT_KICK_TICKS) verdictKickAge++;
+        if (leftCastAge < LEFT_CAST_TICKS) {
+            leftCastAge++;
+        }
+        if (verdictKickAge < VERDICT_KICK_TICKS) {
+            verdictKickAge++;
+        }
 
-        // 4. Spring-damper tilt: level when not pointing at any debtor, tilted proportionally when pointing at one
         prevTilt = tilt;
         float desiredRatio = hoveredTargetId >= 0 ? hoveredDebt : 0F;
         float targetTilt = charging

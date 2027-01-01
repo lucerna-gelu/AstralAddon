@@ -12,18 +12,6 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Server -> Client visual choreography packet for all Dimmed Star awakening moments (zero vanilla pixel particles):
- * <ul>
- *   <li>{@link #KIND_ARTIFACT_AWAKEN}: Stage 0→1 twin-helix Astral stardust around the player</li>
- *   <li>{@link #KIND_LUMEN_PULSE}: colored absorption ripple (+ thin vertical transfer beam on 500/500)</li>
- *   <li>{@link #KIND_LUMEN_MERGE_START}: 14-color StarRainTrail spiraling ribbon vortex & altar start chime</li>
- *   <li>{@link #KIND_LUMEN_MERGE_BURST}: Stage 1→2 ice-blue shockwave ring, 14-block light pillar & soft mist</li>
- *   <li>{@link #KIND_CONSTELLATION_CALL}: real Astral LIGHT_BEAM_TRANSFER from a Focus Crystal to the star</li>
- *   <li>{@link #KIND_FIVE_STAR_START}: 5 simultaneous crystal beams, 5 StarRainTrail ribbons & 3 sky pillars</li>
- *   <li>{@link #KIND_FIVE_STAR_BURST}: Stage 2→3 dual ice/gold shockwaves, 5 Astral lightning arcs & radiant mist</li>
- * </ul>
- */
 public record DimmedStarEffectPacket(
         int kind,
         int entityId,
@@ -34,6 +22,7 @@ public record DimmedStarEffectPacket(
         double z,
         List<BlockPos> points
 ) implements CustomPacketPayload {
+
     public static final int KIND_ARTIFACT_AWAKEN = 0;
     public static final int KIND_LUMEN_PULSE = 1;
     public static final int KIND_LUMEN_MERGE_START = 2;
@@ -76,17 +65,26 @@ public record DimmedStarEffectPacket(
         return new DimmedStarEffectPacket(KIND_FIVE_STAR_BURST, -1, 0, false, pos.x, pos.y, pos.z, List.of());
     }
 
-    private static void write(RegistryFriendlyByteBuf buf, DimmedStarEffectPacket p) {
-        buf.writeVarInt(p.kind);
-        buf.writeVarInt(p.entityId);
-        buf.writeVarInt(p.index);
-        buf.writeBoolean(p.flag);
-        buf.writeDouble(p.x);
-        buf.writeDouble(p.y);
-        buf.writeDouble(p.z);
-        buf.writeVarInt(p.points.size());
-        for (BlockPos bp : p.points) {
-            buf.writeBlockPos(bp);
+    public static void register(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToClient(TYPE, CODEC, DimmedStarEffectPacket::handle);
+    }
+
+    @Override
+    public Type<DimmedStarEffectPacket> type() {
+        return TYPE;
+    }
+
+    private static void write(RegistryFriendlyByteBuf buf, DimmedStarEffectPacket packet) {
+        buf.writeVarInt(packet.kind);
+        buf.writeVarInt(packet.entityId);
+        buf.writeVarInt(packet.index);
+        buf.writeBoolean(packet.flag);
+        buf.writeDouble(packet.x);
+        buf.writeDouble(packet.y);
+        buf.writeDouble(packet.z);
+        buf.writeVarInt(packet.points.size());
+        for (BlockPos pos : packet.points) {
+            buf.writeBlockPos(pos);
         }
     }
 
@@ -98,21 +96,12 @@ public record DimmedStarEffectPacket(
         double x = buf.readDouble();
         double y = buf.readDouble();
         double z = buf.readDouble();
-        int n = buf.readVarInt();
-        List<BlockPos> pts = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            pts.add(buf.readBlockPos());
+        int count = buf.readVarInt();
+        List<BlockPos> points = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            points.add(buf.readBlockPos());
         }
-        return new DimmedStarEffectPacket(kind, entityId, index, flag, x, y, z, pts);
-    }
-
-    @Override
-    public Type<DimmedStarEffectPacket> type() {
-        return TYPE;
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(TYPE, CODEC, DimmedStarEffectPacket::handle);
+        return new DimmedStarEffectPacket(kind, entityId, index, flag, x, y, z, points);
     }
 
     private static void handle(DimmedStarEffectPacket packet, IPayloadContext context) {

@@ -14,9 +14,10 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public final class BladeLightBlock extends Block {
-    public static final MapCodec<BladeLightBlock> CODEC = simpleCodec(BladeLightBlock::new);
+public class BladeLightBlock extends Block {
+
     // Kept registered so transient light blocks from older saves can finish their scheduled cleanup.
+    public static final MapCodec<BladeLightBlock> CODEC = simpleCodec(BladeLightBlock::new);
 
     public BladeLightBlock(Properties properties) {
         super(properties);

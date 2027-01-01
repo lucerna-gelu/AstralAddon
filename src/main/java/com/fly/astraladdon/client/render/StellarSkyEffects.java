@@ -16,7 +16,8 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 
-final class StellarSkyEffects {
+class StellarSkyEffects {
+
     private static final int MAX_GLIMMER_BURSTS = 160;
     private static final int MAX_PRIMARY_BURSTS = 12;
     private static final int GLIMMER_DURATION = 11;
@@ -39,8 +40,6 @@ final class StellarSkyEffects {
             RING_SIN[i] = (float) Math.sin(angle);
         }
     }
-
-    private StellarSkyEffects() {}
 
     static void clear() {
         GLIMMERS.clear();
@@ -66,7 +65,7 @@ final class StellarSkyEffects {
         Vec3 right = StellarSkyField.tangentRight(direction);
         Vec3 up = StellarSkyField.tangentUp(direction, right);
         int moteCount = crowded ? 2 : (GLIMMERS.size() > 70 ? 2 : 3);
-        var motes = new Mote[moteCount];
+        Mote[] motes = new Mote[moteCount];
         float baseAngle = RANDOM.nextFloat() * Mth.TWO_PI;
         for (int i = 0; i < moteCount; i++) {
             float angle = baseAngle + i * (Mth.TWO_PI / moteCount) + (RANDOM.nextFloat() - 0.5F) * 0.75F;
@@ -88,7 +87,7 @@ final class StellarSkyEffects {
         Vec3 up = StellarSkyField.tangentUp(direction, right);
         float baseAngle = RANDOM.nextFloat() * Mth.TWO_PI;
 
-        var gatherMotes = new Mote[8];
+        Mote[] gatherMotes = new Mote[8];
         for (int i = 0; i < gatherMotes.length; i++) {
             float angle = baseAngle + i * (Mth.TWO_PI / gatherMotes.length) + (RANDOM.nextFloat() - 0.5F) * 0.35F;
             float reach = (float) (primary.size() * (2.5 + RANDOM.nextDouble() * 1.4));
@@ -97,7 +96,7 @@ final class StellarSkyEffects {
             gatherMotes[i] = new Mote(Mth.cos(angle), Mth.sin(angle), reach, size, color, RANDOM.nextFloat() * Mth.TWO_PI);
         }
 
-        var scatterMotes = new Mote[14];
+        Mote[] scatterMotes = new Mote[14];
         for (int i = 0; i < scatterMotes.length; i++) {
             float angle = baseAngle + 0.21F + i * (Mth.TWO_PI / scatterMotes.length) + (RANDOM.nextFloat() - 0.5F) * 0.32F;
             float reach = (float) (primary.size() * (2.6 + RANDOM.nextDouble() * 3.3));
@@ -121,7 +120,7 @@ final class StellarSkyEffects {
     private static void drawUntextured(float night, float partial) {
         BufferBuilder buffer = null;
 
-        for (var burst : GLIMMERS) {
+        for (GlimmerBurst burst : GLIMMERS) {
             float age = burst.age + partial;
             if (age >= GLIMMER_DURATION) continue;
             float progress = age / GLIMMER_DURATION;
@@ -132,77 +131,76 @@ final class StellarSkyEffects {
             if (buffer == null) {
                 buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
             }
-            int a = (int) (alpha * 255);
-            for (var mote : burst.motes) {
+            int alphaByte = (int) (alpha * 255);
+            for (Mote mote : burst.motes) {
                 float dist = mote.reach * easeOut;
                 Vec3 pos = burst.center
                         .add(burst.right.scale(mote.cos * dist))
                         .add(burst.up.scale(mote.sin * dist));
                 float size = mote.size * (0.45F + 0.55F * fade);
-                addDiamond(buffer, pos, burst.right, burst.up, size, a << 24 | mote.color);
+                addDiamond(buffer, pos, burst.right, burst.up, size, alphaByte << 24 | mote.color);
             }
         }
 
-        for (var burst : PRIMARIES) {
+        for (PrimaryBurst burst : PRIMARIES) {
             float age = burst.age + partial;
             if (age >= PRIMARY_DURATION) continue;
 
             if (age < PRIMARY_COLLAPSE_TICKS) {
-                float p = age / PRIMARY_COLLAPSE_TICKS;
-                float inward = (1F - p) * (1F - p);
-                float alpha = night * Math.min(1F, age / 1.8F) * (0.55F + 0.45F * p);
+                float progress = age / PRIMARY_COLLAPSE_TICKS;
+                float inward = (1F - progress) * (1F - progress);
+                float alpha = night * Math.min(1F, age / 1.8F) * (0.55F + 0.45F * progress);
                 if (alpha > 0.01F) {
                     if (buffer == null) {
                         buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
                     }
-                    int a = (int) (alpha * 230);
-                    for (var mote : burst.gatherMotes) {
+                    int alphaByte = (int) (alpha * 230);
+                    for (Mote mote : burst.gatherMotes) {
                         double dist = burst.baseSize * 0.25 + mote.reach * inward;
                         Vec3 pos = burst.center
                                 .add(burst.right.scale(mote.cos * dist))
                                 .add(burst.up.scale(mote.sin * dist));
-                        addDiamond(buffer, pos, burst.right, burst.up, mote.size * (0.6F + 0.4F * p), a << 24 | mote.color);
+                        addDiamond(buffer, pos, burst.right, burst.up, mote.size * (0.6F + 0.4F * progress),
+                                alphaByte << 24 | mote.color);
                     }
                 }
             } else {
                 float postAge = age - PRIMARY_COLLAPSE_TICKS;
 
-                // Soft expanding starlight halo ring.
                 if (postAge < PRIMARY_RING_TICKS) {
-                    float rp = postAge / PRIMARY_RING_TICKS;
-                    float rf = 1F - rp;
-                    float ringAlpha = night * rf * rf * 0.52F;
+                    float ringProgress = postAge / PRIMARY_RING_TICKS;
+                    float ringFade = 1F - ringProgress;
+                    float ringAlpha = night * ringFade * ringFade * 0.52F;
                     if (ringAlpha > 0.01F) {
                         if (buffer == null) {
                             buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
                         }
-                        double ease = 1.0 - rf * rf;
+                        double ease = 1.0 - ringFade * ringFade;
                         double radius = burst.baseSize * Mth.lerp(ease, 0.55, 4.6);
-                        double inner = Math.max(0.05, radius - burst.baseSize * (0.55 + 0.45 * rp));
+                        double inner = Math.max(0.05, radius - burst.baseSize * (0.55 + 0.45 * ringProgress));
                         double outer = radius + burst.baseSize * 0.42;
                         addRing(buffer, burst.center, burst.right, burst.up, inner, radius, outer, ringAlpha, 0xBFE4FF);
                     }
                 }
 
-                // Radial stardust scatter.
-                float sp = postAge / (PRIMARY_DURATION - PRIMARY_COLLAPSE_TICKS);
-                float sf = 1F - sp;
-                float easeOut = 1F - sf * sf;
-                float baseAlpha = night * sf * sf * 0.92F;
+                float scatterProgress = postAge / (PRIMARY_DURATION - PRIMARY_COLLAPSE_TICKS);
+                float scatterFade = 1F - scatterProgress;
+                float easeOut = 1F - scatterFade * scatterFade;
+                float baseAlpha = night * scatterFade * scatterFade * 0.92F;
                 if (baseAlpha > 0.01F) {
                     if (buffer == null) {
                         buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
                     }
-                    for (var mote : burst.scatterMotes) {
+                    for (Mote mote : burst.scatterMotes) {
                         float twinkle = 0.80F + 0.20F * Mth.sin(postAge * 0.55F + mote.phase);
-                        int a = (int) (baseAlpha * twinkle * 255);
-                        if (a <= 0) continue;
+                        int alphaByte = (int) (baseAlpha * twinkle * 255);
+                        if (alphaByte <= 0) continue;
                         double dist = burst.baseSize * 0.25 + mote.reach * easeOut;
                         Vec3 pos = burst.center
                                 .add(burst.right.scale(mote.cos * dist))
                                 .add(burst.up.scale(mote.sin * dist));
-                        float size = mote.size * (0.4F + 0.6F * sf);
-                        addDiamond(buffer, pos, burst.right, burst.up, size, a << 24 | mote.color);
+                        float size = mote.size * (0.4F + 0.6F * scatterFade);
+                        addDiamond(buffer, pos, burst.right, burst.up, size, alphaByte << 24 | mote.color);
                     }
                 }
             }
@@ -217,39 +215,39 @@ final class StellarSkyEffects {
     private static void drawFlares(float night, float partial) {
         BufferBuilder buffer = null;
 
-        for (var burst : GLIMMERS) {
+        for (GlimmerBurst burst : GLIMMERS) {
             float age = burst.age + partial;
             if (age >= GLIMMER_FLASH_TICKS) continue;
-            float p = age / GLIMMER_FLASH_TICKS;
-            float fade = 1F - p;
+            float progress = age / GLIMMER_FLASH_TICKS;
+            float fade = 1F - progress;
             float rise = Math.min(1F, age / 1.1F);
             float alpha = night * rise * fade * fade * 0.90F;
             if (alpha <= 0.01F) continue;
             if (buffer == null) {
                 buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             }
-            double halfSize = burst.baseSize * Mth.lerp(p, 3.8, 1.3);
+            double halfSize = burst.baseSize * Mth.lerp(progress, 3.8, 1.3);
             int color = (int) (alpha * 255) << 24 | blendTint(burst.color, 0xF0F7FF, 0.65F);
             addStarFlare(buffer, burst.center, burst.right, burst.up, halfSize, 0F, color);
         }
 
-        for (var burst : PRIMARIES) {
+        for (PrimaryBurst burst : PRIMARIES) {
             float age = burst.age + partial;
             if (age >= PRIMARY_COLLAPSE_TICKS + PRIMARY_RING_TICKS) continue;
 
             if (age < PRIMARY_COLLAPSE_TICKS) {
-                float p = age / PRIMARY_COLLAPSE_TICKS;
-                float alpha = night * (0.55F + 0.45F * p);
+                float progress = age / PRIMARY_COLLAPSE_TICKS;
+                float alpha = night * (0.55F + 0.45F * progress);
                 if (alpha <= 0.01F) continue;
                 if (buffer == null) {
                     buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
                 }
-                double halfSize = burst.baseSize * Mth.lerp(p * p, 1.35, 0.78);
+                double halfSize = burst.baseSize * Mth.lerp(progress * progress, 1.35, 0.78);
                 int color = (int) (alpha * 255) << 24 | 0xF5FAFF;
                 addStarFlare(buffer, burst.center, burst.right, burst.up, halfSize, 0F, color);
             } else {
-                float p = (age - PRIMARY_COLLAPSE_TICKS) / PRIMARY_RING_TICKS;
-                float fade = 1F - p;
+                float progress = (age - PRIMARY_COLLAPSE_TICKS) / PRIMARY_RING_TICKS;
+                float fade = 1F - progress;
                 float alpha = night * fade * fade;
                 if (alpha <= 0.01F) continue;
                 if (buffer == null) {
@@ -259,7 +257,6 @@ final class StellarSkyEffects {
                 int mainColor = (int) (alpha * 255) << 24 | 0xF2FAFF;
                 addStarFlare(buffer, burst.center, burst.right, burst.up, mainSize, 0F, mainColor);
 
-                // Secondary 45-degree lilac shimmer flare for an Astral Sorcery crystalline glint.
                 double crossSize = burst.baseSize * (0.55 + 1.50 * fade);
                 int crossColor = (int) (alpha * 0.65F * 255) << 24 | 0xCCBAF2;
                 addStarFlare(buffer, burst.center, burst.right, burst.up, crossSize, Mth.PI / 4F, crossColor);
@@ -274,12 +271,12 @@ final class StellarSkyEffects {
     }
 
     private static void addDiamond(BufferBuilder buffer, Vec3 center, Vec3 right, Vec3 up, float size, int color) {
-        Vec3 r = right.scale(size);
-        Vec3 u = up.scale(size);
-        Vec3 top = center.add(u);
-        Vec3 east = center.add(r);
-        Vec3 bottom = center.subtract(u);
-        Vec3 west = center.subtract(r);
+        Vec3 rightVec = right.scale(size);
+        Vec3 upVec = up.scale(size);
+        Vec3 top = center.add(upVec);
+        Vec3 east = center.add(rightVec);
+        Vec3 bottom = center.subtract(upVec);
+        Vec3 west = center.subtract(rightVec);
         posColor(buffer, top, color);
         posColor(buffer, west, color);
         posColor(buffer, bottom, color);
@@ -293,16 +290,15 @@ final class StellarSkyEffects {
         int peak = (int) (peakAlpha * 255) << 24 | rgb;
         int clear = rgb;
         for (int i = 0; i < RING_SEGMENTS; i++) {
-            Vec3 d0 = right.scale(RING_COS[i]).add(up.scale(RING_SIN[i]));
-            Vec3 d1 = right.scale(RING_COS[i + 1]).add(up.scale(RING_SIN[i + 1]));
-            Vec3 in0 = center.add(d0.scale(innerRadius));
-            Vec3 in1 = center.add(d1.scale(innerRadius));
-            Vec3 mid0 = center.add(d0.scale(midRadius));
-            Vec3 mid1 = center.add(d1.scale(midRadius));
-            Vec3 out0 = center.add(d0.scale(outerRadius));
-            Vec3 out1 = center.add(d1.scale(outerRadius));
+            Vec3 dir0 = right.scale(RING_COS[i]).add(up.scale(RING_SIN[i]));
+            Vec3 dir1 = right.scale(RING_COS[i + 1]).add(up.scale(RING_SIN[i + 1]));
+            Vec3 in0 = center.add(dir0.scale(innerRadius));
+            Vec3 in1 = center.add(dir1.scale(innerRadius));
+            Vec3 mid0 = center.add(dir0.scale(midRadius));
+            Vec3 mid1 = center.add(dir1.scale(midRadius));
+            Vec3 out0 = center.add(dir0.scale(outerRadius));
+            Vec3 out1 = center.add(dir1.scale(outerRadius));
 
-            // Inner feather band: inner (0) -> mid (peak)
             posColor(buffer, in0, clear);
             posColor(buffer, mid0, peak);
             posColor(buffer, mid1, peak);
@@ -310,7 +306,6 @@ final class StellarSkyEffects {
             posColor(buffer, mid1, peak);
             posColor(buffer, in1, clear);
 
-            // Outer feather band: mid (peak) -> outer (0)
             posColor(buffer, mid0, peak);
             posColor(buffer, out0, clear);
             posColor(buffer, out1, clear);
@@ -321,21 +316,21 @@ final class StellarSkyEffects {
     }
 
     private static void addStarFlare(BufferBuilder buffer, Vec3 center, Vec3 right, Vec3 up,
-                                        double halfSize, float rotation, int color) {
+                                     double halfSize, float rotation, int color) {
         float cos = Mth.cos(rotation);
         float sin = Mth.sin(rotation);
-        Vec3 r = right.scale(cos).add(up.scale(sin)).scale(halfSize * 2);
-        Vec3 u = up.scale(cos).subtract(right.scale(sin)).scale(halfSize * 2);
+        Vec3 rightVec = right.scale(cos).add(up.scale(sin)).scale(halfSize * 2.0);
+        Vec3 upVec = up.scale(cos).subtract(right.scale(sin)).scale(halfSize * 2.0);
         Vec3 topLeft = center
-                .subtract(r.scale(StellarManaSky.FOUR_POINT_STAR_ANCHOR))
-                .add(u.scale(StellarManaSky.FOUR_POINT_STAR_ANCHOR));
-        Vec3 bottomLeft = topLeft.subtract(u);
-        Vec3 bottomRight = bottomLeft.add(r);
-        Vec3 topRight = topLeft.add(r);
-        posUvColor(buffer, topLeft, 0, 0, color);
-        posUvColor(buffer, bottomLeft, 0, 1, color);
-        posUvColor(buffer, bottomRight, 1, 1, color);
-        posUvColor(buffer, topRight, 1, 0, color);
+                .subtract(rightVec.scale(StellarManaSky.FOUR_POINT_STAR_ANCHOR))
+                .add(upVec.scale(StellarManaSky.FOUR_POINT_STAR_ANCHOR));
+        Vec3 bottomLeft = topLeft.subtract(upVec);
+        Vec3 bottomRight = bottomLeft.add(rightVec);
+        Vec3 topRight = topLeft.add(rightVec);
+        posUvColor(buffer, topLeft, 0F, 0F, color);
+        posUvColor(buffer, bottomLeft, 0F, 1F, color);
+        posUvColor(buffer, bottomRight, 1F, 1F, color);
+        posUvColor(buffer, topRight, 1F, 0F, color);
     }
 
     private static void posColor(BufferBuilder buffer, Vec3 point, int color) {
@@ -346,16 +341,17 @@ final class StellarSkyEffects {
         buffer.addVertex((float) point.x, (float) point.y, (float) point.z).setUv(u, v).setColor(color);
     }
 
-    private static int blendTint(int from, int to, float t) {
-        int r = (int) Mth.lerp(t, (from >> 16) & 0xFF, (to >> 16) & 0xFF);
-        int g = (int) Mth.lerp(t, (from >> 8) & 0xFF, (to >> 8) & 0xFF);
-        int b = (int) Mth.lerp(t, from & 0xFF, to & 0xFF);
+    private static int blendTint(int from, int to, float blend) {
+        int r = (int) Mth.lerp(blend, (from >> 16) & 0xFF, (to >> 16) & 0xFF);
+        int g = (int) Mth.lerp(blend, (from >> 8) & 0xFF, (to >> 8) & 0xFF);
+        int b = (int) Mth.lerp(blend, from & 0xFF, to & 0xFF);
         return (r << 16) | (g << 8) | b;
     }
 
     private record Mote(float cos, float sin, float reach, float size, int color, float phase) {}
 
-    private static final class GlimmerBurst {
+    private static class GlimmerBurst {
+
         final Vec3 center;
         final Vec3 right;
         final Vec3 up;
@@ -374,7 +370,8 @@ final class StellarSkyEffects {
         }
     }
 
-    private static final class PrimaryBurst {
+    private static class PrimaryBurst {
+
         final Vec3 center;
         final Vec3 right;
         final Vec3 up;

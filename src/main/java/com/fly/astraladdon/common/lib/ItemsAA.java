@@ -8,17 +8,17 @@ import com.fly.astraladdon.common.item.CelestialMantleItem;
 import com.fly.astraladdon.common.item.GuidingStarItem;
 import com.fly.astraladdon.common.item.LibraItem;
 import com.fly.astraladdon.common.item.NightHunterCrownItem;
-import com.fly.astraladdon.common.item.StarblessedAnkhItem;
-import com.fly.astraladdon.common.item.StarlightArrowItem;
 import com.fly.astraladdon.common.item.RadiancePrismItem;
 import com.fly.astraladdon.common.item.RainySeasonItem;
+import com.fly.astraladdon.common.item.StarblessedAnkhItem;
+import com.fly.astraladdon.common.item.StarlightArrowItem;
 import com.fly.astraladdon.common.item.StarlightCacheItem;
 import com.fly.astraladdon.common.item.WhereStarsReturnItem;
 import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-public final class ItemsAA {
+public class ItemsAA {
 
     public static final DeferredRegister.Items ITEM_REGISTER = DeferredRegister.createItems(AstralAddon.MODID);
 
@@ -60,6 +60,4 @@ public final class ItemsAA {
 
     public static final DeferredItem<GuidingStarItem> GUIDING_STAR = ITEM_REGISTER.registerItem(
             "guiding_star", GuidingStarItem::new, new Item.Properties().stacksTo(1).fireResistant());
-
-    private ItemsAA() {}
 }

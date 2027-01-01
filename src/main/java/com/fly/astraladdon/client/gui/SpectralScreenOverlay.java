@@ -18,15 +18,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
-/**
- * Pure screen-edge atmospheric refraction feedback for「星界虚影」(Astral Phantasm) in first-person
- * (zero HUD icons, bars, or text):
- * <ul>
- *   <li>Subtle icy-cyan/violet astral seam vignette along the outer screen edges while micro-phasing through walls.</li>
- *   <li>Brief directional edge shimmer on 5-stage phase immunity, projectile pass-through, and adaptation closures.</li>
- * </ul>
- */
-public final class SpectralScreenOverlay {
+public class SpectralScreenOverlay {
+
     private static final int CYAN = 0x58A6FF;
     private static final int VIOLET = 0x9260FF;
 
@@ -43,11 +36,11 @@ public final class SpectralScreenOverlay {
     private static float pulseDuration = 0.35F;
     private static float pulseElapsed = 1.0F;
     private static int pulseRgb = CYAN;
-    // Directional edge weights for directional immunity / projectile pulses (left, right, top, bottom).
-    private static float weightLeft = 1.0F, weightRight = 1.0F, weightTop = 1.0F, weightBottom = 1.0F;
+    private static float weightLeft = 1.0F;
+    private static float weightRight = 1.0F;
+    private static float weightTop = 1.0F;
+    private static float weightBottom = 1.0F;
     private static long lastFrameNanos;
-
-    private SpectralScreenOverlay() {}
 
     public static void clear() {
         phaseBlend = 0.0F;
@@ -75,31 +68,26 @@ public final class SpectralScreenOverlay {
             return;
         }
         Vec3 forward = local.getLookAngle().multiply(1.0, 0.0, 1.0);
-        if (forward.lengthSqr() < 1.0E-4) forward = new Vec3(0.0, 0.0, 1.0);
+        if (forward.lengthSqr() < 1.0E-4) {
+            forward = new Vec3(0.0, 0.0, 1.0);
+        }
         forward = forward.normalize();
         Vec3 right = new Vec3(-forward.z, 0.0, forward.x);
-        // Source sits opposite to incoming velocity vector.
+        // The impact source lies opposite to the incoming velocity direction.
         Vec3 fromDir = incomingWorldDir.normalize().scale(-1.0);
         float sideDot = (float) Mth.clamp(fromDir.dot(right), -1.0, 1.0);
         float frontDot = (float) Mth.clamp(fromDir.dot(forward), -1.0, 1.0);
-        float wLeft = 0.45F + Math.max(0.0F, -sideDot) * 0.75F;
-        float wRight = 0.45F + Math.max(0.0F, sideDot) * 0.75F;
-        float wTop = 0.40F + Math.max(0.0F, frontDot) * 0.65F;
-        float wBottom = 0.40F + Math.max(0.0F, -frontDot) * 0.65F;
-        triggerPulse(rgb, strength, duration, wLeft, wRight, wTop, wBottom);
-    }
-
-    private static float currentPulseStrength() {
-        if (pulseElapsed >= pulseDuration || pulseAlpha <= 0.005F) return 0.0F;
-        float t = pulseElapsed / pulseDuration;
-        float env = (1.0F - t) * (1.0F - t);
-        return pulseAlpha * env;
+        float leftWeight = 0.45F + Math.max(0.0F, -sideDot) * 0.75F;
+        float rightWeight = 0.45F + Math.max(0.0F, sideDot) * 0.75F;
+        float topWeight = 0.40F + Math.max(0.0F, frontDot) * 0.65F;
+        float bottomWeight = 0.40F + Math.max(0.0F, -frontDot) * 0.65F;
+        triggerPulse(rgb, strength, duration, leftWeight, rightWeight, topWeight, bottomWeight);
     }
 
     public static void render(GuiGraphics gui, DeltaTracker delta) {
-        Minecraft mc = Minecraft.getInstance();
-        Player player = mc.player;
-        if (player == null || mc.level == null || mc.options.hideGui || !SpectralAuthority.has(player)) {
+        Minecraft client = Minecraft.getInstance();
+        Player player = client.player;
+        if (player == null || client.level == null || client.options.hideGui || !SpectralAuthority.has(player)) {
             phaseBlend = 0.0F;
             lastFrameNanos = 0L;
             return;
@@ -109,7 +97,7 @@ public final class SpectralScreenOverlay {
         float dt = lastFrameNanos == 0L ? 0.016F : Mth.clamp((nowNanos - lastFrameNanos) / 1.0E9F, 0.001F, 0.1F);
         lastFrameNanos = nowNanos;
 
-        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+        boolean firstPerson = client.options.getCameraType().isFirstPerson();
         float targetPhase = (firstPerson && SpectralMovement.phaseHeight(player) > 0.0) ? 1.0F : 0.0F;
         float rate = targetPhase > phaseBlend ? 16.0F : 9.0F;
         phaseBlend = Mth.lerp(1.0F - (float) Math.exp(-dt * rate), phaseBlend, targetPhase);
@@ -123,26 +111,26 @@ public final class SpectralScreenOverlay {
             return;
         }
 
-        float w = gui.guiWidth();
-        float h = gui.guiHeight();
+        float width = gui.guiWidth();
+        float height = gui.guiHeight();
         gui.flush();
-        Matrix4f mat = gui.pose().last().pose();
-        VertexConsumer vc = gui.bufferSource().getBuffer(EDGE_GLOW);
+        Matrix4f pose = gui.pose().last().pose();
+        VertexConsumer vertices = gui.bufferSource().getBuffer(EDGE_GLOW);
 
         if (phaseBlend > 0.008F) {
             float time = (player.tickCount + delta.getGameTimeDeltaPartialTick(true)) * 0.14F;
             float shimmer = 0.88F + 0.12F * Mth.sin(time);
-            float baseA = phaseBlend * 0.24F * shimmer;
-            float sideThick = w * 0.115F;
-            float vertThick = h * 0.125F;
-            // Subtle icy-cyan/violet veil exclusively along the screen edges (center stays 100% clear).
-            drawEdgeFrame(vc, mat, w, h, sideThick, vertThick, CYAN, VIOLET, baseA, 1.0F, 1.0F, 0.85F, 0.85F);
+            float baseAlpha = phaseBlend * 0.24F * shimmer;
+            float sideThick = width * 0.115F;
+            float vertThick = height * 0.125F;
+            drawEdgeFrame(vertices, pose, width, height, sideThick, vertThick, CYAN, VIOLET, baseAlpha,
+                    1.0F, 1.0F, 0.85F, 0.85F);
         }
 
         if (activePulse > 0.005F) {
-            float sideThick = w * 0.135F;
-            float vertThick = h * 0.140F;
-            drawEdgeFrame(vc, mat, w, h, sideThick, vertThick, pulseRgb, VIOLET,
+            float sideThick = width * 0.135F;
+            float vertThick = height * 0.140F;
+            drawEdgeFrame(vertices, pose, width, height, sideThick, vertThick, pulseRgb, VIOLET,
                     activePulse, weightLeft, weightRight, weightTop, weightBottom);
         }
 
@@ -150,33 +138,36 @@ public final class SpectralScreenOverlay {
         gui.flush();
     }
 
-    private static void drawEdgeFrame(VertexConsumer vc, Matrix4f mat, float w, float h,
-                                      float sideThick, float vertThick, int primaryRgb, int cornerRgb,
-                                      float alpha, float wL, float wR, float wT, float wB) {
-        int cL = argb(primaryRgb, alpha * wL);
-        int cR = argb(primaryRgb, alpha * wR);
-        int cT = argb(cornerRgb, alpha * wT * 0.85F);
-        int cB = argb(cornerRgb, alpha * wB * 0.85F);
-        int zero = argb(primaryRgb, 0.0F);
-
-        // Left band
-        quad(vc, mat, 0, 0, sideThick, 0, sideThick, h, 0, h, cL, zero, zero, cL);
-        // Right band
-        quad(vc, mat, w - sideThick, 0, w, 0, w, h, w - sideThick, h, zero, cR, cR, zero);
-        // Top band
-        quad(vc, mat, 0, 0, w, 0, w, vertThick, 0, vertThick, cT, cT, zero, zero);
-        // Bottom band
-        quad(vc, mat, 0, h - vertThick, w, h - vertThick, w, h, 0, h, zero, zero, cB, cB);
+    private static float currentPulseStrength() {
+        if (pulseElapsed >= pulseDuration || pulseAlpha <= 0.005F) return 0.0F;
+        float progress = pulseElapsed / pulseDuration;
+        float envelope = (1.0F - progress) * (1.0F - progress);
+        return pulseAlpha * envelope;
     }
 
-    private static void quad(VertexConsumer vc, Matrix4f mat,
+    private static void drawEdgeFrame(VertexConsumer vertices, Matrix4f pose, float width, float height,
+                                      float sideThick, float vertThick, int primaryRgb, int cornerRgb,
+                                      float alpha, float leftWeight, float rightWeight, float topWeight, float bottomWeight) {
+        int leftColor = argb(primaryRgb, alpha * leftWeight);
+        int rightColor = argb(primaryRgb, alpha * rightWeight);
+        int topColor = argb(cornerRgb, alpha * topWeight * 0.85F);
+        int bottomColor = argb(cornerRgb, alpha * bottomWeight * 0.85F);
+        int clear = argb(primaryRgb, 0.0F);
+
+        quad(vertices, pose, 0F, 0F, sideThick, 0F, sideThick, height, 0F, height, leftColor, clear, clear, leftColor);
+        quad(vertices, pose, width - sideThick, 0F, width, 0F, width, height, width - sideThick, height, clear, rightColor, rightColor, clear);
+        quad(vertices, pose, 0F, 0F, width, 0F, width, vertThick, 0F, vertThick, topColor, topColor, clear, clear);
+        quad(vertices, pose, 0F, height - vertThick, width, height - vertThick, width, height, 0F, height, clear, clear, bottomColor, bottomColor);
+    }
+
+    private static void quad(VertexConsumer vertices, Matrix4f pose,
                              float x0, float y0, float x1, float y1,
                              float x2, float y2, float x3, float y3,
-                             int c0, int c1, int c2, int c3) {
-        vc.addVertex(mat, x0, y0, 0.0F).setColor(c0);
-        vc.addVertex(mat, x1, y1, 0.0F).setColor(c1);
-        vc.addVertex(mat, x2, y2, 0.0F).setColor(c2);
-        vc.addVertex(mat, x3, y3, 0.0F).setColor(c3);
+                             int color0, int color1, int color2, int color3) {
+        vertices.addVertex(pose, x0, y0, 0.0F).setColor(color0);
+        vertices.addVertex(pose, x1, y1, 0.0F).setColor(color1);
+        vertices.addVertex(pose, x2, y2, 0.0F).setColor(color2);
+        vertices.addVertex(pose, x3, y3, 0.0F).setColor(color3);
     }
 
     private static int argb(int rgb, float alpha) {

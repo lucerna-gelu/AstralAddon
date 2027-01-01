@@ -6,8 +6,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
-public final class CreativeEquipmentRules {
-    private CreativeEquipmentRules() {}
+public class CreativeEquipmentRules {
 
     public static boolean requirementsEnabled(MinecraftServer server) {
         return server.overworld().getExistingData(AttachmentsAA.CREATIVE_EQUIPMENT_REQUIREMENTS).orElse(false);
@@ -31,7 +30,9 @@ public final class CreativeEquipmentRules {
     }
 
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) syncPlayer(player);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            syncPlayer(player);
+        }
     }
 
     private static void syncPlayer(ServerPlayer player) {

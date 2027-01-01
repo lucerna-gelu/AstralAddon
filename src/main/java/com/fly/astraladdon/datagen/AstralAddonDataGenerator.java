@@ -4,28 +4,32 @@ import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.datagen.assets.AstralAddonBlockStateProvider;
 import com.fly.astraladdon.datagen.assets.AstralAddonItemModelProvider;
-import com.fly.astraladdon.datagen.data.block.AstralAddonBlockTagsProvider;
-import com.fly.astraladdon.datagen.data.damage.AstralAddonDamageTypeTagsProvider;
-import com.fly.astraladdon.datagen.data.entity.AstralAddonEntityTagsProvider;
-import com.fly.astraladdon.datagen.data.item.AstralAddonItemTagsProvider;
+import com.fly.astraladdon.datagen.assets.SovereignPositionsProvider;
 import com.fly.astraladdon.datagen.data.loot.BladeTreasureLootProvider;
 import com.fly.astraladdon.datagen.data.perks.BladeAttunementPerkProvider;
 import com.fly.astraladdon.datagen.data.perks.StellarManaPerkProvider;
 import com.fly.astraladdon.datagen.data.recipes.AstralAddonRecipeProvider;
 import com.fly.astraladdon.datagen.data.research.BladeResearchNodeProvider;
-import com.fly.astraladdon.datagen.assets.SovereignPositionsProvider;
 import com.fly.astraladdon.datagen.data.research.StellarResearchNodeProvider;
+import com.fly.astraladdon.datagen.data.tags.AstralAddonBlockTagsProvider;
+import com.fly.astraladdon.datagen.data.tags.AstralAddonDamageTypeTagsProvider;
+import com.fly.astraladdon.datagen.data.tags.AstralAddonEntityTagsProvider;
+import com.fly.astraladdon.datagen.data.tags.AstralAddonItemTagsProvider;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.data.DataGenerator;
+import net.minecraft.data.PackOutput;
 import net.minecraft.world.damagesource.DamageType;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 
-@EventBusSubscriber(modid = AstralAddon.MODID)
-public final class AstralAddonDataGenerator {
+import java.util.concurrent.CompletableFuture;
 
-    private AstralAddonDataGenerator() {}
+@EventBusSubscriber(modid = AstralAddon.MODID)
+public class AstralAddonDataGenerator {
 
     @SubscribeEvent
     public static void gather(GatherDataEvent event) {
@@ -42,31 +46,28 @@ public final class AstralAddonDataGenerator {
                 damage.register(DamageTypesAA.LIBRA_FATE, new DamageType("astraladdon.libra_fate", 0.0F));
             }));
         }
-        event.getGenerator().addProvider(event.includeClient(), new SovereignPositionsProvider(
-                event.getGenerator().getPackOutput()));
-        event.getGenerator().addProvider(event.includeClient(), new AstralAddonItemModelProvider(
-                event.getGenerator().getPackOutput(), event.getExistingFileHelper()));
-        event.getGenerator().addProvider(event.includeClient(), new AstralAddonBlockStateProvider(
-                event.getGenerator().getPackOutput(), event.getExistingFileHelper()));
-        event.getGenerator().addProvider(event.includeServer(), new AstralAddonRecipeProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider()));
-        event.getGenerator().addProvider(event.includeServer(), new BladeResearchNodeProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider()));
-        event.getGenerator().addProvider(event.includeServer(), new StellarResearchNodeProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider()));
-        event.getGenerator().addProvider(event.includeServer(), new BladeAttunementPerkProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider()));
-        event.getGenerator().addProvider(event.includeServer(), new StellarManaPerkProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider()));
-        event.getGenerator().addProvider(event.includeServer(), new AstralAddonDamageTypeTagsProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider(), event.getExistingFileHelper()));
-        event.getGenerator().addProvider(event.includeServer(), new AstralAddonItemTagsProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider(), event.getExistingFileHelper()));
-        event.getGenerator().addProvider(event.includeServer(), new AstralAddonBlockTagsProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider(), event.getExistingFileHelper()));
-        event.getGenerator().addProvider(event.includeServer(), new AstralAddonEntityTagsProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider(), event.getExistingFileHelper()));
-        event.getGenerator().addProvider(event.includeServer(), new BladeTreasureLootProvider(
-                event.getGenerator().getPackOutput(), event.getLookupProvider()));
+
+        DataGenerator gen = event.getGenerator();
+        PackOutput output = gen.getPackOutput();
+        ExistingFileHelper fileHelper = event.getExistingFileHelper();
+        CompletableFuture<HolderLookup.Provider> lookupProvider = event.getLookupProvider();
+
+        if (event.includeClient()) {
+            gen.addProvider(true, new SovereignPositionsProvider(output));
+            gen.addProvider(true, new AstralAddonItemModelProvider(output, fileHelper));
+            gen.addProvider(true, new AstralAddonBlockStateProvider(output, fileHelper));
+        }
+        if (event.includeServer()) {
+            gen.addProvider(true, new AstralAddonRecipeProvider(output, lookupProvider));
+            gen.addProvider(true, new BladeResearchNodeProvider(output, lookupProvider));
+            gen.addProvider(true, new StellarResearchNodeProvider(output, lookupProvider));
+            gen.addProvider(true, new BladeAttunementPerkProvider(output, lookupProvider));
+            gen.addProvider(true, new StellarManaPerkProvider(output, lookupProvider));
+            gen.addProvider(true, new AstralAddonDamageTypeTagsProvider(output, lookupProvider, fileHelper));
+            gen.addProvider(true, new AstralAddonItemTagsProvider(output, lookupProvider, fileHelper));
+            gen.addProvider(true, new AstralAddonBlockTagsProvider(output, lookupProvider, fileHelper));
+            gen.addProvider(true, new AstralAddonEntityTagsProvider(output, lookupProvider, fileHelper));
+            gen.addProvider(true, new BladeTreasureLootProvider(output, lookupProvider));
+        }
     }
 }

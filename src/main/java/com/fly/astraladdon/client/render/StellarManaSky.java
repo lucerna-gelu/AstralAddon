@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import hellfirepvp.astralsorcery.client.lib.ShadersAS;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.FogRenderer;
@@ -25,14 +26,17 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Matrix4fStack;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class StellarManaSky {
+public class StellarManaSky {
+
     public static final ResourceLocation FOUR_POINT_STAR = AstralAddon.key("textures/gui/four_point_star.png");
-    // The texture has an extra transparent column and row on the right and bottom.
+    // Texture has an extra transparent column on the right and row on the bottom.
     public static final float FOUR_POINT_STAR_ANCHOR = 15.5F / 32F;
 
     private static final float[] STAR_CHARGE = new float[StellarMana.MAX_DISPLAY_STARS];
+
     private static CachedLayout field;
     private static LocalPlayer trackedPlayer;
     private static int displayedCapacity;
@@ -45,8 +49,6 @@ public final class StellarManaSky {
     private static double displayedStars;
     private static double lastTargetStars;
 
-    private StellarManaSky() {}
-
     public static void clear() {
         trackedPlayer = null;
         field = null;
@@ -54,17 +56,30 @@ public final class StellarManaSky {
     }
 
     public static float background(float original) {
-        // The sky mana field replaces ordinary background stars so dark regions stay empty.
-        return Minecraft.getInstance().player == null ? original : 0;
+        // Suppress default background stars so depleted sky regions stay dark.
+        return Minecraft.getInstance().player == null ? original : 0F;
+    }
+
+    public static float hudStarCharge(StellarMana state, int site, float partial) {
+        return state.starCharge(interpolatedStars(state, Minecraft.getInstance().player, partial),
+                hudStarRank(state, site));
+    }
+
+    public static int hudStarRank(StellarMana state, int site) {
+        return layout(state).rankBySite()[site];
+    }
+
+    public static double hudDisplayedMana(StellarMana state, float partial) {
+        return interpolatedMana(state, Minecraft.getInstance().player, partial);
     }
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
-        var client = Minecraft.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.isPaused()) return;
         StellarSkyEffects.tick();
-        var player = client.player;
-        var state = player == null || !StellarMana.isUnlocked(player)
+        LocalPlayer player = client.player;
+        StellarMana state = player == null || !StellarMana.isUnlocked(player)
                 ? null : player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA);
         if (state == null) {
             if (trackedPlayer != null) {
@@ -84,7 +99,6 @@ public final class StellarManaSky {
             return;
         }
 
-        // Glimmer (background stars): 1 point = 1 star scattered randomly across the whole sky.
         if (displayedGlimmerSeed != state.glimmerOrderSeed()) {
             displayedGlimmerSeed = state.glimmerOrderSeed();
             // A fresh random order starts from full glimmer even if refill and spend arrived in one tick.
@@ -102,7 +116,7 @@ public final class StellarManaSky {
             int highest = Math.min(bgCount - 1, Mth.ceil(oldLit - 0.35) - 1);
             int lowest = Math.max(0, Mth.ceil(newLit - 0.35));
             if (highest >= lowest) {
-                var sky = layout(state);
+                StellarSkyField.Layout sky = layout(state);
                 boolean crowded = (highest - lowest + 1) > 12;
                 for (int rank = highest; rank >= lowest; rank--) {
                     StellarSkyEffects.spawnGlimmer(sky.starByRank()[rank], crowded);
@@ -110,14 +124,13 @@ public final class StellarManaSky {
             }
         }
 
-        // Bright stars (primaries): independent pool with dedicated sky collapse & pulse VFX.
         if (displayedPrimarySeed != state.skyOrderSeed()) {
             displayedPrimarySeed = state.skyOrderSeed();
             displayedStars = state.starCapacity();
             lastTargetStars = state.starCapacity();
         }
         if (state.stars() < lastTargetStars) {
-            var sky = layout(state);
+            StellarSkyField.Layout sky = layout(state);
             int count = state.displayedStars();
             boolean spawned = false;
             for (int rank = count - 1; rank >= 0; rank--) {
@@ -141,38 +154,33 @@ public final class StellarManaSky {
         displayedStars += Mth.clamp(state.stars() - displayedStars, -starStep, starStep);
     }
 
-    private static void snapToState(StellarMana state) {
-        displayedCapacity = state.capacity();
-        displayedStarCapacity = state.starCapacity();
-        displayedPrimarySeed = state.skyOrderSeed();
-        displayedGlimmerSeed = state.glimmerOrderSeed();
-        previousMana = displayedMana = state.mana();
-        previousStars = displayedStars = lastTargetStars = state.stars();
-    }
-
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
-        var client = Minecraft.getInstance();
-        var player = client.player;
-        var level = client.level;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
+        ClientLevel level = client.level;
         if (level == null || player == null || level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL
                 || player.hasEffect(MobEffects.BLINDNESS) || player.hasEffect(MobEffects.DARKNESS)
                 || client.gui.getBossOverlay().shouldCreateWorldFog()
-                || event.getCamera().getFluidInCamera() != FogType.NONE) return;
-        var unlockedState = StellarMana.isUnlocked(player) ? player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA) : null;
+                || event.getCamera().getFluidInCamera() != FogType.NONE) {
+            return;
+        }
+        StellarMana unlockedState = StellarMana.isUnlocked(player)
+                ? player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA)
+                : null;
         boolean awakened = unlockedState != null;
-        // Before attunement, draw the initial 300 background stars at full brightness without bright stars.
-        var state = awakened ? unlockedState : StellarMana.INITIAL;
+        // Before attunement, show the initial background stars at full brightness without bright stars.
+        StellarMana state = awakened ? unlockedState : StellarMana.INITIAL;
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         double mana = awakened ? interpolatedMana(state, player, partial) : state.capacity();
-        double stars = awakened ? interpolatedStars(state, player, partial) : 0;
+        double stars = awakened ? interpolatedStars(state, player, partial) : 0.0;
         boolean hasEffects = awakened && StellarSkyEffects.hasActive();
-        if (mana <= 0 && stars <= 0 && !hasEffects) return;
-        float night = Mth.clamp(level.getStarBrightness(partial) * 2F, 0, 1) * (1 - level.getRainLevel(partial));
-        if (night <= 0) return;
+        if (mana <= 0.0 && stars <= 0.0 && !hasEffects) return;
+        float night = Mth.clamp(level.getStarBrightness(partial) * 2F, 0F, 1F) * (1F - level.getRainLevel(partial));
+        if (night <= 0F) return;
 
-        var sky = layout(state);
+        StellarSkyField.Layout sky = layout(state);
         int bgCount = StellarSkyField.backgroundCount(state.capacity());
         double litBackgroundStars = state.litBackgroundStars(mana, bgCount);
         int primaryCount = state.displayedStars();
@@ -185,7 +193,7 @@ public final class StellarManaSky {
 
         float prevFogStart = RenderSystem.getShaderFogStart();
         float prevFogEnd = RenderSystem.getShaderFogEnd();
-        var stack = RenderSystem.getModelViewStack();
+        Matrix4fStack stack = RenderSystem.getModelViewStack();
         stack.pushMatrix().mul(event.getModelViewMatrix());
         RenderSystem.applyModelViewMatrix();
         RenderSystem.enableBlend();
@@ -195,9 +203,15 @@ public final class StellarManaSky {
         FogRenderer.setupNoFog();
 
         try {
-            if (litBackgroundStars > 0) drawBackground(sky, litBackgroundStars, night, animationTime);
-            if (awakened && stars > 0) drawPrimaries(sky, night, animationTime);
-            if (hasEffects) StellarSkyEffects.render(night, partial);
+            if (litBackgroundStars > 0.0) {
+                drawBackground(sky, litBackgroundStars, night, animationTime);
+            }
+            if (awakened && stars > 0.0) {
+                drawPrimaries(sky, night, animationTime);
+            }
+            if (hasEffects) {
+                StellarSkyEffects.render(night, partial);
+            }
         } finally {
             RenderSystem.setShaderFogStart(prevFogStart);
             RenderSystem.setShaderFogEnd(prevFogEnd);
@@ -209,10 +223,22 @@ public final class StellarManaSky {
         }
     }
 
+    private static void snapToState(StellarMana state) {
+        displayedCapacity = state.capacity();
+        displayedStarCapacity = state.starCapacity();
+        displayedPrimarySeed = state.skyOrderSeed();
+        displayedGlimmerSeed = state.glimmerOrderSeed();
+        displayedMana = state.mana();
+        previousMana = displayedMana;
+        displayedStars = state.stars();
+        previousStars = displayedStars;
+        lastTargetStars = displayedStars;
+    }
+
     private static void drawBackground(StellarSkyField.Layout sky, double litStars, float night, float animationTime) {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         BufferBuilder buffer = null;
-        for (var star : sky.stars()) {
+        for (StellarSkyField.Star star : sky.stars()) {
             int alpha = (int) (night * star.alpha(litStars, animationTime) * 255);
             if (alpha <= 0) continue;
             if (buffer == null) {
@@ -223,23 +249,25 @@ public final class StellarManaSky {
                 buffer.addVertex((float) point.x, (float) point.y, (float) point.z).setColor(color);
             }
         }
-        if (buffer != null) BufferUploader.drawWithShader(buffer.buildOrThrow());
+        if (buffer != null) {
+            BufferUploader.drawWithShader(buffer.buildOrThrow());
+        }
     }
 
     private static void drawPrimaries(StellarSkyField.Layout sky, float night, float animationTime) {
         BufferBuilder buffer = null;
-        for (var star : sky.primaries()) {
+        for (StellarSkyField.Primary star : sky.primaries()) {
             int alpha = (int) (night * star.alpha(STAR_CHARGE[star.rank()], animationTime) * 255);
             if (alpha <= 0) continue;
             if (buffer == null) {
                 buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             }
             int color = alpha << 24 | 0xD6EEFF;
-            var vertices = star.vertices();
-            vertex(buffer, vertices[0], 0, 0, color);
-            vertex(buffer, vertices[1], 0, 1, color);
-            vertex(buffer, vertices[2], 1, 1, color);
-            vertex(buffer, vertices[3], 1, 0, color);
+            Vec3[] vertices = star.vertices();
+            vertex(buffer, vertices[0], 0F, 0F, color);
+            vertex(buffer, vertices[1], 0F, 1F, color);
+            vertex(buffer, vertices[2], 1F, 1F, color);
+            vertex(buffer, vertices[3], 1F, 0F, color);
         }
         if (buffer != null) {
             RenderSystem.setShader(ShadersAS::getPositionColorTexAlphaShader);
@@ -250,19 +278,6 @@ public final class StellarManaSky {
 
     private static void vertex(BufferBuilder buffer, Vec3 point, float u, float v, int color) {
         buffer.addVertex((float) point.x, (float) point.y, (float) point.z).setUv(u, v).setColor(color);
-    }
-
-    public static float hudStarCharge(StellarMana state, int site, float partial) {
-        return state.starCharge(interpolatedStars(state, Minecraft.getInstance().player, partial),
-                hudStarRank(state, site));
-    }
-
-    public static int hudStarRank(StellarMana state, int site) {
-        return layout(state).rankBySite()[site];
-    }
-
-    public static double hudDisplayedMana(StellarMana state, float partial) {
-        return interpolatedMana(state, Minecraft.getInstance().player, partial);
     }
 
     private static double interpolatedMana(StellarMana state, LocalPlayer player, float partial) {

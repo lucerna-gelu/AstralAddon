@@ -11,9 +11,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
-/**
- * Server -> Client sync payload for a Guiding Star winding stairway & Astral Courtyard ritual.
- */
 public record GuidingStarSyncPacket(
         boolean active,
         int ownerId,
@@ -43,7 +40,6 @@ public record GuidingStarSyncPacket(
         int rewardEntityId) implements CustomPacketPayload {
 
     public static final Type<GuidingStarSyncPacket> TYPE = new Type<>(AstralAddon.key("guiding_star_sync"));
-
     public static final StreamCodec<RegistryFriendlyByteBuf, GuidingStarSyncPacket> CODEC = StreamCodec.of(
             GuidingStarSyncPacket::write, GuidingStarSyncPacket::read);
 
@@ -55,34 +51,54 @@ public record GuidingStarSyncPacket(
                 -1, 0, 0, 0, -1);
     }
 
-    private static void write(RegistryFriendlyByteBuf buf, GuidingStarSyncPacket p) {
-        buf.writeBoolean(p.active);
-        buf.writeVarInt(p.ownerId);
-        if (!p.active) return;
-        buf.writeDouble(p.originX);
-        buf.writeDouble(p.originY);
-        buf.writeDouble(p.originZ);
-        buf.writeByte(p.facing2d);
-        buf.writeLong(p.pathSeed);
-        buf.writeByte(p.phaseOrdinal);
-        buf.writeVarLong(p.startTick);
-        buf.writeVarLong(p.phaseTick);
-        buf.writeVarInt(p.maxUnlockedNode);
-        buf.writeVarInt(p.guidingStarNode);
-        buf.writeVarInt(p.minActiveNode);
-        buf.writeBoolean(p.courtyardUnlocked);
-        buf.writeVarLong(p.courtyardUnlockTick);
-        buf.writeUtf(p.whisperKey, 128);
-        buf.writeVarLong(p.whisperTick);
-        buf.writeInt(p.wishPrimaryRgb);
-        buf.writeInt(p.wishSecondaryRgb);
-        buf.writeInt(p.wishCoreRgb);
-        buf.writeByte(p.wishMotifOrdinal);
-        buf.writeVarInt(p.offeringEntityId);
-        buf.writeDouble(p.offeringStartX);
-        buf.writeDouble(p.offeringStartY);
-        buf.writeDouble(p.offeringStartZ);
-        buf.writeVarInt(p.rewardEntityId);
+    public static void register(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToClient(TYPE, CODEC, (packet, context) ->
+                context.enqueueWork(() -> GuidingStarRitual.handleClientSync(packet)));
+    }
+
+    public GuidingStarGeometry buildGeometry() {
+        return new GuidingStarGeometry(new Vec3(this.originX, this.originY, this.originZ),
+                Direction.from2DDataValue(this.facing2d), this.pathSeed);
+    }
+
+    public WishEffectPalette buildWishPalette() {
+        return WishEffectPalette.of(this.wishPrimaryRgb, this.wishSecondaryRgb, this.wishCoreRgb,
+                WishEffectPalette.WhisperMotif.byOrdinal(this.wishMotifOrdinal));
+    }
+
+    @Override
+    public Type<GuidingStarSyncPacket> type() {
+        return TYPE;
+    }
+
+    private static void write(RegistryFriendlyByteBuf buf, GuidingStarSyncPacket packet) {
+        buf.writeBoolean(packet.active);
+        buf.writeVarInt(packet.ownerId);
+        if (!packet.active) return;
+        buf.writeDouble(packet.originX);
+        buf.writeDouble(packet.originY);
+        buf.writeDouble(packet.originZ);
+        buf.writeByte(packet.facing2d);
+        buf.writeLong(packet.pathSeed);
+        buf.writeByte(packet.phaseOrdinal);
+        buf.writeVarLong(packet.startTick);
+        buf.writeVarLong(packet.phaseTick);
+        buf.writeVarInt(packet.maxUnlockedNode);
+        buf.writeVarInt(packet.guidingStarNode);
+        buf.writeVarInt(packet.minActiveNode);
+        buf.writeBoolean(packet.courtyardUnlocked);
+        buf.writeVarLong(packet.courtyardUnlockTick);
+        buf.writeUtf(packet.whisperKey, 128);
+        buf.writeVarLong(packet.whisperTick);
+        buf.writeInt(packet.wishPrimaryRgb);
+        buf.writeInt(packet.wishSecondaryRgb);
+        buf.writeInt(packet.wishCoreRgb);
+        buf.writeByte(packet.wishMotifOrdinal);
+        buf.writeVarInt(packet.offeringEntityId);
+        buf.writeDouble(packet.offeringStartX);
+        buf.writeDouble(packet.offeringStartY);
+        buf.writeDouble(packet.offeringStartZ);
+        buf.writeVarInt(packet.rewardEntityId);
     }
 
     private static GuidingStarSyncPacket read(RegistryFriendlyByteBuf buf) {
@@ -117,25 +133,5 @@ public record GuidingStarSyncPacket(
                 buf.readDouble(),
                 buf.readVarInt()
         );
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(TYPE, CODEC, (packet, context) ->
-                context.enqueueWork(() -> GuidingStarRitual.handleClientSync(packet)));
-    }
-
-    public GuidingStarGeometry buildGeometry() {
-        return new GuidingStarGeometry(new Vec3(originX, originY, originZ),
-                Direction.from2DDataValue(facing2d), pathSeed);
-    }
-
-    public WishEffectPalette buildWishPalette() {
-        return WishEffectPalette.of(wishPrimaryRgb, wishSecondaryRgb, wishCoreRgb,
-                WishEffectPalette.WhisperMotif.byOrdinal(wishMotifOrdinal));
-    }
-
-    @Override
-    public Type<GuidingStarSyncPacket> type() {
-        return TYPE;
     }
 }

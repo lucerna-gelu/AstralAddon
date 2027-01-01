@@ -31,9 +31,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Domain helpers backing {@code /astraladdon debug guiding_star} commands so command classes stay thin.
+ * Helpers backing {@code /astraladdon debug guiding_star} subcommands.
  */
-public final class GuidingStarDebugHelper {
+public class GuidingStarDebugHelper {
+
     private static final int[][] FOCUS_RING_OFFSETS = {
             {15, 0},
             {4, 14},
@@ -42,23 +43,15 @@ public final class GuidingStarDebugHelper {
             {4, -14}
     };
 
-    public enum StabilizeResult {
-        DROPPED,
-        HELD,
-        NONE
-    }
-
-    private GuidingStarDebugHelper() {}
-
     public static StabilizeResult stabilizeNearestOrHeldArtifact(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         AABB box = player.getBoundingBox().inflate(24.0);
         ItemEntityArtifact nearest = level.getEntitiesOfClass(ItemEntityArtifact.class, box,
-                        e -> e.isAlive() && e.getArtifactComponent()
-                                .map(c -> c.stability() != ArtifactStability.STABLE)
+                        entity -> entity.isAlive() && entity.getArtifactComponent()
+                                .map(cmp -> cmp.stability() != ArtifactStability.STABLE)
                                 .orElse(false))
                 .stream()
-                .min(Comparator.comparingDouble(e -> e.distanceToSqr(player)))
+                .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(player)))
                 .orElse(null);
 
         if (nearest != null) {
@@ -84,14 +77,14 @@ public final class GuidingStarDebugHelper {
         ServerLevel level = player.serverLevel();
         BlockPos center = player.blockPosition();
         List<LumenAS.DeferredLumen<?>> lumens = GuidingStarItem.REQUIRED_LUMENS;
-        int n = lumens.size();
+        int count = lumens.size();
         double radius = 5.0;
 
         int placed = 0;
-        for (int i = 0; i < n; i++) {
-            double ang = (i / (double) n) * Math.PI * 2.0;
-            int dx = (int) Math.round(Math.cos(ang) * radius);
-            int dz = (int) Math.round(Math.sin(ang) * radius);
+        for (int i = 0; i < count; i++) {
+            double angle = (i / (double) count) * Math.PI * 2.0;
+            int dx = (int) Math.round(Math.cos(angle) * radius);
+            int dz = (int) Math.round(Math.sin(angle) * radius);
             BlockPos pos = center.offset(dx, 0, dz);
 
             level.setBlock(pos, BlocksAS.LUMEN_ARRAY.get().defaultBlockState(), 3);
@@ -125,8 +118,8 @@ public final class GuidingStarDebugHelper {
             BaseConstellation cst = DimmedStarItemEntity.BRIGHT_CONSTELLATIONS.get(i).get();
             BlockPos pos = center.offset(FOCUS_RING_OFFSETS[i][0], 1, FOCUS_RING_OFFSETS[i][1]);
 
-            BasicFocalPointNode fpNode = new BasicFocalPointNode(ColumnPos.of(pos), cst);
-            FocalPointManager.getInstance().addNewNode(level, fpNode, true);
+            BasicFocalPointNode focalNode = new BasicFocalPointNode(ColumnPos.of(pos), cst);
+            FocalPointManager.getInstance().addNewNode(level, focalNode, true);
 
             level.setBlock(pos, BlocksAS.STARLIGHT_FOCUS_CELESTIAL_CRYSTAL.get().defaultBlockState(), 3);
             if (level.getBlockEntity(pos) instanceof TileStarlightFocusCrystal tile) {
@@ -144,5 +137,12 @@ public final class GuidingStarDebugHelper {
             }
         }
         return linked;
+    }
+
+    public enum StabilizeResult {
+
+        DROPPED,
+        HELD,
+        NONE
     }
 }

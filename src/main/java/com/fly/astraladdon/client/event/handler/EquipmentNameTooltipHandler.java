@@ -23,25 +23,13 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
-/**
- * Applies chapter-matched title styling (Luminance starfield / Radiance divine / Relic tint)
- * across inventory, JEI, and Astral Tome item tooltips via an extensible item/predicate registry.
- */
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class EquipmentNameTooltipHandler {
-    public enum TitleStyle {
-        DIVINE,
-        STARFIELD,
-        RELIC
-    }
-
-    private record DynamicRule(Predicate<ItemStack> predicate, TitleStyle style) {}
+public class EquipmentNameTooltipHandler {
 
     private static final Map<Item, TitleStyle> ITEM_STYLES = new IdentityHashMap<>();
     private static final List<DynamicRule> DYNAMIC_RULES = new CopyOnWriteArrayList<>();
-    private static boolean defaultsRegistered;
 
-    private EquipmentNameTooltipHandler() {}
+    private static boolean defaultsRegistered;
 
     public static void register(Item item, TitleStyle style) {
         if (item != null && style != null) {
@@ -55,35 +43,9 @@ public final class EquipmentNameTooltipHandler {
         }
     }
 
-    private static void ensureDefaults() {
-        if (defaultsRegistered) return;
-        defaultsRegistered = true;
-        DYNAMIC_RULES.add(new DynamicRule(AstralBladeItem::crowned, TitleStyle.DIVINE));
-        DYNAMIC_RULES.add(new DynamicRule(
-                stack -> Sovereign.paper(stack) != null && Sovereign.crowned(Minecraft.getInstance().player),
-                TitleStyle.DIVINE));
-
-        // Radiance (辉耀) items — Dimmed Star (predecessor of Guiding Star) intentionally shares divine styling.
-        ITEM_STYLES.putIfAbsent(ItemsAA.LIBRA.get(), TitleStyle.DIVINE);
-        ITEM_STYLES.putIfAbsent(ItemsAA.GUIDING_STAR.get(), TitleStyle.DIVINE);
-
-        // Luminance (明辉) items
-        ITEM_STYLES.putIfAbsent(ItemsAA.ASTRAL_SHELL.get(), TitleStyle.STARFIELD);
-        ITEM_STYLES.putIfAbsent(ItemsAA.RAINY_SEASON.get(), TitleStyle.STARFIELD);
-        ITEM_STYLES.putIfAbsent(ItemsAA.RADIANCE_PRISM.get(), TitleStyle.STARFIELD);
-        ITEM_STYLES.putIfAbsent(ItemsAA.CELESTIAL_MANTLE.get(), TitleStyle.STARFIELD);
-        ITEM_STYLES.putIfAbsent(ItemsAA.ASTRAL_BLADE.get(), TitleStyle.STARFIELD);
-        ITEM_STYLES.putIfAbsent(ItemsAA.WHERE_STARS_RETURN.get(), TitleStyle.STARFIELD);
-        ITEM_STYLES.putIfAbsent(ItemsAA.STARBLESSED_ANKH.get(), TitleStyle.STARFIELD);
-
-        // Resonance (共鸣) relic-tier items
-        ITEM_STYLES.putIfAbsent(ItemsAA.NIGHT_HUNTER_CROWN.get(), TitleStyle.RELIC);
-        ITEM_STYLES.putIfAbsent(ItemsAA.BOTTLED_STARS.get(), TitleStyle.RELIC);
-    }
-
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onItemTooltip(ItemTooltipEvent event) {
-        var lines = event.getToolTip();
+        List<Component> lines = event.getToolTip();
         if (lines.isEmpty()) return;
 
         lines.set(0, styleName(event.getItemStack(), lines.getFirst()));
@@ -109,4 +71,38 @@ public final class EquipmentNameTooltipHandler {
             case RELIC -> title.copy().withColor(ColorsAS.RARITY_RELIC.getColor() & 0xFFFFFF);
         };
     }
+
+    private static void ensureDefaults() {
+        if (defaultsRegistered) return;
+        defaultsRegistered = true;
+        DYNAMIC_RULES.add(new DynamicRule(AstralBladeItem::crowned, TitleStyle.DIVINE));
+        DYNAMIC_RULES.add(new DynamicRule(
+                stack -> Sovereign.paper(stack) != null && Sovereign.crowned(Minecraft.getInstance().player),
+                TitleStyle.DIVINE));
+
+        // Radiance tier items; Dimmed Star shares divine styling with Guiding Star.
+        ITEM_STYLES.putIfAbsent(ItemsAA.LIBRA.get(), TitleStyle.DIVINE);
+        ITEM_STYLES.putIfAbsent(ItemsAA.GUIDING_STAR.get(), TitleStyle.DIVINE);
+
+        // Luminance tier items.
+        ITEM_STYLES.putIfAbsent(ItemsAA.ASTRAL_SHELL.get(), TitleStyle.STARFIELD);
+        ITEM_STYLES.putIfAbsent(ItemsAA.RAINY_SEASON.get(), TitleStyle.STARFIELD);
+        ITEM_STYLES.putIfAbsent(ItemsAA.RADIANCE_PRISM.get(), TitleStyle.STARFIELD);
+        ITEM_STYLES.putIfAbsent(ItemsAA.CELESTIAL_MANTLE.get(), TitleStyle.STARFIELD);
+        ITEM_STYLES.putIfAbsent(ItemsAA.ASTRAL_BLADE.get(), TitleStyle.STARFIELD);
+        ITEM_STYLES.putIfAbsent(ItemsAA.WHERE_STARS_RETURN.get(), TitleStyle.STARFIELD);
+        ITEM_STYLES.putIfAbsent(ItemsAA.STARBLESSED_ANKH.get(), TitleStyle.STARFIELD);
+
+        // Resonance tier items.
+        ITEM_STYLES.putIfAbsent(ItemsAA.NIGHT_HUNTER_CROWN.get(), TitleStyle.RELIC);
+        ITEM_STYLES.putIfAbsent(ItemsAA.BOTTLED_STARS.get(), TitleStyle.RELIC);
+    }
+
+    public enum TitleStyle {
+        DIVINE,
+        STARFIELD,
+        RELIC
+    }
+
+    private record DynamicRule(Predicate<ItemStack> predicate, TitleStyle style) {}
 }

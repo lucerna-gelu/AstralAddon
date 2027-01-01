@@ -15,13 +15,13 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
+import net.minecraft.server.level.ServerPlayer;
 
+import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.Locale;
 
-final class CommandStellarMana {
-    private CommandStellarMana() {}
+class CommandStellarMana {
 
     static LiteralArgumentBuilder<CommandSourceStack> mana() {
         return Commands.literal("mana")
@@ -62,18 +62,18 @@ final class CommandStellarMana {
     }
 
     private static int status(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var state = StellarManaHandler.currentState(player);
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        StellarMana state = StellarManaHandler.currentState(player);
         source.sendSuccess(() -> current(state), false);
         return 1;
     }
 
     private static int fillAll(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var state = StellarManaHandler.currentState(player);
-        var filled = state.withMana(state.capacity(), player.getRandom())
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        StellarMana state = StellarManaHandler.currentState(player);
+        StellarMana filled = state.withMana(state.capacity(), player.getRandom())
                 .withStars(state.starCapacity(), player.getRandom());
         player.setData(AttachmentsAA.STELLAR_MANA, filled);
         source.sendSuccess(() -> current(filled), false);
@@ -81,90 +81,90 @@ final class CommandStellarMana {
     }
 
     private static int fillStars(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var state = StellarManaHandler.currentState(player);
-        var filled = state.withStars(state.starCapacity(), player.getRandom());
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        StellarMana state = StellarManaHandler.currentState(player);
+        StellarMana filled = state.withStars(state.starCapacity(), player.getRandom());
         player.setData(AttachmentsAA.STELLAR_MANA, filled);
         source.sendSuccess(() -> current(filled), false);
         return 1;
     }
 
     private static int fillGlimmer(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var state = StellarManaHandler.currentState(player);
-        var filled = state.withMana(state.capacity(), player.getRandom());
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        StellarMana state = StellarManaHandler.currentState(player);
+        StellarMana filled = state.withMana(state.capacity(), player.getRandom());
         player.setData(AttachmentsAA.STELLAR_MANA, filled);
         source.sendSuccess(() -> current(filled), false);
         return 1;
     }
 
     private static int setStars(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var previous = StellarManaHandler.currentState(player);
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        StellarMana previous = StellarManaHandler.currentState(player);
         double amount = DoubleArgumentType.getDouble(context, "amount");
         if (amount > previous.starCapacity()) {
             source.sendFailure(Component.translatable("command.astraladdon.mana.stars_over_capacity", previous.starCapacity()));
             return 0;
         }
-        var state = previous.withStars(amount, player.getRandom());
+        StellarMana state = previous.withStars(amount, player.getRandom());
         player.setData(AttachmentsAA.STELLAR_MANA, state);
         source.sendSuccess(() -> current(state), false);
         return 1;
     }
 
     private static int setGlimmer(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var previous = StellarManaHandler.currentState(player);
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        StellarMana previous = StellarManaHandler.currentState(player);
         double amount = DoubleArgumentType.getDouble(context, "amount");
         if (amount > previous.capacity()) {
             source.sendFailure(Component.translatable("command.astraladdon.mana.over_capacity", previous.capacity()));
             return 0;
         }
-        var state = previous.withMana(amount, player.getRandom());
+        StellarMana state = previous.withMana(amount, player.getRandom());
         player.setData(AttachmentsAA.STELLAR_MANA, state);
         source.sendSuccess(() -> current(state), false);
         return 1;
     }
 
     private static int setStarCapacity(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
         int count = IntegerArgumentType.getInteger(context, "count");
-        var state = player.getData(AttachmentsAA.STELLAR_MANA).withStarCapacity(count, true);
+        StellarMana state = player.getData(AttachmentsAA.STELLAR_MANA).withStarCapacity(count, true);
         player.setData(AttachmentsAA.STELLAR_MANA, state);
         source.sendSuccess(() -> current(state), false);
         return 1;
     }
 
     private static int setGlimmerCapacity(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
         int capacity = IntegerArgumentType.getInteger(context, "capacity");
-        var previous = player.getData(AttachmentsAA.STELLAR_MANA);
-        var state = previous.withCapacities(capacity, previous.starCapacity(), true);
+        StellarMana previous = player.getData(AttachmentsAA.STELLAR_MANA);
+        StellarMana state = previous.withCapacities(capacity, previous.starCapacity(), true);
         player.setData(AttachmentsAA.STELLAR_MANA, state);
         source.sendSuccess(() -> current(state), false);
         return 1;
     }
 
     private static int resetCapacity(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
         int starCapacity = StellarManaPerks.starCapacity(player);
-        var state = player.getData(AttachmentsAA.STELLAR_MANA).withStarCapacity(starCapacity, false);
+        StellarMana state = player.getData(AttachmentsAA.STELLAR_MANA).withStarCapacity(starCapacity, false);
         player.setData(AttachmentsAA.STELLAR_MANA, state);
         source.sendSuccess(() -> current(state), false);
         return 1;
     }
 
     private static int setNumbers(CommandContext<CommandSourceStack> context, @Nullable Boolean visible) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var previous = player.getData(AttachmentsAA.STELLAR_MANA);
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        StellarMana previous = player.getData(AttachmentsAA.STELLAR_MANA);
         boolean enabled = visible == null ? !previous.showNumbers() : visible;
         player.setData(AttachmentsAA.STELLAR_MANA, previous.showNumbers(enabled));
         source.sendSuccess(() -> Component.translatable(enabled ? "command.astraladdon.mana.numbers_on"
@@ -173,23 +173,23 @@ final class CommandStellarMana {
     }
 
     private static int previewEffect(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
         String name = StringArgumentType.getString(context, "style");
-        var style = StellarManaSpendEffect.Style.byName(name);
+        StellarManaSpendEffect.Style style = StellarManaSpendEffect.Style.byName(name);
         if (style == null) {
             source.sendFailure(Component.translatable("command.astraladdon.mana.unknown_fx", name));
             return 0;
         }
-        var state = StellarManaHandler.currentState(player);
+        StellarMana state = StellarManaHandler.currentState(player);
         if (style.isStarPool()) {
             double before = Math.max(state.displayStarUnit(), state.stars());
-            double after = Math.max(0, before - state.displayStarUnit());
+            double after = Math.max(0.0D, before - state.displayStarUnit());
             new StellarManaSpendEffect(style, before, after, state.starCapacity(), state.skyOrderSeed()).sendEffect(player);
         } else {
-            double sample = Math.max(10.0, state.capacity() * 0.08);
+            double sample = Math.max(10.0D, state.capacity() * 0.08D);
             double before = Math.max(sample, state.mana());
-            double after = Math.max(0, before - sample);
+            double after = Math.max(0.0D, before - sample);
             new StellarManaSpendEffect(style, before, after, state.capacity(), state.glimmerOrderSeed()).sendEffect(player);
         }
         source.sendSuccess(() -> Component.translatable("command.astraladdon.mana.fx_played", style.serializedName()), false);

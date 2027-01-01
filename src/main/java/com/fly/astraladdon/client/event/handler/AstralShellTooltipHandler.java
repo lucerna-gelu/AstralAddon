@@ -6,10 +6,12 @@ import com.fly.astraladdon.common.event.handler.AstralShellHandler;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -20,17 +22,12 @@ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 import java.util.List;
 
-/**
- * Appends temporary light-blue armor & toughness attribute lines to currently equipped armor
- * while the player wears the Astral Shell curio.
- */
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class AstralShellTooltipHandler {
+public class AstralShellTooltipHandler {
+
     private static final String ARMOR_KEY = "attribute.name.generic.armor";
     private static final String TOUGHNESS_KEY = "attribute.name.generic.armor_toughness";
     private static final String KNOCKBACK_KEY = "attribute.name.generic.knockback_resistance";
-
-    private AstralShellTooltipHandler() {}
 
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onItemTooltip(ItemTooltipEvent event) {
@@ -48,10 +45,10 @@ public final class AstralShellTooltipHandler {
     @SubscribeEvent
     public static void onScreenRenderPost(ScreenEvent.Render.Post event) {
         if (!(event.getScreen() instanceof AbstractContainerScreen<?> screen)) return;
-        var client = Minecraft.getInstance();
-        var player = client.player;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (player == null || !screen.getMenu().getCarried().isEmpty()) return;
-        var hovered = screen.getSlotUnderMouse();
+        Slot hovered = screen.getSlotUnderMouse();
         if (hovered == null || hovered.hasItem()) return;
         EquipmentSlot virtualSlot = AstralShellGuiEffects.virtualArmorSlot(player, hovered);
         if (virtualSlot != null) {
@@ -123,9 +120,9 @@ public final class AstralShellTooltipHandler {
     }
 
     private static boolean containsTranslatableKey(Component component, String key) {
-        if (component.getContents() instanceof TranslatableContents tc) {
-            if (key.equals(tc.getKey())) return true;
-            for (Object arg : tc.getArgs()) {
+        if (component.getContents() instanceof TranslatableContents translatable) {
+            if (key.equals(translatable.getKey())) return true;
+            for (Object arg : translatable.getArgs()) {
                 if (arg instanceof Component child && containsTranslatableKey(child, key)) return true;
             }
         }

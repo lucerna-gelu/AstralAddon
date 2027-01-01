@@ -8,7 +8,8 @@ import net.minecraft.world.item.TooltipFlag;
 
 import java.util.List;
 
-public final class WhereStarsReturnItem extends Item {
+public class WhereStarsReturnItem extends Item {
+
     public WhereStarsReturnItem(Properties properties) {
         super(properties);
     }

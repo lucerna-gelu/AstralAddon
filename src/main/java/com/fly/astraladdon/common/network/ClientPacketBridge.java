@@ -1,15 +1,12 @@
 package com.fly.astraladdon.common.network;
 
-import org.jetbrains.annotations.Nullable;
-
+import javax.annotation.Nullable;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
-/**
- * Dist-safe dispatch bridge so common networking & ritual classes never import or load client classes
- * on dedicated servers. Populated once by {@code ClientProxy} on the client dist.
- */
-public final class ClientPacketBridge {
+// Dist-safe dispatch bridge populated by ClientProxy so common code never loads client classes on dedicated servers.
+public class ClientPacketBridge {
+
     @Nullable
     private static volatile Consumer<SoundAAPlayPacket> soundPlayHandler;
     @Nullable
@@ -18,8 +15,6 @@ public final class ClientPacketBridge {
     private static volatile Consumer<GuidingStarFeedbackPacket> guidingStarFeedbackHandler;
     @Nullable
     private static volatile LongSupplier clientGameTimeSupplier;
-
-    private ClientPacketBridge() {}
 
     public static void register(
             Consumer<SoundAAPlayPacket> soundPlay,
@@ -34,17 +29,23 @@ public final class ClientPacketBridge {
 
     public static void handleSoundPlay(SoundAAPlayPacket packet) {
         Consumer<SoundAAPlayPacket> handler = soundPlayHandler;
-        if (handler != null) handler.accept(packet);
+        if (handler != null) {
+            handler.accept(packet);
+        }
     }
 
     public static void handleDimmedStarEffect(DimmedStarEffectPacket packet) {
         Consumer<DimmedStarEffectPacket> handler = dimmedStarEffectHandler;
-        if (handler != null) handler.accept(packet);
+        if (handler != null) {
+            handler.accept(packet);
+        }
     }
 
     public static void handleGuidingStarFeedback(GuidingStarFeedbackPacket packet) {
         Consumer<GuidingStarFeedbackPacket> handler = guidingStarFeedbackHandler;
-        if (handler != null) handler.accept(packet);
+        if (handler != null) {
+            handler.accept(packet);
+        }
     }
 
     public static long clientGameTime(long fallback) {

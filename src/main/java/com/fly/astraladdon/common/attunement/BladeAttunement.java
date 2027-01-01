@@ -8,8 +8,8 @@ import hellfirepvp.astralsorcery.common.lib.RegistriesAS;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.registries.DeferredHolder;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -18,6 +18,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public enum BladeAttunement {
+
     DISCIDIA(ConstellationsAS.DISCIDIA),
     VICIO(ConstellationsAS.VICIO),
     EVORSIO(ConstellationsAS.EVORSIO),
@@ -44,22 +45,10 @@ public enum BladeAttunement {
         List<CrystalProperty> properties = new ArrayList<>();
         properties.add(CrystalPropertiesAS.CUT.get());
         properties.add(CrystalPropertiesAS.STARLIGHT_FOCUS.get());
-        for (var star : values()) {
+        for (BladeAttunement star : values()) {
             CrystalPropertiesAS.getProperty(star.constellation()).ifPresent(property -> properties.add(property.get()));
         }
         return properties;
-    }
-
-    public ResourceLocation id() {
-        return constellation.getId();
-    }
-
-    public BaseConstellation constellation() {
-        return constellation.get();
-    }
-
-    public Component displayName() {
-        return constellation().getColoredName();
     }
 
     @Nullable
@@ -76,5 +65,17 @@ public enum BladeAttunement {
     @Nullable
     public static BladeAttunement fromId(@Nullable ResourceLocation id) {
         return id == null ? null : BY_ID.get(id);
+    }
+
+    public ResourceLocation id() {
+        return this.constellation.getId();
+    }
+
+    public BaseConstellation constellation() {
+        return this.constellation.get();
+    }
+
+    public Component displayName() {
+        return this.constellation().getColoredName();
     }
 }

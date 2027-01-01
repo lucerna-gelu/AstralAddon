@@ -12,16 +12,19 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.event.entity.living.LivingGetProjectileEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
-public final class NightHunterCrownHandler {
-    private NightHunterCrownHandler() {}
+public class NightHunterCrownHandler {
 
     public static void onGetProjectile(LivingGetProjectileEvent event) {
         if (!(event.getEntity() instanceof Player player)
                 || NightHunterCombat.availableMode(player, event.getProjectileWeaponItemStack()) != NightHunterCombat.Mode.FOCUS
-                || !NightHunterCombat.hasGlimmer(player, NightHunterCombat.Mode.FOCUS)) return;
+                || !NightHunterCombat.hasGlimmer(player, NightHunterCombat.Mode.FOCUS)) {
+            return;
+        }
         ItemStack ammo = event.getProjectileItemStack();
         boolean creativeFallback = player.hasInfiniteMaterials() && ammo.is(Items.ARROW);
-        if (!ammo.isEmpty() && !creativeFallback && !player.getInventory().contains(stack -> stack == ammo)) return;
+        if (!ammo.isEmpty() && !creativeFallback && !player.getInventory().contains(stack -> stack == ammo)) {
+            return;
+        }
         event.setProjectileItemStack(ItemsAA.STARLIGHT_ARROW.toStack());
     }
 
@@ -36,6 +39,8 @@ public final class NightHunterCrownHandler {
     }
 
     public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (event.getEntity() instanceof ServerPlayer player) NightHunterCombat.tickVolley(player);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            NightHunterCombat.tickVolley(player);
+        }
     }
 }

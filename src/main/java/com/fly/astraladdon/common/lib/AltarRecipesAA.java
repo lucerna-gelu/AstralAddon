@@ -4,7 +4,7 @@ import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.attunement.BladeAttunement;
 import net.minecraft.resources.ResourceLocation;
 
-public final class AltarRecipesAA {
+public class AltarRecipesAA {
 
     public static final ResourceLocation ASTRAL_BLADE = AstralAddon.key("altar/astral_blade");
     public static final ResourceLocation REFORGE = AstralAddon.key("altar/astral_blade_reforge");
@@ -26,6 +26,4 @@ public final class AltarRecipesAA {
     public static boolean isFocus(ResourceLocation id) {
         return id.getNamespace().equals(AstralAddon.MODID) && id.getPath().startsWith("altar/astral_blade_focus/");
     }
-
-    private AltarRecipesAA() {}
 }

@@ -14,10 +14,12 @@ import net.minecraft.world.item.component.CustomData;
 
 import java.util.List;
 
-public final class BottledStarsItem extends Item {
+public class BottledStarsItem extends Item {
+
     public static final int MAX_VISIBLE_STARS = 10;
     public static final int PREVIEW_STARS = 5;
     public static final ResourceLocation STARS_PROPERTY = AstralAddon.key("revival_stars");
+
     private static final String TOME_ICON = "astraladdon:tome_icon";
 
     public BottledStarsItem(Properties properties) {
@@ -25,8 +27,8 @@ public final class BottledStarsItem extends Item {
     }
 
     public static ItemStack tomeIcon() {
-        var stack = ItemsAA.BOTTLED_STARS.toStack();
-        var tag = new CompoundTag();
+        ItemStack stack = ItemsAA.BOTTLED_STARS.toStack();
+        CompoundTag tag = new CompoundTag();
         tag.putBoolean(TOME_ICON, true);
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         return stack;

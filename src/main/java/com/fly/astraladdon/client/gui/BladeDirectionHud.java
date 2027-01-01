@@ -20,13 +20,14 @@ import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
 import java.lang.ref.WeakReference;
 
-public final class BladeDirectionHud {
+public class BladeDirectionHud {
+
     private static final float ORBIT_RADIUS = 50.0F;
     private static final float OVERLAP_ANGLE_RAD = 0.26F;
     private static final float OVERLAP_RADIAL_SPLIT = 5.5F;
@@ -61,9 +62,8 @@ public final class BladeDirectionHud {
 
     private static final TrackedSlot WHITE_SLOT = new TrackedSlot(false);
     private static final TrackedSlot DARK_SLOT = new TrackedSlot(true);
-    private static long lastFrameNanos;
 
-    private BladeDirectionHud() {}
+    private static long lastFrameNanos;
 
     public static void clear() {
         WHITE_SLOT.reset();
@@ -101,10 +101,10 @@ public final class BladeDirectionHud {
         Camera camera = client.gameRenderer.getMainCamera();
         Vec3 camPos = camera.getPosition();
 
-        Vector3f lookF = camera.getLookVector();
-        Vector3f upF = camera.getUpVector();
-        Vec3 forward = new Vec3(lookF.x(), lookF.y(), lookF.z()).normalize();
-        Vec3 up = new Vec3(upF.x(), upF.y(), upF.z()).normalize();
+        Vector3f lookVec = camera.getLookVector();
+        Vector3f upVec = camera.getUpVector();
+        Vec3 forward = new Vec3(lookVec.x(), lookVec.y(), lookVec.z()).normalize();
+        Vec3 up = new Vec3(upVec.x(), upVec.y(), upVec.z()).normalize();
         Vec3 right = forward.cross(up);
         if (right.lengthSqr() < 1.0E-6) {
             return;
@@ -127,41 +127,39 @@ public final class BladeDirectionHud {
             return;
         }
 
-        float cx = gui.guiWidth() * 0.5F;
-        float cy = gui.guiHeight() * 0.5F;
+        float centerX = gui.guiWidth() * 0.5F;
+        float centerY = gui.guiHeight() * 0.5F;
         float baseRadius = Math.min(ORBIT_RADIUS, Math.min(gui.guiWidth(), gui.guiHeight()) * 0.24F);
         float whiteRadius = baseRadius;
         float darkRadius = baseRadius;
 
-        // If both twin pointers converge toward the same bearing, gently separate them radially so neither hides the other.
+        // Radially split overlapping twin pointers so neither obscures the other.
         if (white != null && dark != null) {
             float diff = Math.abs(wrapAngleDiff(white.angle - dark.angle));
             if (diff < OVERLAP_ANGLE_RAD) {
-                float sep = (1.0F - diff / OVERLAP_ANGLE_RAD) * OVERLAP_RADIAL_SPLIT;
-                whiteRadius = baseRadius + sep;
-                darkRadius = baseRadius - sep;
+                float separation = (1.0F - diff / OVERLAP_ANGLE_RAD) * OVERLAP_RADIAL_SPLIT;
+                whiteRadius = baseRadius + separation;
+                darkRadius = baseRadius - separation;
             }
         }
 
         gui.flush();
         PoseStack poses = gui.pose();
         poses.pushPose();
-        poses.translate(cx, cy, 0.0F);
+        poses.translate(centerX, centerY, 0.0F);
 
-        // Pass 1 (additive glow/body): draw Dark Sword halo & body first, then White Sword so White stays crisp on top.
-        VertexConsumer additiveVerts = gui.bufferSource().getBuffer(SWORD_POINTER);
+        VertexConsumer additiveVertices = gui.bufferSource().getBuffer(SWORD_POINTER);
         if (dark != null) {
-            drawDarkAdditivePointer(additiveVerts, poses, darkRadius, dark);
+            drawDarkAdditivePointer(additiveVertices, poses, darkRadius, dark);
         }
         if (white != null) {
-            drawLightPointer(additiveVerts, poses, whiteRadius, white);
+            drawLightPointer(additiveVertices, poses, whiteRadius, white);
         }
         gui.bufferSource().endBatch(SWORD_POINTER);
 
-        // Pass 2 (alpha blend): stamp the Dark Sword's obsidian-indigo core spine on top of its violet aura.
         if (dark != null) {
-            VertexConsumer darkCoreVerts = gui.bufferSource().getBuffer(SWORD_POINTER_DARK_CORE);
-            drawDarkCorePointer(darkCoreVerts, poses, darkRadius, dark);
+            VertexConsumer darkCoreVertices = gui.bufferSource().getBuffer(SWORD_POINTER_DARK_CORE);
+            drawDarkCorePointer(darkCoreVertices, poses, darkRadius, dark);
             gui.bufferSource().endBatch(SWORD_POINTER_DARK_CORE);
         }
 
@@ -216,14 +214,13 @@ public final class BladeDirectionHud {
             return null;
         }
 
-        // Screen-space direction: +X right, +Y down. Push behind-camera bearings smoothly toward the lower arc
-        // so targets behind the player never falsely point upward at 12 o'clock.
+        // Bias behind-camera bearings toward the lower arc so targets behind the player do not point upward.
         float angle;
         if (rel.lengthSqr() >= 1.0E-4 && !blade.isVoidHidden()) {
-            double sx = camX;
-            double sy = camZ < 0.0 ? -camY - camZ * 0.65 : -camY;
-            double sLen = Math.hypot(sx, sy);
-            angle = sLen > 1.0E-4 ? (float) Math.atan2(sy, sx) : Mth.HALF_PI;
+            double screenX = camX;
+            double screenY = camZ < 0.0 ? -camY - camZ * 0.65 : -camY;
+            double screenLen = Math.hypot(screenX, screenY);
+            angle = screenLen > 1.0E-4 ? (float) Math.atan2(screenY, screenX) : Mth.HALF_PI;
             slot.lastAngle = angle;
         } else {
             angle = slot.lastAngle;
@@ -238,90 +235,94 @@ public final class BladeDirectionHud {
         return new PointerData(angle, alpha, striking, sovereign, lucerna);
     }
 
-    private static void drawLightPointer(VertexConsumer verts, PoseStack poses, float radius, PointerData data) {
+    private static void drawLightPointer(VertexConsumer vertices, PoseStack poses, float radius, PointerData data) {
         float dirX = Mth.cos(data.angle);
         float dirY = Mth.sin(data.angle);
         float scale = data.striking ? 1.08F : 0.96F;
-        float h = ARROW_HEIGHT * scale;
-        float w = ARROW_WIDTH * scale;
+        float height = ARROW_HEIGHT * scale;
+        float width = ARROW_WIDTH * scale;
 
-        int haloRgb = data.sovereign ? SOVEREIGN_WHITE_HALO_RGB : (data.lucerna ? LUCERNA_RGB : DEFAULT_RGB);
-        int bodyRgb = data.sovereign ? SOVEREIGN_WHITE_BODY_RGB : (data.lucerna ? LUCERNA_RGB : DEFAULT_RGB);
+        int haloRgb = DEFAULT_RGB;
+        int bodyRgb = DEFAULT_RGB;
+        if (data.sovereign) {
+            haloRgb = SOVEREIGN_WHITE_HALO_RGB;
+            bodyRgb = SOVEREIGN_WHITE_BODY_RGB;
+        } else if (data.lucerna) {
+            haloRgb = LUCERNA_RGB;
+            bodyRgb = LUCERNA_RGB;
+        }
 
         poses.pushPose();
         poses.translate(dirX * radius, dirY * radius, 0.0F);
-        // The sword-star texture points toward -Y (up); adding +HALF_PI aligns -Y with (cos(angle), sin(angle)).
+        // The texture tip points toward -Y; +HALF_PI aligns -Y with (cos(angle), sin(angle)).
         poses.mulPose(Axis.ZP.rotation(data.angle + Mth.HALF_PI));
 
         Matrix4f matrix = poses.last().pose();
-        // Soft tinted bloom halo
-        drawSwordQuad(verts, matrix, w * 1.28F, h * 1.14F, argb(0.44F * data.alpha, haloRgb));
-        // Crisp tinted 4-point sword-star body
-        drawSwordQuad(verts, matrix, w, h, argb(0.92F * data.alpha, bodyRgb));
-        // Bright white inner star-blade spine
-        drawSwordQuad(verts, matrix, w * 0.80F, h * 0.94F, argb(0.94F * data.alpha, 0xFFFFFF));
+        drawSwordQuad(vertices, matrix, width * 1.28F, height * 1.14F, argb(0.44F * data.alpha, haloRgb));
+        drawSwordQuad(vertices, matrix, width, height, argb(0.92F * data.alpha, bodyRgb));
+        drawSwordQuad(vertices, matrix, width * 0.80F, height * 0.94F, argb(0.94F * data.alpha, 0xFFFFFF));
 
         poses.popPose();
     }
 
-    private static void drawDarkAdditivePointer(VertexConsumer verts, PoseStack poses, float radius, PointerData data) {
+    private static void drawDarkAdditivePointer(VertexConsumer vertices, PoseStack poses, float radius, PointerData data) {
         float dirX = Mth.cos(data.angle);
         float dirY = Mth.sin(data.angle);
         float scale = data.striking ? 1.08F : 0.96F;
-        float h = ARROW_HEIGHT * scale;
-        float w = ARROW_WIDTH * scale;
+        float height = ARROW_HEIGHT * scale;
+        float width = ARROW_WIDTH * scale;
 
         poses.pushPose();
         poses.translate(dirX * radius, dirY * radius, 0.0F);
         poses.mulPose(Axis.ZP.rotation(data.angle + Mth.HALF_PI));
 
         Matrix4f matrix = poses.last().pose();
-        // Royal-violet outer aura
-        drawSwordQuad(verts, matrix, w * 1.34F, h * 1.18F, argb(0.56F * data.alpha, DARK_TWIN_HALO_RGB));
-        // Amethyst-lavender rim silhouette
-        drawSwordQuad(verts, matrix, w * 1.04F, h * 1.02F, argb(0.92F * data.alpha, DARK_TWIN_BODY_RGB));
+        drawSwordQuad(vertices, matrix, width * 1.34F, height * 1.18F, argb(0.56F * data.alpha, DARK_TWIN_HALO_RGB));
+        drawSwordQuad(vertices, matrix, width * 1.04F, height * 1.02F, argb(0.92F * data.alpha, DARK_TWIN_BODY_RGB));
 
         poses.popPose();
     }
 
-    private static void drawDarkCorePointer(VertexConsumer verts, PoseStack poses, float radius, PointerData data) {
+    private static void drawDarkCorePointer(VertexConsumer vertices, PoseStack poses, float radius, PointerData data) {
         float dirX = Mth.cos(data.angle);
         float dirY = Mth.sin(data.angle);
         float scale = data.striking ? 1.08F : 0.96F;
-        float h = ARROW_HEIGHT * scale;
-        float w = ARROW_WIDTH * scale;
+        float height = ARROW_HEIGHT * scale;
+        float width = ARROW_WIDTH * scale;
 
         poses.pushPose();
         poses.translate(dirX * radius, dirY * radius, 0.0F);
         poses.mulPose(Axis.ZP.rotation(data.angle + Mth.HALF_PI));
 
         Matrix4f matrix = poses.last().pose();
-        // Deep obsidian-indigo dark sword core stamped cleanly inside the glowing amethyst rim
-        drawSwordQuad(verts, matrix, w * 0.78F, h * 0.90F, argb(0.92F * data.alpha, DARK_TWIN_CORE_RGB));
+        drawSwordQuad(vertices, matrix, width * 0.78F, height * 0.90F, argb(0.92F * data.alpha, DARK_TWIN_CORE_RGB));
 
         poses.popPose();
     }
 
     private static float wrapAngleDiff(float rad) {
-        float d = (rad + Mth.PI) % Mth.TWO_PI;
-        if (d < 0.0F) d += Mth.TWO_PI;
-        return d - Mth.PI;
+        float wrapped = (rad + Mth.PI) % Mth.TWO_PI;
+        if (wrapped < 0.0F) {
+            wrapped += Mth.TWO_PI;
+        }
+        return wrapped - Mth.PI;
     }
 
-    private static void drawSwordQuad(VertexConsumer verts, Matrix4f matrix, float width, float height, int argb) {
-        float hw = width * 0.5F;
-        float hh = height * 0.5F;
-        verts.addVertex(matrix, -hw, hh, 0F).setUv(0F, 1F).setColor(argb);
-        verts.addVertex(matrix, hw, hh, 0F).setUv(SWORD_U_MAX, 1F).setColor(argb);
-        verts.addVertex(matrix, hw, -hh, 0F).setUv(SWORD_U_MAX, 0F).setColor(argb);
-        verts.addVertex(matrix, -hw, -hh, 0F).setUv(0F, 0F).setColor(argb);
+    private static void drawSwordQuad(VertexConsumer vertices, Matrix4f matrix, float width, float height, int argb) {
+        float halfWidth = width * 0.5F;
+        float halfHeight = height * 0.5F;
+        vertices.addVertex(matrix, -halfWidth, halfHeight, 0F).setUv(0F, 1F).setColor(argb);
+        vertices.addVertex(matrix, halfWidth, halfHeight, 0F).setUv(SWORD_U_MAX, 1F).setColor(argb);
+        vertices.addVertex(matrix, halfWidth, -halfHeight, 0F).setUv(SWORD_U_MAX, 0F).setColor(argb);
+        vertices.addVertex(matrix, -halfWidth, -halfHeight, 0F).setUv(0F, 0F).setColor(argb);
     }
 
     private static int argb(float alpha, int rgb) {
         return Math.round(Mth.clamp(alpha, 0F, 1F) * 255) << 24 | (rgb & 0xFFFFFF);
     }
 
-    private static final class TrackedSlot {
+    private static class TrackedSlot {
+
         private final boolean darkTwin;
         private WeakReference<AstralBladeEntity> blade = new WeakReference<>(null);
         private float smoothedVisibility;
@@ -332,8 +333,8 @@ public final class BladeDirectionHud {
         }
 
         private void reset() {
-            blade = new WeakReference<>(null);
-            smoothedVisibility = 0F;
+            this.blade = new WeakReference<>(null);
+            this.smoothedVisibility = 0F;
         }
     }
 

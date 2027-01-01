@@ -1,7 +1,7 @@
 package com.fly.astraladdon.common.registry;
 
-import com.fly.astraladdon.common.lib.BlocksAA;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
+import com.fly.astraladdon.common.lib.BlocksAA;
 import com.fly.astraladdon.common.lib.CreativeTabsAA;
 import com.fly.astraladdon.common.lib.DataComponentsAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
@@ -11,9 +11,7 @@ import com.fly.astraladdon.common.perk.BladeAttunementPerks;
 import com.fly.astraladdon.common.recipe.altar.AltarOutputBlade;
 import net.neoforged.bus.api.IEventBus;
 
-public final class RegistryBootstrap {
-
-    private RegistryBootstrap() {}
+public class RegistryBootstrap {
 
     public static void register(IEventBus modBus) {
         BlocksAA.BLOCKS.register(modBus);

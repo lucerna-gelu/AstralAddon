@@ -8,7 +8,7 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-public final class CreativeTabsAA {
+public class CreativeTabsAA {
 
     public static final DeferredRegister<CreativeModeTab> CREATIVE_TAB_REGISTER =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, AstralAddon.MODID);
@@ -33,6 +33,4 @@ public final class CreativeTabsAA {
                         output.accept(ItemsAA.STARBLESSED_ANKH.toStack());
                     })
                     .build());
-
-    private CreativeTabsAA() {}
 }

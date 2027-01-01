@@ -20,13 +20,9 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Appends understated poetic epigraphs ({@code item.astraladdon.<id>.lore.<n>}) at the bottom of
- * equipment tooltips using one consistent muted-slate italic style across the mod.
- * Automatically discovers and caches lore keys per item from the active language table.
- */
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class EquipmentLoreTooltipHandler {
+public class EquipmentLoreTooltipHandler {
+
     private static final Style LORE_STYLE = Style.EMPTY.withColor(0x858D9E).withItalic(true);
     private static final String[] NONE = new String[0];
     private static final int MAX_LORE_LINES = 8;
@@ -34,9 +30,6 @@ public final class EquipmentLoreTooltipHandler {
     private static final Map<Item, String[]> OVERRIDES = new IdentityHashMap<>();
     private static final Map<Item, String[]> CACHE = new IdentityHashMap<>();
 
-    private EquipmentLoreTooltipHandler() {}
-
-    /** Registers explicit lore translation keys for an item (takes precedence over auto-discovery). */
     public static void register(Item item, String... keys) {
         if (item != null && keys != null) {
             OVERRIDES.put(item, keys.clone());
@@ -75,7 +68,9 @@ public final class EquipmentLoreTooltipHandler {
         List<String> found = new ArrayList<>(3);
         for (int i = 0; i < MAX_LORE_LINES; i++) {
             String key = prefix + i;
-            if (!I18n.exists(key)) break;
+            if (!I18n.exists(key)) {
+                break;
+            }
             found.add(key);
         }
         return found.isEmpty() ? NONE : found.toArray(String[]::new);

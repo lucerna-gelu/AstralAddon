@@ -21,10 +21,14 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.common.Tags;
 
+import javax.annotation.Nullable;
+
 public record RadianceBeamPath(Vec3 origin, Vec3 aim, float age, float limit) {
+
     public static final TagKey<Block> PASSABLE = TagKey.create(Registries.BLOCK, AstralAddon.key("radiance_beam_passable"));
     public static final int CHARGE_TICKS = 20;
     public static final double MAX_RANGE = 72;
+
     private static final int CHANNEL_RAYS = 6;
     private static final double INITIAL_HALF_ANGLE = Math.toRadians(45);
     private static final double ROTATION_PER_TICK = 0.46;
@@ -67,72 +71,13 @@ public record RadianceBeamPath(Vec3 origin, Vec3 aim, float age, float limit) {
         return progress * progress * (3F - 2F * progress);
     }
 
-    private static Vec3 unobstructedOrigin(Player player, Vec3 eye, Vec3 desired) {
-        var collision = trace(player, eye, desired);
-        if (collision.getType() != HitResult.Type.BLOCK) return desired;
-        return eye.add(desired.subtract(eye).normalize().scale(Math.max(0, eye.distanceTo(collision.getLocation()) - 0.10)));
-    }
-
-    public boolean focused() {
-        return age >= CHARGE_TICKS;
-    }
-
-    public int rays() {
-        return focused() ? 1 : CHANNEL_RAYS;
-    }
-
-    public float chargeProgress() {
-        return Mth.clamp(age / CHARGE_TICKS, 0, 1);
-    }
-
     public static double maxRange() {
         return ModConfigAA.radiancePrismBeamMaxRange();
-    }
-
-    public double range() {
-        return maxRange();
-    }
-
-    public Vec3 point(int ray, double progress) {
-        if (focused()) return origin.add(aim.scale(range() * progress));
-        double remaining = 1 - chargeProgress();
-        double halfAngle = INITIAL_HALF_ANGLE * remaining;
-        double phase = age * ROTATION_PER_TICK + ray * Math.TAU / CHANNEL_RAYS;
-        Vec3 sideways = side(aim);
-        Vec3 vertical = sideways.cross(aim);
-        Vec3 outward = sideways.scale(Math.cos(phase)).add(vertical.scale(Math.sin(phase)));
-        Vec3 direction = aim.scale(Math.cos(halfAngle)).add(outward.scale(Math.sin(halfAngle)));
-        return origin.add(direction.scale(range() * progress));
-    }
-
-    private static Vec3 side(Vec3 aim) {
-        double horizontal = Math.hypot(aim.x, aim.z);
-        return horizontal < 1E-12 ? new Vec3(-1, 0, 0) : new Vec3(-aim.z / horizontal, 0, aim.x / horizontal);
     }
 
     public static boolean blocked(Player player, Vec3 from, Vec3 to) {
         return trace(player, from, to).getType() == HitResult.Type.BLOCK;
     }
-
-    public float clippedReach(Player player, int ray) {
-        return traceEnd(player, ray).reach();
-    }
-
-    public RayEnd traceEnd(Player player, int ray) {
-        return traceEnd(player, ray, false);
-    }
-
-    public RayEnd traceEnd(Player player, int ray, boolean piercing) {
-        Vec3 fullEnd = point(ray, limit);
-        if (piercing && focused()) return new RayEnd(limit, fullEnd, null);
-        var collision = trace(player, origin, fullEnd);
-        return collision.getType() == HitResult.Type.BLOCK
-                ? new RayEnd((float) Mth.clamp(origin.distanceTo(collision.getLocation()) / range(), 0, limit),
-                        collision.getLocation(), collision)
-                : new RayEnd(limit, fullEnd, null);
-    }
-
-    public record RayEnd(float reach, Vec3 end, @org.jetbrains.annotations.Nullable BlockHitResult block) {}
 
     public static boolean passesThrough(BlockState state) {
         return state.is(PASSABLE) && !state.is(Tags.Blocks.GLASS_BLOCKS_TINTED);
@@ -141,10 +86,70 @@ public record RadianceBeamPath(Vec3 origin, Vec3 aim, float age, float limit) {
     public static BlockHitResult trace(Player player, Vec3 from, Vec3 to) {
         Level level = player.level();
         return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player) {
+
             @Override
             public VoxelShape getBlockShape(BlockState state, BlockGetter blocks, BlockPos pos) {
                 return passesThrough(state) ? Shapes.empty() : super.getBlockShape(state, blocks, pos);
             }
         });
     }
+
+    public boolean focused() {
+        return this.age >= CHARGE_TICKS;
+    }
+
+    public int rays() {
+        return this.focused() ? 1 : CHANNEL_RAYS;
+    }
+
+    public float chargeProgress() {
+        return Mth.clamp(this.age / CHARGE_TICKS, 0F, 1F);
+    }
+
+    public double range() {
+        return maxRange();
+    }
+
+    public Vec3 point(int ray, double progress) {
+        if (this.focused()) return this.origin.add(this.aim.scale(this.range() * progress));
+        double remaining = 1 - this.chargeProgress();
+        double halfAngle = INITIAL_HALF_ANGLE * remaining;
+        double phase = this.age * ROTATION_PER_TICK + ray * Math.TAU / CHANNEL_RAYS;
+        Vec3 sideways = side(this.aim);
+        Vec3 vertical = sideways.cross(this.aim);
+        Vec3 outward = sideways.scale(Math.cos(phase)).add(vertical.scale(Math.sin(phase)));
+        Vec3 direction = this.aim.scale(Math.cos(halfAngle)).add(outward.scale(Math.sin(halfAngle)));
+        return this.origin.add(direction.scale(this.range() * progress));
+    }
+
+    public float clippedReach(Player player, int ray) {
+        return this.traceEnd(player, ray).reach();
+    }
+
+    public RayEnd traceEnd(Player player, int ray) {
+        return this.traceEnd(player, ray, false);
+    }
+
+    public RayEnd traceEnd(Player player, int ray, boolean piercing) {
+        Vec3 fullEnd = this.point(ray, this.limit);
+        if (piercing && this.focused()) return new RayEnd(this.limit, fullEnd, null);
+        BlockHitResult collision = trace(player, this.origin, fullEnd);
+        return collision.getType() == HitResult.Type.BLOCK
+                ? new RayEnd((float) Mth.clamp(this.origin.distanceTo(collision.getLocation()) / this.range(), 0, this.limit),
+                        collision.getLocation(), collision)
+                : new RayEnd(this.limit, fullEnd, null);
+    }
+
+    private static Vec3 unobstructedOrigin(Player player, Vec3 eye, Vec3 desired) {
+        BlockHitResult collision = trace(player, eye, desired);
+        if (collision.getType() != HitResult.Type.BLOCK) return desired;
+        return eye.add(desired.subtract(eye).normalize().scale(Math.max(0, eye.distanceTo(collision.getLocation()) - 0.10)));
+    }
+
+    private static Vec3 side(Vec3 aim) {
+        double horizontal = Math.hypot(aim.x, aim.z);
+        return horizontal < 1E-12 ? new Vec3(-1, 0, 0) : new Vec3(-aim.z / horizontal, 0, aim.x / horizontal);
+    }
+
+    public record RayEnd(float reach, Vec3 end, @Nullable BlockHitResult block) {}
 }

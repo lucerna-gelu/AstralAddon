@@ -18,26 +18,29 @@ import net.minecraft.world.phys.Vec3;
 import java.util.HashMap;
 import java.util.Map;
 
-final class RadiancePrismImpactEffects {
+class RadiancePrismImpactEffects {
+
     private static final Vec3 UP = new Vec3(0, 1, 0);
     private static final Map<Integer, RadianceTargetMotes> TARGET_MOTES = new HashMap<>();
     private static final double TRAIL_SPACING = 0.24;
     private static final int TRAIL_SAMPLE_LIMIT = 40;
 
-    private RadiancePrismImpactEffects() {}
-
     static void sweep(Player caster, RadianceBeamPath previous, RadianceBeamPath current, long now) {
-        if (previous.focused() != current.focused()) previous = current;
-        var random = caster.getRandom();
+        if (previous.focused() != current.focused()) {
+            previous = current;
+        }
+        RandomSource random = caster.getRandom();
         for (int ray = 0; ray < current.rays(); ray++) {
-            var start = previous.traceEnd(caster, ray);
-            var finish = current.traceEnd(caster, ray);
+            RadianceBeamPath.RayEnd start = previous.traceEnd(caster, ray);
+            RadianceBeamPath.RayEnd finish = current.traceEnd(caster, ray);
             if (start.block() == null && finish.block() == null) continue;
             Vec3 from = start.end();
             Vec3 to = finish.end();
             double distance = from.distanceTo(to);
             if (distance < TRAIL_SPACING * 0.5) {
-                if (finish.block() != null && (now + ray) % 2 == 0) spark(finish.block(), current.focused(), random);
+                if (finish.block() != null && (now + ray) % 2 == 0) {
+                    spark(finish.block(), current.focused(), random);
+                }
                 continue;
             }
             Vec3 normal = sharedNormal(start.block(), finish.block());
@@ -49,20 +52,39 @@ final class RadiancePrismImpactEffects {
                 if (step == samples) {
                     hit = finish.block();
                 } else if (normal != null) {
-                    // Space the samples along the surface instead of bunching them by aim angle.
+                    // Space samples along the surface instead of bunching them by aim angle.
                     Vec3 at = from.lerp(to, progress);
                     hit = RadianceBeamPath.trace(caster, at.add(normal.scale(0.13)), at.subtract(normal.scale(0.13)));
                 } else {
                     hit = interpolate(previous, current, progress).traceEnd(caster, ray).block();
                 }
-                if (hit != null && hit.getType() == HitResult.Type.BLOCK) spark(hit, current.focused(), random);
+                if (hit != null && hit.getType() == HitResult.Type.BLOCK) {
+                    spark(hit, current.focused(), random);
+                }
             }
         }
     }
 
+    static void updateTargets(ClientLevel level, Map<Integer, Boolean> contacts, long now) {
+        for (Map.Entry<Integer, Boolean> entry : contacts.entrySet()) {
+            if (!(level.getEntity(entry.getKey()) instanceof LivingEntity target) || !target.isAlive()) continue;
+            RadianceTargetMotes motes = TARGET_MOTES.get(entry.getKey());
+            if (motes == null || !motes.tracks(target)) {
+                motes = new RadianceTargetMotes(target, now);
+                TARGET_MOTES.put(entry.getKey(), motes);
+            }
+            motes.refresh(entry.getValue(), now);
+        }
+        TARGET_MOTES.values().removeIf(motes -> motes.expired(now));
+    }
+
+    static void clearTargets() {
+        TARGET_MOTES.clear();
+    }
+
     private static Vec3 sharedNormal(BlockHitResult from, BlockHitResult to) {
         if (from == null || to == null || from.getDirection() != to.getDirection()) return null;
-        var normal = Vec3.atLowerCornerOf(from.getDirection().getNormal());
+        Vec3 normal = Vec3.atLowerCornerOf(from.getDirection().getNormal());
         return Math.abs(to.getLocation().subtract(from.getLocation()).dot(normal)) < 0.035 ? normal : null;
     }
 
@@ -89,22 +111,5 @@ final class RadiancePrismImpactEffects {
                 .setAlpha(0.92F).alpha(FXAlphaFunction.FADE_OUT).color(FXColorFunction.WHITE)
                 .motion((fx, motion) -> fx.getAge() < pinnedTicks ? new Vector3() : drift.copy())
                 .setMaxAge(pinnedTicks + 13 + random.nextInt(8));
-    }
-
-    static void updateTargets(ClientLevel level, Map<Integer, Boolean> contacts, long now) {
-        for (var entry : contacts.entrySet()) {
-            if (!(level.getEntity(entry.getKey()) instanceof LivingEntity target) || !target.isAlive()) continue;
-            var motes = TARGET_MOTES.get(entry.getKey());
-            if (motes == null || !motes.tracks(target)) {
-                motes = new RadianceTargetMotes(target, now);
-                TARGET_MOTES.put(entry.getKey(), motes);
-            }
-            motes.refresh(entry.getValue(), now);
-        }
-        TARGET_MOTES.values().removeIf(motes -> motes.expired(now));
-    }
-
-    static void clearTargets() {
-        TARGET_MOTES.clear();
     }
 }

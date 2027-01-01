@@ -2,16 +2,20 @@ package com.fly.astraladdon.client.effect;
 
 import com.fly.astraladdon.common.attunement.BladeAttunement;
 import hellfirepvp.astralsorcery.client.effect.EffectHelper;
+import hellfirepvp.astralsorcery.client.effect.EffectTemplate;
 import hellfirepvp.astralsorcery.client.effect.function.FXAlphaFunction;
 import hellfirepvp.astralsorcery.client.effect.function.FXColorFunction;
+import hellfirepvp.astralsorcery.client.effect.vfx.VFXFacingParticle;
 import hellfirepvp.astralsorcery.client.lib.EffectTemplatesAS;
 import hellfirepvp.astralsorcery.client.util.ColorExtractUtil;
+import hellfirepvp.astralsorcery.common.util.data.ColorWrapper;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
@@ -19,14 +23,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public final class BladeHighlightEffects {
+public class BladeHighlightEffects {
+
     private static final Map<Integer, Long> NEXT_LUCERNA_MOTE = new HashMap<>();
     private static final Map<Integer, BladeStarEffect> TARGET_STARS = new HashMap<>();
     private static final Map<Integer, Long> TREASURE_EXPIRY = new HashMap<>();
+
     private static ClientLevel level;
     private static long lucernaExpiry;
-
-    private BladeHighlightEffects() {}
 
     public static void setLucernaTargets(ClientLevel current, List<Integer> ids) {
         useLevel(current);
@@ -40,18 +44,12 @@ public final class BladeHighlightEffects {
 
     public static void markTarget(ClientLevel current, int id, Vec3 origin, boolean lucerna) {
         useLevel(current);
-        var star = TARGET_STARS.get(id);
+        BladeStarEffect star = TARGET_STARS.get(id);
         if (star == null || star.isRemoved() || star.isRemovalRequested()) {
             TARGET_STARS.put(id, BladeStarEffect.spawnTarget(current, id, origin, lucerna));
         } else {
             star.refreshLock(lucerna);
         }
-    }
-
-    static void markTreasure(ClientLevel current, int id, Vec3 origin) {
-        useLevel(current);
-        TREASURE_EXPIRY.put(id, current.getGameTime() + 160);
-        BladeStarEffect.spawnTreasure(current, id, origin);
     }
 
     public static void tick(ClientLevel current) {
@@ -65,7 +63,7 @@ public final class BladeHighlightEffects {
         if (now >= lucernaExpiry) {
             NEXT_LUCERNA_MOTE.clear();
         }
-        for (var entry : NEXT_LUCERNA_MOTE.entrySet()) {
+        for (Map.Entry<Integer, Long> entry : NEXT_LUCERNA_MOTE.entrySet()) {
             if (now >= entry.getValue() && current.getEntity(entry.getKey()) instanceof LivingEntity living && living.isAlive()) {
                 spawnLucernaMote(current, living, random);
                 entry.setValue(now + 9 + random.nextInt(6));
@@ -81,12 +79,22 @@ public final class BladeHighlightEffects {
         }
     }
 
+    public static void clear() {
+        useLevel(null);
+    }
+
+    static void markTreasure(ClientLevel current, int id, Vec3 origin) {
+        useLevel(current);
+        TREASURE_EXPIRY.put(id, current.getGameTime() + 160);
+        BladeStarEffect.spawnTreasure(current, id, origin);
+    }
+
     private static void spawnLucernaMote(ClientLevel current, LivingEntity target, RandomSource random) {
-        var bounds = target.getBoundingBox();
+        AABB bounds = target.getBoundingBox();
         Vec3 offset = new Vec3((random.nextDouble() - 0.5) * (bounds.getXsize() + 0.50),
                 (random.nextDouble() - 0.5) * bounds.getYsize() * 0.72,
                 (random.nextDouble() - 0.5) * (bounds.getZsize() + 0.50));
-        var mote = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE_DEPTH)
+        VFXFacingParticle mote = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE_DEPTH)
                 .spawn(new Vector3(bounds.getCenter().add(offset)))
                 .color(FXColorFunction.constant(BladeEffects.color(BladeAttunement.LUCERNA)))
                 .setAlpha(0.9F)
@@ -103,28 +111,26 @@ public final class BladeHighlightEffects {
     }
 
     private static void spawnTreasureMote(ItemEntity item, RandomSource random) {
-        var color = ColorExtractUtil.getColor(item.getItem()).orElseGet(() -> BladeEffects.color(BladeAttunement.MINERALIS));
+        ColorWrapper color = ColorExtractUtil.getColor(item.getItem())
+                .orElseGet(() -> BladeEffects.color(BladeAttunement.MINERALIS));
         Vector3 position = new Vector3(item.getBoundingBox().getCenter()).add(
                 (random.nextDouble() - 0.5) * 0.42, random.nextDouble() * 0.17,
                 (random.nextDouble() - 0.5) * 0.42);
         Vector3 rise = Vector3.y(0.0007 + random.nextDouble() * 0.0004);
         float size = 0.20F + random.nextFloat() * 0.13F;
         int lifetime = 22 + random.nextInt(10);
-        var particles = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
-        var halo = particles.spawn(position)
+        EffectHelper.Builder<EffectTemplate<VFXFacingParticle>, VFXFacingParticle> particles =
+                EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
+        VFXFacingParticle halo = particles.spawn(position)
                 .color(FXColorFunction.constant(color))
                 .setScale(size)
                 .alpha(FXAlphaFunction.FADE_OUT);
         halo.setGravity(rise).setMaxAge(lifetime);
-        var core = particles.spawn(position.copy())
+        VFXFacingParticle core = particles.spawn(position.copy())
                 .color(FXColorFunction.WHITE)
                 .setScale(size * 0.3F)
                 .alpha(FXAlphaFunction.FADE_OUT);
         core.setGravity(rise).setMaxAge(lifetime);
-    }
-
-    public static void clear() {
-        useLevel(null);
     }
 
     private static void useLevel(ClientLevel current) {

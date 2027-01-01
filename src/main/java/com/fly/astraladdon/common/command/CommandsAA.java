@@ -1,17 +1,17 @@
 package com.fly.astraladdon.common.command;
 
 import com.fly.astraladdon.AstralAddon;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
-public final class CommandsAA {
-
-    private CommandsAA() {}
+public class CommandsAA {
 
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        var root = Commands.literal(AstralAddon.MODID);
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(AstralAddon.MODID);
 
-        var blade = Commands.literal("blade")
+        LiteralArgumentBuilder<CommandSourceStack> blade = Commands.literal("blade")
                 .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS));
         CommandBlade.register(blade);
         root.then(blade);

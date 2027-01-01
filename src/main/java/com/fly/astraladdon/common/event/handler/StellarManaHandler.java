@@ -21,8 +21,8 @@ import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -30,14 +30,11 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
-public final class StellarManaHandler {
+public class StellarManaHandler {
+
     private static final int RECOVERY_INTERVAL = 5;
     private static final int QUIET_FADE_COOLDOWN_TICKS = 8;
     private static final int GLIMMER_FULL_COOLDOWN_TICKS = 60;
-    private static final double GLIMMER_NIGHT_RECOVERY = 0.75;
-    private static final double GLIMMER_BASE_RECOVERY = 0.25;
-    private static final double STAR_NIGHT_RECOVERY = GLIMMER_NIGHT_RECOVERY / StellarMana.MANA_PER_STAR;
-    private static final double STAR_BASE_RECOVERY = GLIMMER_BASE_RECOVERY / StellarMana.MANA_PER_STAR;
     private static final CooldownTracker QUIET_FADE_COOLDOWN = new CooldownTracker();
     private static final Set<UUID> GLIMMER_ARMED_FOR_FULL = new HashSet<>();
     private static final CooldownTracker GLIMMER_FULL_COOLDOWN = new CooldownTracker();
@@ -48,24 +45,18 @@ public final class StellarManaHandler {
         registerChannelingCheck(RainySeasonCombat::isRaining);
     }
 
-    private StellarManaHandler() {}
-
-    /** Registers a predicate that suppresses passive Glimmer recovery while a player is actively channeling. */
     public static void registerChannelingCheck(Predicate<ServerPlayer> predicate) {
-        if (predicate != null) CHANNELING_CHECKS.add(predicate);
-    }
-
-    private static boolean isChanneling(ServerPlayer player) {
-        for (Predicate<ServerPlayer> check : CHANNELING_CHECKS) {
-            if (check.test(player)) return true;
+        if (predicate != null) {
+            CHANNELING_CHECKS.add(predicate);
         }
-        return false;
     }
 
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !player.isAlive()
-                || player.tickCount % RECOVERY_INTERVAL != 0 || !StellarMana.isUnlocked(player)) return;
-        var state = currentState(player);
+                || player.tickCount % RECOVERY_INTERVAL != 0 || !StellarMana.isUnlocked(player)) {
+            return;
+        }
+        StellarMana state = currentState(player);
         ServerLevel level = player.serverLevel();
         long now = level.getGameTime();
         boolean channelingWeapon = isChanneling(player);
@@ -74,7 +65,7 @@ public final class StellarManaHandler {
         if (!recoverGlimmer && !recoverStars) return;
         boolean underStars = level.dimensionType().hasSkyLight() && level.isNight()
                 && level.canSeeSky(BlockPos.containing(player.getEyePosition())) && !level.isRainingAt(player.blockPosition());
-        var updated = state;
+        StellarMana updated = state;
         double baseRecovery = ModConfigAA.glimmerBaseRecoveryPerPulse();
         double nightRecovery = ModConfigAA.glimmerNightRecoveryPerPulse();
         double glimmerGain = underStars ? nightRecovery : baseRecovery;
@@ -94,12 +85,12 @@ public final class StellarManaHandler {
     }
 
     public static StellarMana currentState(ServerPlayer player) {
-        var state = player.getData(AttachmentsAA.STELLAR_MANA);
+        StellarMana state = player.getData(AttachmentsAA.STELLAR_MANA);
         if (state.capacityOverridden()) return state;
         int starCapacity = StellarManaPerks.starCapacity(player);
         int capacity = starCapacity * StellarMana.MANA_PER_STAR;
         if (capacity == state.capacity() && starCapacity == state.starCapacity()) return state;
-        var updated = state.withCapacities(capacity, starCapacity, false);
+        StellarMana updated = state.withCapacities(capacity, starCapacity, false);
         player.setData(AttachmentsAA.STELLAR_MANA, updated);
         return updated;
     }
@@ -112,11 +103,6 @@ public final class StellarManaHandler {
         return amount <= 0 || CreativeEquipmentRules.bypassesCosts(player) || equipmentBalance(player).stars() >= amount;
     }
 
-    private static StellarMana equipmentBalance(Player player) {
-        return player instanceof ServerPlayer serverPlayer ? currentState(serverPlayer)
-                : player.getExistingData(AttachmentsAA.STELLAR_MANA).orElse(StellarMana.INITIAL);
-    }
-
     public static boolean spend(ServerPlayer player, int amount, @Nullable StellarManaSpendEffect.Style style) {
         return spend(player, (double) amount, true, style);
     }
@@ -127,11 +113,11 @@ public final class StellarManaHandler {
 
     public static boolean spend(ServerPlayer player, double amount, boolean delayRecovery,
                                 @Nullable StellarManaSpendEffect.Style style) {
-        if (!Double.isFinite(amount) || amount < 0) return false;
+        if (!Double.isFinite(amount) || amount < 0.0) return false;
         if (CreativeEquipmentRules.bypassesCosts(player)) return true;
         if (!StellarMana.isUnlocked(player)) return false;
-        if (amount == 0) return true;
-        var state = currentState(player);
+        if (amount == 0.0) return true;
+        StellarMana state = currentState(player);
         if (state.mana() + 1.0E-6 < amount) return false;
         applySpend(player, state, Math.min(state.mana(), amount), delayRecovery, style);
         return true;
@@ -142,14 +128,14 @@ public final class StellarManaHandler {
         if (CreativeEquipmentRules.bypassesCosts(player)) return true;
         if (!StellarMana.isUnlocked(player)) return false;
         if (amount == 0) return true;
-        var state = currentState(player);
+        StellarMana state = currentState(player);
         if (state.stars() < amount) return false;
         applyStarSpend(player, state, amount, true, style);
         return true;
     }
 
     public static boolean spendForShieldCharge(ServerPlayer player, float amount) {
-        // Passive charging uses the current recovery timer, so it cannot keep pushing recovery back.
+        // Passive charging leaves the recovery timer untouched so it cannot stall regeneration.
         return spend(player, amount, false, StellarManaSpendEffect.Style.QUIET_FADE);
     }
 
@@ -158,28 +144,32 @@ public final class StellarManaHandler {
     }
 
     public static boolean spendForShellGuard(ServerPlayer player, double amount) {
-        var style = amount >= 0.95 ? StellarManaSpendEffect.Style.STREAM_SIPHON : StellarManaSpendEffect.Style.QUIET_FADE;
+        StellarManaSpendEffect.Style style = amount >= 0.95
+                ? StellarManaSpendEffect.Style.STREAM_SIPHON
+                : StellarManaSpendEffect.Style.QUIET_FADE;
         return spend(player, amount, false, style);
     }
 
     public static double spendUpTo(ServerPlayer player, double limit, @Nullable StellarManaSpendEffect.Style style) {
-        if (limit <= 0) return 0;
+        if (limit <= 0.0) return 0.0;
         if (CreativeEquipmentRules.bypassesCosts(player)) return limit;
-        if (!StellarMana.isUnlocked(player)) return 0;
-        var state = currentState(player);
+        if (!StellarMana.isUnlocked(player)) return 0.0;
+        StellarMana state = currentState(player);
         double amount = Math.min(state.mana(), limit);
-        if (amount > 0) applySpend(player, state, amount, true, style);
+        if (amount > 0.0) {
+            applySpend(player, state, amount, true, style);
+        }
         return amount;
     }
 
     public static double restoreGlimmer(ServerPlayer player, double amount) {
-        if (!(amount > 0) || !StellarMana.isUnlocked(player)) return 0;
-        var state = currentState(player);
-        if (state.mana() + 1.0E-6 >= state.capacity()) return 0;
+        if (!(amount > 0.0) || !StellarMana.isUnlocked(player)) return 0.0;
+        StellarMana state = currentState(player);
+        if (state.mana() + 1.0E-6 >= state.capacity()) return 0.0;
         double next = Math.min(state.capacity(), state.mana() + amount);
         double gained = next - state.mana();
-        if (gained <= 1.0E-6) return 0;
-        var updated = state.withManaInCurrentOrder(next);
+        if (gained <= 1.0E-6) return 0.0;
+        StellarMana updated = state.withManaInCurrentOrder(next);
         player.setData(AttachmentsAA.STELLAR_MANA, updated);
         tryNotifyGlimmerFull(player, state.mana(), next, updated.capacity());
         new StellarManaSpendEffect(StellarManaSpendEffect.Style.GLIMMER_RETURN,
@@ -188,13 +178,13 @@ public final class StellarManaHandler {
     }
 
     public static double restoreStars(ServerPlayer player, double amount) {
-        if (!(amount > 0) || !StellarMana.isUnlocked(player)) return 0;
-        var state = currentState(player);
-        if (state.stars() + 1.0E-6 >= state.starCapacity()) return 0;
+        if (!(amount > 0.0) || !StellarMana.isUnlocked(player)) return 0.0;
+        StellarMana state = currentState(player);
+        if (state.stars() + 1.0E-6 >= state.starCapacity()) return 0.0;
         double next = Math.min(state.starCapacity(), state.stars() + amount);
         double gained = next - state.stars();
-        if (gained <= 1.0E-6) return 0;
-        var updated = state.withStarsInCurrentOrder(next);
+        if (gained <= 1.0E-6) return 0.0;
+        StellarMana updated = state.withStarsInCurrentOrder(next);
         player.setData(AttachmentsAA.STELLAR_MANA, updated);
         if (Mth.floor(next) > Mth.floor(state.stars())) {
             SoundsAA.playPersonal(player, SoundsAA.STELLAR_MANA_STAR_RESTORE, SoundSource.PLAYERS, 0.45F, 1.0F);
@@ -204,11 +194,52 @@ public final class StellarManaHandler {
         return gained;
     }
 
+    public static void onDamageTaken(LivingDamageEvent.Pre event) {
+        if (event.getEntity() instanceof ServerPlayer player && event.getNewDamage() > 0F
+                && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            delayRecovery(player);
+        }
+    }
+
+    public static void onDamageDealt(LivingDamageEvent.Post event) {
+        if (event.getNewDamage() > 0F && event.getSource().getEntity() instanceof ServerPlayer player) {
+            delayRecovery(player);
+        }
+    }
+
+    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        UUID id = event.getEntity().getUUID();
+        QUIET_FADE_COOLDOWN.remove(id);
+        GLIMMER_ARMED_FOR_FULL.remove(id);
+        GLIMMER_FULL_COOLDOWN.remove(id);
+    }
+
+    public static void onServerStopping(ServerStoppingEvent event) {
+        QUIET_FADE_COOLDOWN.clear();
+        GLIMMER_ARMED_FOR_FULL.clear();
+        GLIMMER_FULL_COOLDOWN.clear();
+    }
+
+    private static boolean isChanneling(ServerPlayer player) {
+        for (Predicate<ServerPlayer> check : CHANNELING_CHECKS) {
+            if (check.test(player)) return true;
+        }
+        return false;
+    }
+
+    private static StellarMana equipmentBalance(Player player) {
+        return player instanceof ServerPlayer serverPlayer
+                ? currentState(serverPlayer)
+                : player.getExistingData(AttachmentsAA.STELLAR_MANA).orElse(StellarMana.INITIAL);
+    }
+
     private static void applySpend(ServerPlayer player, StellarMana state, double amount,
-                                   boolean delayRecovery, StellarManaSpendEffect.Style style) {
+                                   boolean delayRecovery, @Nullable StellarManaSpendEffect.Style style) {
         double remaining = state.mana() - amount;
-        var spent = state.withMana(remaining, player.getRandom());
-        if (delayRecovery) spent = spent.delayRecovery(player.level().getGameTime());
+        StellarMana spent = state.withMana(remaining, player.getRandom());
+        if (delayRecovery) {
+            spent = spent.delayRecovery(player.level().getGameTime());
+        }
         player.setData(AttachmentsAA.STELLAR_MANA, spent);
         double armThreshold = spent.capacity() - Math.max(12.0, spent.capacity() * 0.15);
         if (spent.mana() <= armThreshold) {
@@ -226,10 +257,12 @@ public final class StellarManaHandler {
     }
 
     private static void applyStarSpend(ServerPlayer player, StellarMana state, double amount,
-                                       boolean delayRecovery, StellarManaSpendEffect.Style style) {
+                                       boolean delayRecovery, @Nullable StellarManaSpendEffect.Style style) {
         double remaining = state.stars() - amount;
-        var spent = state.withStars(remaining, player.getRandom());
-        if (delayRecovery) spent = spent.delayStarsRecovery(player.level().getGameTime());
+        StellarMana spent = state.withStars(remaining, player.getRandom());
+        if (delayRecovery) {
+            spent = spent.delayStarsRecovery(player.level().getGameTime());
+        }
         player.setData(AttachmentsAA.STELLAR_MANA, spent);
         if (style != null && style != StellarManaSpendEffect.Style.QUIET_FADE) {
             new StellarManaSpendEffect(style, state.stars(), spent.stars(), spent.starCapacity(), spent.skyOrderSeed())
@@ -237,27 +270,14 @@ public final class StellarManaHandler {
         }
     }
 
-    public static void onDamageTaken(LivingDamageEvent.Pre event) {
-        if (event.getEntity() instanceof ServerPlayer player && event.getNewDamage() > 0
-                && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            delayRecovery(player);
-        }
-    }
-
-    public static void onDamageDealt(LivingDamageEvent.Post event) {
-        if (event.getNewDamage() > 0 && event.getSource().getEntity() instanceof ServerPlayer player) {
-            delayRecovery(player);
-        }
-    }
-
     private static void delayRecovery(ServerPlayer player) {
         if (!StellarMana.isUnlocked(player)) return;
         long now = player.level().getGameTime();
         long target = now + ModConfigAA.manaRecoveryDelayTicks();
-        var raw = player.getData(AttachmentsAA.STELLAR_MANA);
+        StellarMana raw = player.getData(AttachmentsAA.STELLAR_MANA);
         if (raw.recoverAfter() >= target && raw.starsRecoverAfter() >= target) return;
-        var state = currentState(player);
-        var updated = state;
+        StellarMana state = currentState(player);
+        StellarMana updated = state;
         if (updated.mana() < updated.capacity()) {
             updated = updated.delayRecovery(now);
         }
@@ -273,20 +293,9 @@ public final class StellarManaHandler {
         if (before + 1.0E-6 >= capacity || after + 1.0E-6 < capacity) return;
         UUID id = player.getUUID();
         if (!GLIMMER_ARMED_FOR_FULL.remove(id)) return;
-        if (!GLIMMER_FULL_COOLDOWN.tryAcquire(id, player.serverLevel().getGameTime(), GLIMMER_FULL_COOLDOWN_TICKS)) return;
+        if (!GLIMMER_FULL_COOLDOWN.tryAcquire(id, player.serverLevel().getGameTime(), GLIMMER_FULL_COOLDOWN_TICKS)) {
+            return;
+        }
         SoundsAA.playPersonal(player, SoundsAA.STELLAR_MANA_GLIMMER_FULL, SoundSource.PLAYERS, 0.35F, 1.0F);
-    }
-
-    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        UUID id = event.getEntity().getUUID();
-        QUIET_FADE_COOLDOWN.remove(id);
-        GLIMMER_ARMED_FOR_FULL.remove(id);
-        GLIMMER_FULL_COOLDOWN.remove(id);
-    }
-
-    public static void onServerStopping(ServerStoppingEvent event) {
-        QUIET_FADE_COOLDOWN.clear();
-        GLIMMER_ARMED_FOR_FULL.clear();
-        GLIMMER_FULL_COOLDOWN.clear();
     }
 }

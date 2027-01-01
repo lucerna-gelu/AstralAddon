@@ -13,6 +13,7 @@ import net.neoforged.api.distmarker.OnlyIn;
 
 public record CelestialMantleGuard(int playerId, Vec3 direction, float healthWithoutGuard, float prevented)
         implements VisualEffectTypes.Effect {
+
     private static final StreamCodec<RegistryFriendlyByteBuf, CelestialMantleGuard> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, CelestialMantleGuard::playerId,
             StarShieldImpact.DIRECTION, CelestialMantleGuard::direction,
@@ -22,8 +23,8 @@ public record CelestialMantleGuard(int playerId, Vec3 direction, float healthWit
     public static final VisualEffectTypes.EffectType<CelestialMantleGuard> TYPE =
             new VisualEffectTypes.EffectType<>(AstralAddon.key("celestial_mantle_guard"), STREAM_CODEC);
 
-    @OnlyIn(Dist.CLIENT)
     @Override
+    @OnlyIn(Dist.CLIENT)
     public void playEffect(RandomSource random) {
         CelestialMantleEffects.guard(this, random);
     }

@@ -1,6 +1,8 @@
 package com.fly.astraladdon.client;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.effect.AstralShellEffects;
+import com.fly.astraladdon.client.effect.AstralVeilEffects;
 import com.fly.astraladdon.client.effect.BladeAfterimages;
 import com.fly.astraladdon.client.effect.BladeClientMarks;
 import com.fly.astraladdon.client.effect.BladeEffects;
@@ -8,6 +10,8 @@ import com.fly.astraladdon.client.effect.BladeHighlightEffects;
 import com.fly.astraladdon.client.effect.BladeStarEffect;
 import com.fly.astraladdon.client.effect.BladeStrikeTrail;
 import com.fly.astraladdon.client.effect.BottledStarsWave;
+import com.fly.astraladdon.client.effect.ClientEffectChannel;
+import com.fly.astraladdon.client.effect.ClientEffectRegistry;
 import com.fly.astraladdon.client.effect.DeathConstellationEffects;
 import com.fly.astraladdon.client.effect.DimmedStarCeremonyEffects;
 import com.fly.astraladdon.client.effect.DroppedEquipmentEffects;
@@ -20,6 +24,7 @@ import com.fly.astraladdon.client.effect.RainySeasonEffects;
 import com.fly.astraladdon.client.effect.SpectralPlayerLayer;
 import com.fly.astraladdon.client.effect.StarShieldEffects;
 import com.fly.astraladdon.client.effect.StarShieldOrbit;
+import com.fly.astraladdon.client.effect.StarblessedAnkhEffects;
 import com.fly.astraladdon.client.effect.StarlightArrowTrail;
 import com.fly.astraladdon.client.effect.WhereStarsReturnEffects;
 import com.fly.astraladdon.client.event.handler.BladeInputHandler;
@@ -33,14 +38,15 @@ import com.fly.astraladdon.client.gui.SpectralScreenOverlay;
 import com.fly.astraladdon.client.gui.StellarManaHud;
 import com.fly.astraladdon.client.gui.StellarShieldHud;
 import com.fly.astraladdon.client.lib.CustomModelsAA;
+import com.fly.astraladdon.client.lib.RenderTypesAA;
 import com.fly.astraladdon.client.render.AstralShellGlint;
 import com.fly.astraladdon.client.render.DimmedStarEntityRenderer;
 import com.fly.astraladdon.client.render.DivineWhisperText;
-import com.fly.astraladdon.client.render.DroppedEquipmentRenderer;
 import com.fly.astraladdon.client.render.EntityTexturePalette;
 import com.fly.astraladdon.client.render.LibraItemRenderer;
 import com.fly.astraladdon.client.render.RadiancePrismHandAnimation;
 import com.fly.astraladdon.client.render.RainySeasonItemRenderer;
+import com.fly.astraladdon.client.render.SovereignCrownRenderer;
 import com.fly.astraladdon.client.render.StarfieldTooltipText;
 import com.fly.astraladdon.client.render.StellarManaSky;
 import com.fly.astraladdon.client.render.entity.AstralBladeRenderer;
@@ -63,8 +69,10 @@ import com.fly.astraladdon.common.network.GuidingStarFeedbackPacket;
 import com.fly.astraladdon.common.util.tooltip.BladeAttunementsTooltip;
 import hellfirepvp.astralsorcery.client.lib.EffectTemplatesAS;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.core.Direction;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.sounds.SoundSource;
@@ -92,9 +100,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import java.io.IOException;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class ClientProxy {
-
-    private ClientProxy() {}
+public class ClientProxy {
 
     @SubscribeEvent
     public static void registerKeyMappings(RegisterKeyMappingsEvent event) {
@@ -108,7 +114,8 @@ public final class ClientProxy {
                     packet -> {
                         SoundSource[] values = SoundSource.values();
                         SoundSource source = (packet.sourceOrdinal() >= 0 && packet.sourceOrdinal() < values.length)
-                                ? values[packet.sourceOrdinal()] : SoundSource.PLAYERS;
+                                ? values[packet.sourceOrdinal()]
+                                : SoundSource.PLAYERS;
                         if (packet.personal()) {
                             ClientSoundsAA.playNetworkPersonal(packet.soundId(), source, packet.pitch());
                         } else {
@@ -138,12 +145,13 @@ public final class ClientProxy {
                         }
                     },
                     () -> {
-                        var lvl = Minecraft.getInstance().level;
+                        ClientLevel lvl = Minecraft.getInstance().level;
                         return lvl != null ? lvl.getGameTime() : -1L;
                     });
             AstralShellHandler.setClientPlayerResolver((level, id) ->
                     Minecraft.getInstance().isSameThread() ? level.getPlayerByUUID(id) : null);
             NeoForge.EVENT_BUS.addListener(ClientProxy::onClientLogout);
+            registerEffectChannels();
             EffectTemplatesAS.ALL_EFFECT_TEMPLATES.add(BladeStarEffect.TREASURE);
             EffectTemplatesAS.ALL_EFFECT_TEMPLATES.add(BladeStarEffect.LUCERNA);
             EffectTemplatesAS.ALL_EFFECT_TEMPLATES.add(BottledStarsWave.TEMPLATE);
@@ -161,59 +169,9 @@ public final class ClientProxy {
         });
     }
 
-    private static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event) {
-        LucernaLight.clear();
-        RainySeasonEffects.clear();
-        RadiancePrismEffects.clear();
-        BladeEffects.clear();
-        BladeHighlightEffects.clear();
-        BladeClientMarks.useLevel(null);
-        BladeAfterimages.tick(null);
-        BladeStrikeTrail.clear();
-        BladeDirectionHud.clear();
-        BladeInputHandler.clear();
-        NightHunterCrownInputHandler.clear();
-        StarShieldEffects.clear();
-        StarlightArrowTrail.clear();
-        StellarManaSky.clear();
-        StellarManaHud.clear();
-        StellarShieldHud.clear();
-        DroppedEquipmentEffects.clear();
-        WhereStarsReturnEffects.clear();
-        LibraEffects.clear();
-        LibraInputHandler.clear();
-        GuidingStarEffects.clear();
-        GuidingStarHud.clear();
-        DimmedStarCeremonyEffects.clear();
-        DeathConstellationEffects.clear();
-        ClientSoundsAA.clear();
-        Sovereign.clearClient();
-    }
-
-    private static void registerItemProperties() {
-        ItemProperties.register(ItemsAA.BOTTLED_STARS.get(), BottledStarsItem.STARS_PROPERTY,
-                (stack, level, entity, seed) -> {
-                    if (BottledStarsItem.isTomeIcon(stack)) {
-                        return BottledStarsItem.PREVIEW_STARS / (float) BottledStarsItem.MAX_VISIBLE_STARS;
-                    }
-                    if (!(entity instanceof Player player)) {
-                        // The dropped item renderer supplies the item's entity ID as its model seed.
-                        return level != null && level.getEntity(seed) instanceof ItemEntity drop && drop.getItem() == stack
-                                ? BottledStarsItem.PREVIEW_STARS / (float) BottledStarsItem.MAX_VISIBLE_STARS : 0F;
-                    }
-                    if (!StellarMana.canUseEquipment(player)) return 0F;
-                    var mana = player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA);
-                    if (mana == null) return 0F;
-                    int count = Math.min(BottledStarsItem.MAX_VISIBLE_STARS, Mth.floor(mana.stars()));
-                    return count / (float) BottledStarsItem.MAX_VISIBLE_STARS;
-                });
-        ItemProperties.register(ItemsAA.GUIDING_STAR.get(), GuidingStarItem.STAGE_PROPERTY,
-                (stack, level, entity, seed) -> (float) GuidingStarItem.getStage(stack));
-    }
-
     @SubscribeEvent
     public static void addSpectralLayer(EntityRenderersEvent.AddLayers event) {
-        for (var skin : event.getSkins()) {
+        for (PlayerSkin.Model skin : event.getSkins()) {
             if (event.getSkin(skin) instanceof PlayerRenderer renderer) {
                 renderer.addLayer(new SpectralPlayerLayer(renderer));
             }
@@ -258,18 +216,13 @@ public final class ClientProxy {
 
     @SubscribeEvent
     public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
+        RenderTypesAA.registerBuffers(event);
         AstralBladeRenderer.registerRenderBuffers(event);
-        BottledStarRenderer.registerRenderBuffers(event);
-        RainySeasonStarRenderer.registerRenderBuffers(event);
         StarlightArrowRenderer.registerRenderBuffers(event);
         AstralShellGlint.registerRenderBuffers(event);
-        DroppedEquipmentRenderer.registerBuffers(event);
-        WhereStarsReturnEffects.registerBuffers(event);
         LibraItemRenderer.registerRenderBuffers(event);
-        LibraEffects.registerBuffers(event);
         GuidingStarEffects.registerRenderBuffers(event);
         DimmedStarEntityRenderer.registerBuffers(event);
-        DimmedStarCeremonyEffects.registerBuffers(event);
     }
 
     @SubscribeEvent
@@ -277,5 +230,70 @@ public final class ClientProxy {
         StarfieldTooltipText.registerShader(event);
         DivineWhisperText.registerShader(event);
         GuidingStarHud.registerShader(event);
+    }
+
+    private static void registerEffectChannels() {
+        ClientEffectRegistry.install();
+        ClientEffectRegistry.register(ClientEffectChannel.of(AstralShellEffects::tick, null, null));
+        ClientEffectRegistry.register(ClientEffectChannel.of(AstralVeilEffects::tick, null, null));
+        ClientEffectRegistry.register(ClientEffectChannel.of(StarShieldEffects::tick, null, StarShieldEffects::clear));
+        ClientEffectRegistry.register(ClientEffectChannel.of(StarblessedAnkhEffects::tick, null, null));
+        ClientEffectRegistry.register(ClientEffectChannel.of(null, BladeAfterimages::render, () -> BladeAfterimages.tick(null)));
+        ClientEffectRegistry.register(ClientEffectChannel.of(null, BladeStrikeTrail::render, BladeStrikeTrail::clear));
+        ClientEffectRegistry.register(ClientEffectChannel.of(null, SovereignCrownRenderer::render, null));
+        ClientEffectRegistry.register(ClientEffectChannel.of(
+                DimmedStarCeremonyEffects::tick, DimmedStarCeremonyEffects::render, DimmedStarCeremonyEffects::clear));
+        ClientEffectRegistry.register(ClientEffectChannel.of(
+                WhereStarsReturnEffects::tick, WhereStarsReturnEffects::render, WhereStarsReturnEffects::clear));
+        ClientEffectRegistry.register(ClientEffectChannel.of(
+                LibraEffects::tick, LibraEffects::render, LibraEffects::clear));
+        ClientEffectRegistry.register(ClientEffectChannel.of(
+                RainySeasonEffects::tick, RainySeasonEffects::render, RainySeasonEffects::clear));
+        ClientEffectRegistry.register(ClientEffectChannel.of(
+                RadiancePrismEffects::tick, RadiancePrismEffects::render, RadiancePrismEffects::clear));
+    }
+
+    private static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        ClientEffectRegistry.clearAll();
+        LucernaLight.clear();
+        BladeEffects.clear();
+        BladeHighlightEffects.clear();
+        BladeClientMarks.useLevel(null);
+        BladeDirectionHud.clear();
+        BladeInputHandler.clear();
+        NightHunterCrownInputHandler.clear();
+        StarlightArrowTrail.clear();
+        StellarManaSky.clear();
+        StellarManaHud.clear();
+        StellarShieldHud.clear();
+        DroppedEquipmentEffects.clear();
+        LibraInputHandler.clear();
+        GuidingStarEffects.clear();
+        GuidingStarHud.clear();
+        DeathConstellationEffects.clear();
+        ClientSoundsAA.clear();
+        Sovereign.clearClient();
+    }
+
+    private static void registerItemProperties() {
+        ItemProperties.register(ItemsAA.BOTTLED_STARS.get(), BottledStarsItem.STARS_PROPERTY,
+                (stack, level, entity, seed) -> {
+                    if (BottledStarsItem.isTomeIcon(stack)) {
+                        return BottledStarsItem.PREVIEW_STARS / (float) BottledStarsItem.MAX_VISIBLE_STARS;
+                    }
+                    if (!(entity instanceof Player player)) {
+                        // The dropped item renderer supplies the item's entity ID as its model seed.
+                        return level != null && level.getEntity(seed) instanceof ItemEntity drop && drop.getItem() == stack
+                                ? BottledStarsItem.PREVIEW_STARS / (float) BottledStarsItem.MAX_VISIBLE_STARS
+                                : 0F;
+                    }
+                    if (!StellarMana.canUseEquipment(player)) return 0F;
+                    StellarMana mana = player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA);
+                    if (mana == null) return 0F;
+                    int count = Math.min(BottledStarsItem.MAX_VISIBLE_STARS, Mth.floor(mana.stars()));
+                    return count / (float) BottledStarsItem.MAX_VISIBLE_STARS;
+                });
+        ItemProperties.register(ItemsAA.GUIDING_STAR.get(), GuidingStarItem.STAGE_PROPERTY,
+                (stack, level, entity, seed) -> (float) GuidingStarItem.getStage(stack));
     }
 }

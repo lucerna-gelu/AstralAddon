@@ -13,6 +13,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 public record BottledStarsEffect(Kind kind, int entityId, Vec3 origin, Vec3 detail) implements VisualEffectTypes.Effect {
+
     private static final StreamCodec<RegistryFriendlyByteBuf, BottledStarsEffect> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT.map(Kind::byOrdinal, Kind::ordinal), BottledStarsEffect::kind,
             ByteBufCodecs.VAR_INT, BottledStarsEffect::entityId,
@@ -22,8 +23,8 @@ public record BottledStarsEffect(Kind kind, int entityId, Vec3 origin, Vec3 deta
     public static final VisualEffectTypes.EffectType<BottledStarsEffect> TYPE =
             new VisualEffectTypes.EffectType<>(AstralAddon.key("bottled_stars"), STREAM_CODEC);
 
-    @OnlyIn(Dist.CLIENT)
     @Override
+    @OnlyIn(Dist.CLIENT)
     public void playEffect(RandomSource random) {
         BottledStarsEffects.play(this, random);
     }
@@ -34,6 +35,7 @@ public record BottledStarsEffect(Kind kind, int entityId, Vec3 origin, Vec3 deta
     }
 
     public enum Kind {
+
         RESCUE, SHOCKWAVE, STAR_IMPACT;
 
         private static final Kind[] VALUES = values();

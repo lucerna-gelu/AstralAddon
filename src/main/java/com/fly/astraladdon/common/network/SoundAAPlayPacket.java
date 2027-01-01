@@ -9,12 +9,7 @@ import net.minecraft.sounds.SoundSource;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * Server -> Client sound packet for SoundBindingsAA composite sounds.
- * Sends a single lightweight packet carrying the AstralAddon sound ID so the client can
- * expand all staggered layers locally and bind Minecraft's accessibility subtitle strictly
- * to the addon's own subtitle key (preventing vanilla/upstream subtitles from leaking).
- */
+// Sends the sound event ID so the client expands composite layers locally and binds only our subtitle key.
 public record SoundAAPlayPacket(
         ResourceLocation soundId,
         int sourceOrdinal,
@@ -24,6 +19,7 @@ public record SoundAAPlayPacket(
         float pitch,
         boolean personal
 ) implements CustomPacketPayload {
+
     public static final Type<SoundAAPlayPacket> TYPE = new Type<>(AstralAddon.key("sound_play"));
     public static final StreamCodec<RegistryFriendlyByteBuf, SoundAAPlayPacket> CODEC = StreamCodec.of(
             SoundAAPlayPacket::write, SoundAAPlayPacket::read);
@@ -34,33 +30,11 @@ public record SoundAAPlayPacket(
     }
 
     public static SoundAAPlayPacket personal(ResourceLocation soundId, SoundSource source, float pitch) {
-        return new SoundAAPlayPacket(soundId, source.ordinal(), 0.0, 0.0, 0.0, pitch, true);
+        return new SoundAAPlayPacket(soundId, source.ordinal(), 0.0D, 0.0D, 0.0D, pitch, true);
     }
 
-    private static void write(RegistryFriendlyByteBuf buf, SoundAAPlayPacket p) {
-        buf.writeResourceLocation(p.soundId);
-        buf.writeVarInt(p.sourceOrdinal);
-        buf.writeBoolean(p.personal);
-        if (!p.personal) {
-            buf.writeDouble(p.x);
-            buf.writeDouble(p.y);
-            buf.writeDouble(p.z);
-        }
-        buf.writeFloat(p.pitch);
-    }
-
-    private static SoundAAPlayPacket read(RegistryFriendlyByteBuf buf) {
-        ResourceLocation id = buf.readResourceLocation();
-        int ord = buf.readVarInt();
-        boolean personal = buf.readBoolean();
-        double x = 0.0, y = 0.0, z = 0.0;
-        if (!personal) {
-            x = buf.readDouble();
-            y = buf.readDouble();
-            z = buf.readDouble();
-        }
-        float pitch = buf.readFloat();
-        return new SoundAAPlayPacket(id, ord, x, y, z, pitch, personal);
+    public static void register(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToClient(TYPE, CODEC, SoundAAPlayPacket::handle);
     }
 
     @Override
@@ -68,8 +42,32 @@ public record SoundAAPlayPacket(
         return TYPE;
     }
 
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(TYPE, CODEC, SoundAAPlayPacket::handle);
+    private static void write(RegistryFriendlyByteBuf buf, SoundAAPlayPacket packet) {
+        buf.writeResourceLocation(packet.soundId);
+        buf.writeVarInt(packet.sourceOrdinal);
+        buf.writeBoolean(packet.personal);
+        if (!packet.personal) {
+            buf.writeDouble(packet.x);
+            buf.writeDouble(packet.y);
+            buf.writeDouble(packet.z);
+        }
+        buf.writeFloat(packet.pitch);
+    }
+
+    private static SoundAAPlayPacket read(RegistryFriendlyByteBuf buf) {
+        ResourceLocation id = buf.readResourceLocation();
+        int ordinal = buf.readVarInt();
+        boolean personal = buf.readBoolean();
+        double x = 0.0D;
+        double y = 0.0D;
+        double z = 0.0D;
+        if (!personal) {
+            x = buf.readDouble();
+            y = buf.readDouble();
+            z = buf.readDouble();
+        }
+        float pitch = buf.readFloat();
+        return new SoundAAPlayPacket(id, ordinal, x, y, z, pitch, personal);
     }
 
     private static void handle(SoundAAPlayPacket packet, IPayloadContext context) {

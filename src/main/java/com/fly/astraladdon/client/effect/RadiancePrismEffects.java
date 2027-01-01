@@ -1,27 +1,27 @@
 package com.fly.astraladdon.client.effect;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.lib.RenderTypesAA;
 import com.fly.astraladdon.client.render.PixelStar;
 import com.fly.astraladdon.client.render.StellarManaSky;
 import com.fly.astraladdon.client.sound.RadianceBeamSound;
 import com.fly.astraladdon.common.entity.RadianceBeamPath;
 import com.fly.astraladdon.common.entity.RadianceBoltProjectile;
 import com.fly.astraladdon.common.visual.RadianceBeamEffect;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import hellfirepvp.astralsorcery.client.effect.EffectHelper;
+import hellfirepvp.astralsorcery.client.effect.EffectTemplate;
 import hellfirepvp.astralsorcery.client.effect.function.FXAlphaFunction;
 import hellfirepvp.astralsorcery.client.effect.function.FXColorFunction;
+import hellfirepvp.astralsorcery.client.effect.vfx.VFXFacingParticle;
 import hellfirepvp.astralsorcery.client.lib.EffectTemplatesAS;
-import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
-import hellfirepvp.astralsorcery.client.util.Blending;
 import hellfirepvp.astralsorcery.common.util.data.ColorWrapper;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderStateShard;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
@@ -34,16 +34,17 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class RadiancePrismEffects {
+public class RadiancePrismEffects {
+
     private static final ColorWrapper PEACH = ColorWrapper.opaque(0xFFB88C);
     private static final ColorWrapper LILAC = ColorWrapper.opaque(0xB8A0FF);
     private static final ColorWrapper BOLT_CORE = ColorWrapper.WHITE;
@@ -52,35 +53,31 @@ public final class RadiancePrismEffects {
     private static final int FOCUSED_COLOR = 0xEDF4FF;
     private static final Vec3 UP = new Vec3(0, 1, 0);
     private static final Map<Integer, BeamFrames> BEAMS = new HashMap<>();
+
+    private static final RenderType BEAM = RenderTypesAA.QUADS_DEPTH;
+    private static final RenderType STAR = RenderTypesAA.PIXEL_STAR_DEPTH;
+
     private static ClientLevel effectLevel;
 
-    private static final RenderType BEAM = RenderType.create("astraladdon:radiance_prism_beam",
-            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 16384, false, false,
-            RenderTypeBuilder.builder().shader(RenderStateShard.POSITION_COLOR_SHADER)
-                    .disableTexture().disableDepthMask().disableCull()
-                    .blend(Blending.ADDITIVE_ALPHA).particleShaderTarget().build());
-    private static final RenderType STAR = PixelStar.renderType("radiance_prism_muzzle", false,
-            StellarManaSky.FOUR_POINT_STAR, Blending.ADDITIVE_ALPHA);
-
-    private RadiancePrismEffects() {}
-
     public static void beam(RadianceBeamEffect frame) {
-        var client = Minecraft.getInstance();
+        Minecraft client = Minecraft.getInstance();
         useLevel(client.level);
         if (effectLevel == null) return;
         if (frame.age() < 0) {
-            var stopped = BEAMS.remove(frame.ownerId());
+            BeamFrames stopped = BEAMS.remove(frame.ownerId());
             if (stopped != null) {
                 stopped.stopAudio();
                 dissolve(stopped, 1F);
             }
             return;
         }
-        var old = BEAMS.get(frame.ownerId());
+        BeamFrames old = BEAMS.get(frame.ownerId());
         if (old != null && frame.age() == old.current().age()) return;
         if (old == null || frame.age() < old.current().age()) {
-            if (old != null) old.stopAudio();
-            var fresh = new BeamFrames(frame, effectLevel.getGameTime());
+            if (old != null) {
+                old.stopAudio();
+            }
+            BeamFrames fresh = new BeamFrames(frame, effectLevel.getGameTime());
             fresh.syncAudio();
             BEAMS.put(frame.ownerId(), fresh);
         } else {
@@ -88,7 +85,7 @@ public final class RadiancePrismEffects {
             old.syncAudio();
         }
         if (!frame.focused()) {
-            var random = effectLevel.random;
+            RandomSource random = effectLevel.random;
             Vec3 origin = frame.origin();
             Vec3 start = origin.add(spread(random, 0.42));
             mote(start, origin.subtract(start).scale(0.25), frame.age() % 2 == 0 ? PEACH : LILAC, 0.12F, 5);
@@ -96,7 +93,7 @@ public final class RadiancePrismEffects {
     }
 
     public static boolean isFocused(LivingEntity caster) {
-        var frames = BEAMS.get(caster.getId());
+        BeamFrames frames = BEAMS.get(caster.getId());
         return caster.level() == effectLevel && frames != null && frames.current().focused();
     }
 
@@ -107,11 +104,17 @@ public final class RadiancePrismEffects {
         }
     }
 
+    public static void clear() {
+        useLevel(null);
+    }
+
     @SubscribeEvent
     public static void tickBolt(EntityTickEvent.Post event) {
-        if (!(event.getEntity() instanceof RadianceBoltProjectile bolt) || !bolt.level().isClientSide() || bolt.isRemoved()) return;
+        if (!(event.getEntity() instanceof RadianceBoltProjectile bolt) || !bolt.level().isClientSide() || bolt.isRemoved()) {
+            return;
+        }
         LucernaLight.track(bolt);
-        var random = bolt.getRandom();
+        RandomSource random = bolt.getRandom();
         if (!bolt.flying()) {
             Vec3 position = bolt.position();
             for (int i = 0; i < 5; i++) {
@@ -130,36 +133,9 @@ public final class RadiancePrismEffects {
         }
     }
 
-    private static void mote(Vec3 pos, Vec3 motion, ColorWrapper color, float scale, int life) {
-        EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE).spawn(new Vector3(pos))
-                .setAlpha(0.82F).setScale(scale).alpha(FXAlphaFunction.FADE_OUT)
-                .color(FXColorFunction.constant(color))
-                .setMotion(new Vector3(motion)).setMaxAge(life);
-    }
-
-    private static Vec3 spread(RandomSource random, double range) {
-        return new Vec3(random.nextDouble() * 2 - 1, random.nextDouble() * 2 - 1, random.nextDouble() * 2 - 1).scale(range);
-    }
-
-    public static void clear() {
-        useLevel(null);
-    }
-
-    private static void useLevel(ClientLevel level) {
-        if (effectLevel != level) {
-            effectLevel = level;
-            BEAMS.values().forEach(BeamFrames::stopAudioImmediate);
-            BEAMS.clear();
-            RadiancePrismImpactEffects.clearTargets();
-        }
-    }
-
-    @SubscribeEvent
-    public static void tickBeams(ClientTickEvent.Post event) {
-        var client = Minecraft.getInstance();
-        useLevel(client.level);
-        if (effectLevel == null || client.isPaused()) return;
-        long now = effectLevel.getGameTime();
+    public static void tick(ClientLevel activeLevel, long now) {
+        Minecraft client = Minecraft.getInstance();
+        useLevel(activeLevel);
         if (BEAMS.isEmpty()) {
             RadiancePrismImpactEffects.updateTargets(effectLevel, Map.of(), now);
             return;
@@ -171,22 +147,22 @@ public final class RadiancePrismEffects {
             return true;
         });
         Map<Integer, Boolean> illuminated = BEAMS.isEmpty() ? Map.of() : new HashMap<>();
-        var particleSetting = client.options.particles().get();
-        var camera = client.gameRenderer.getMainCamera();
+        ParticleStatus particleSetting = client.options.particles().get();
+        Camera camera = client.gameRenderer.getMainCamera();
         Vec3 cameraPosition = camera.getPosition();
         boolean localFirstPerson = client.options.getCameraType().isFirstPerson() && camera.getEntity() == client.player;
-        for (var frames : BEAMS.values()) {
+        for (BeamFrames frames : BEAMS.values()) {
             frames.tickVisual();
             if (now - frames.tick() > 2) continue;
-            var frame = frames.current();
+            RadianceBeamEffect frame = frames.current();
             if (effectLevel.getEntity(frame.ownerId()) instanceof Player caster) {
-                var path = frames.renderPath(1F);
+                RadianceBeamPath path = frames.renderPath(1F);
                 if (!frame.trace().tracking()) {
                     RadiancePrismImpactEffects.sweep(caster, frames.renderPath(0F), path, now);
                 }
                 double cameraDistance = path.origin().distanceToSqr(cameraPosition);
                 if (cameraDistance <= 64 * 64) {
-                    var density = cameraDistance > 30 * 30 && particleSetting == ParticleStatus.ALL
+                    ParticleStatus density = cameraDistance > 30 * 30 && particleSetting == ParticleStatus.ALL
                             ? ParticleStatus.DECREASED : particleSetting;
                     if (path.focused() && !frames.focusBurstEmitted) {
                         frames.focusBurstEmitted = true;
@@ -212,13 +188,166 @@ public final class RadiancePrismEffects {
         RadiancePrismImpactEffects.updateTargets(effectLevel, illuminated, now);
     }
 
+    public static void render(MultiBufferSource.BufferSource buffers, RenderLevelStageEvent event,
+                              ClientLevel activeLevel, float partial, long now) {
+        Minecraft client = Minecraft.getInstance();
+        useLevel(activeLevel);
+        if (BEAMS.isEmpty()) return;
+        Camera camera = event.getCamera();
+        Vec3 cameraRight = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
+        Vec3 cameraUp = new Vector3(0, 1, 0).rotate(camera.rotation()).toVector3d();
+        Vector3f look = camera.getLookVector();
+        Vec3 cameraForward = new Vec3(look.x(), look.y(), look.z());
+        Vec3 camPos = camera.getPosition();
+        VertexConsumer beamBuffer = buffers.getBuffer(BEAM);
+        boolean hasPiercing = false;
+        boolean hasAnyRings = false;
+        for (BeamFrames frames : BEAMS.values()) {
+            float fade = 1 - Mth.clamp((effectLevel.getGameTime() - frames.tick() - 1F) / 4F, 0, 1);
+            RadianceBeamEffect frame = frames.current();
+            RadianceBeamPath path = frames.renderPath(partial);
+            Player caster = effectLevel.getEntity(frame.ownerId()) instanceof Player player ? player : null;
+            boolean firstPerson = caster != null && caster == client.player && caster == camera.getEntity()
+                    && client.options.getCameraType().isFirstPerson();
+            frames.visiblePath = path;
+            frames.renderFade = fade;
+            frames.renderFirstPerson = firstPerson;
+            frames.renderRotation = Mth.lerp(partial, frames.previousRotation, frames.rotation);
+            boolean piercing = path.focused() && frame.trace().tracking();
+            frames.portalTrack.update(effectLevel, path, piercing);
+            if (piercing) {
+                hasPiercing = true;
+            }
+            if (frames.portalTrack.hasRings()) {
+                hasAnyRings = true;
+            }
+            RayContact primaryContact = drawBeam(beamBuffer, camPos, cameraRight, cameraForward, path, frame, caster,
+                    fade, firstPerson, frames.portalTrack);
+            frames.renderContact = resolveContactSurface(path, frame, primaryContact, camPos, cameraRight, cameraUp);
+            frames.portalTrack.drawFocusBurst(beamBuffer, camPos, cameraForward, path, frames.renderRotation,
+                    fade, firstPerson);
+            if (frames.portalTrack.hasRings()) {
+                frames.portalTrack.drawRings(beamBuffer, camPos, cameraForward, path, frames.renderRotation,
+                        fade, false, firstPerson);
+            }
+            if (frames.renderContact != null) {
+                RadianceBeamPierceEffects.drawContactGlow(beamBuffer, frames.renderContact.center(),
+                        frames.renderContact.u(), frames.renderContact.v(),
+                        path.age(), fade, frames.renderContact.targetHit());
+            }
+        }
+        buffers.endBatch(BEAM);
+
+        if (hasPiercing || hasAnyRings) {
+            VertexConsumer occludedBeamBuffer = buffers.getBuffer(RadianceBeamPierceEffects.BEAM_OCCLUDED);
+            for (BeamFrames frames : BEAMS.values()) {
+                RadianceBeamPath path = frames.visiblePath;
+                RadianceBeamEffect frame = frames.current();
+                if (path == null) continue;
+                if (path.focused() && frame.trace().tracking()) {
+                    RadianceBeamPierceEffects.drawOccludedBeam(occludedBeamBuffer, camPos, cameraRight, cameraForward,
+                            path, frames.renderFade, frames.renderFirstPerson);
+                }
+                if (frames.portalTrack.hasRings()) {
+                    frames.portalTrack.drawRings(occludedBeamBuffer, camPos, cameraForward, path, frames.renderRotation,
+                            frames.renderFade, true, frames.renderFirstPerson);
+                }
+            }
+            buffers.endBatch(RadianceBeamPierceEffects.BEAM_OCCLUDED);
+        }
+
+        VertexConsumer starBuffer = buffers.getBuffer(STAR);
+        for (BeamFrames frames : BEAMS.values()) {
+            RadianceBeamPath path = frames.visiblePath;
+            if (path == null) continue;
+            Vec3 relativeOrigin = path.origin().subtract(camPos);
+            float hover = RadianceBeamPath.hoverProgress(path.age());
+            int chargeColor = FastColor.ARGB32.lerp(hover, 0xFFE7CB, FOCUSED_COLOR);
+            RadianceBeamEffect.Trace trace = frames.current().trace();
+            RadiancePrismChannelEffects.StarAppearance appearance = RadiancePrismChannelEffects.starAppearance(
+                    path, chargeColor, trace.targetId() >= 0, trace.tracking(),
+                    path.age() - frames.acquiredAt, path.age() - frames.lockedAt);
+            double radius = Mth.lerp(path.chargeProgress(), 0.13, 0.26) * appearance.size();
+            float opacity = frames.renderFade * appearance.brightness();
+            if (frames.renderFirstPerson) {
+                radius *= Mth.lerp(hover, 0.44, 1.0);
+                float clearance = sightOpacity(relativeOrigin, cameraForward, radius);
+                radius *= Mth.lerp(clearance, 0.55, 1.0);
+                opacity *= Mth.lerp(clearance, 0.22F, 1F);
+            }
+            drawFacingStar(starBuffer, path, relativeOrigin, radius,
+                    Math.round(235 * opacity) << 24 | appearance.color(), frames.renderRotation);
+            if (frames.renderContact != null) {
+                RadianceBeamPierceEffects.drawContactStar(starBuffer, frames.renderContact.center(),
+                        frames.renderContact.u(), frames.renderContact.v(),
+                        path.age(), frames.renderRotation, frames.renderFade, frames.renderContact.targetHit());
+            }
+        }
+        buffers.endBatch(STAR);
+
+        if (hasPiercing) {
+            for (BeamFrames frames : BEAMS.values()) {
+                RadianceBeamPath path = frames.visiblePath;
+                RadianceBeamEffect frame = frames.current();
+                if (path == null || !path.focused() || !frame.trace().tracking()) continue;
+                if (frame.trace().targetId() < 0) continue;
+                if (effectLevel.getEntity(frame.ownerId()) instanceof Player caster
+                        && effectLevel.getEntity(frame.trace().targetId()) instanceof LivingEntity target) {
+                    RadianceBeamPierceEffects.renderOccludedTargetStar(buffers, camera, caster, target,
+                            partial, path.age(), frames.renderFade);
+                }
+            }
+        }
+    }
+
+    static float nearBeamOpacity(Vec3 relative, Vec3 forward, double radius) {
+        float distanceFade = (float) Mth.clamp((relative.lengthSqr() - 16) / 48, 0, 1);
+        return distanceFade >= 1F ? 1F : Mth.lerp(distanceFade, sightOpacity(relative, forward, radius), 1F);
+    }
+
+    static float sightOpacity(Vec3 relative, Vec3 forward, double radius) {
+        double depth = relative.dot(forward);
+        if (depth <= 0.05) return 0F;
+        // Measure from the nearest glow edge so the beam center passes beside the crosshair smoothly.
+        double clearance = Math.sqrt(Math.max(0, relative.lengthSqr() - depth * depth)) - radius;
+        float visibility = (float) Mth.clamp((clearance / depth - 0.025) / 0.095, 0, 1);
+        return visibility * visibility * (3F - 2F * visibility);
+    }
+
+    static float taper(float progress, double length) {
+        double tail = Math.min(length, Mth.clamp(length * 0.23, 1.2, 7.0));
+        float visibility = (float) Mth.clamp((1 - progress) * length / tail, 0, 1);
+        return visibility * visibility * (3F - 2F * visibility);
+    }
+
+    private static void mote(Vec3 pos, Vec3 motion, ColorWrapper color, float scale, int life) {
+        EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE).spawn(new Vector3(pos))
+                .setAlpha(0.82F).setScale(scale).alpha(FXAlphaFunction.FADE_OUT)
+                .color(FXColorFunction.constant(color))
+                .setMotion(new Vector3(motion)).setMaxAge(life);
+    }
+
+    private static Vec3 spread(RandomSource random, double range) {
+        return new Vec3(random.nextDouble() * 2 - 1, random.nextDouble() * 2 - 1, random.nextDouble() * 2 - 1).scale(range);
+    }
+
+    private static void useLevel(ClientLevel level) {
+        if (effectLevel != level) {
+            effectLevel = level;
+            BEAMS.values().forEach(BeamFrames::stopAudioImmediate);
+            BEAMS.clear();
+            RadiancePrismImpactEffects.clearTargets();
+        }
+    }
+
     private static void dissolve(BeamFrames frames, float opacity) {
-        var path = frames.visiblePath != null ? frames.visiblePath : frames.renderPath(1F);
-        var frame = frames.current();
+        RadianceBeamPath path = frames.visiblePath != null ? frames.visiblePath : frames.renderPath(1F);
+        RadianceBeamEffect frame = frames.current();
         Player caster = effectLevel.getEntity(frame.ownerId()) instanceof Player player ? player : null;
         Vec3 origin = path.origin();
-        var random = effectLevel.random;
-        var particles = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
+        RandomSource random = effectLevel.random;
+        EffectHelper.Builder<EffectTemplate<VFXFacingParticle>, VFXFacingParticle> particles =
+                EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
         for (int ray = 0; ray < path.rays(); ray++) {
             float reach = visibleReach(path, frame, caster, ray);
             double length = reach * path.range();
@@ -241,116 +370,6 @@ public final class RadiancePrismEffects {
                         .setMotion(new Vector3(drift))
                         .setGravity(Vector3.y(0.00035F))
                         .setMaxAge(16 + random.nextInt(13));
-            }
-        }
-    }
-
-    @SubscribeEvent
-    public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
-        var client = Minecraft.getInstance();
-        useLevel(client.level);
-        if (effectLevel == null || BEAMS.isEmpty()) return;
-        var camera = event.getCamera();
-        Vec3 cameraRight = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
-        Vec3 cameraUp = new Vector3(0, 1, 0).rotate(camera.rotation()).toVector3d();
-        var look = camera.getLookVector();
-        Vec3 cameraForward = new Vec3(look.x(), look.y(), look.z());
-        var buffers = client.renderBuffers().bufferSource();
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
-        Vec3 camPos = camera.getPosition();
-        var beamBuffer = buffers.getBuffer(BEAM);
-        boolean hasPiercing = false;
-        boolean hasAnyRings = false;
-        for (var frames : BEAMS.values()) {
-            float fade = 1 - Mth.clamp((effectLevel.getGameTime() - frames.tick() - 1F) / 4F, 0, 1);
-            var frame = frames.current();
-            var path = frames.renderPath(partial);
-            Player caster = effectLevel.getEntity(frame.ownerId()) instanceof Player player ? player : null;
-            boolean firstPerson = caster != null && caster == client.player && caster == camera.getEntity()
-                    && client.options.getCameraType().isFirstPerson();
-            frames.visiblePath = path;
-            frames.renderFade = fade;
-            frames.renderFirstPerson = firstPerson;
-            frames.renderRotation = Mth.lerp(partial, frames.previousRotation, frames.rotation);
-            boolean piercing = path.focused() && frame.trace().tracking();
-            frames.portalTrack.update(effectLevel, path, piercing);
-            if (piercing) hasPiercing = true;
-            if (frames.portalTrack.hasRings()) hasAnyRings = true;
-            var primaryContact = drawBeam(beamBuffer, camPos, cameraRight, cameraForward, path, frame, caster,
-                    fade, firstPerson, frames.portalTrack);
-            frames.renderContact = resolveContactSurface(path, frame, primaryContact, camPos, cameraRight, cameraUp);
-            frames.portalTrack.drawFocusBurst(beamBuffer, camPos, cameraForward, path, frames.renderRotation,
-                    fade, firstPerson);
-            if (frames.portalTrack.hasRings()) {
-                frames.portalTrack.drawRings(beamBuffer, camPos, cameraForward, path, frames.renderRotation,
-                        fade, false, firstPerson);
-            }
-            if (frames.renderContact != null) {
-                RadianceBeamPierceEffects.drawContactGlow(beamBuffer, frames.renderContact.center(),
-                        frames.renderContact.u(), frames.renderContact.v(),
-                        path.age(), fade, frames.renderContact.targetHit());
-            }
-        }
-        buffers.endBatch(BEAM);
-
-        if (hasPiercing || hasAnyRings) {
-            var occludedBeamBuffer = buffers.getBuffer(RadianceBeamPierceEffects.BEAM_OCCLUDED);
-            for (var frames : BEAMS.values()) {
-                var path = frames.visiblePath;
-                var frame = frames.current();
-                if (path == null) continue;
-                if (path.focused() && frame.trace().tracking()) {
-                    RadianceBeamPierceEffects.drawOccludedBeam(occludedBeamBuffer, camPos, cameraRight, cameraForward,
-                            path, frames.renderFade, frames.renderFirstPerson);
-                }
-                if (frames.portalTrack.hasRings()) {
-                    frames.portalTrack.drawRings(occludedBeamBuffer, camPos, cameraForward, path, frames.renderRotation,
-                            frames.renderFade, true, frames.renderFirstPerson);
-                }
-            }
-            buffers.endBatch(RadianceBeamPierceEffects.BEAM_OCCLUDED);
-        }
-
-        var starBuffer = buffers.getBuffer(STAR);
-        for (var frames : BEAMS.values()) {
-            var path = frames.visiblePath;
-            if (path == null) continue;
-            Vec3 relativeOrigin = path.origin().subtract(camPos);
-            float hover = RadianceBeamPath.hoverProgress(path.age());
-            int chargeColor = FastColor.ARGB32.lerp(hover, 0xFFE7CB, FOCUSED_COLOR);
-            var trace = frames.current().trace();
-            var appearance = RadiancePrismChannelEffects.starAppearance(path, chargeColor, trace.targetId() >= 0,
-                    trace.tracking(), path.age() - frames.acquiredAt, path.age() - frames.lockedAt);
-            double radius = Mth.lerp(path.chargeProgress(), 0.13, 0.26) * appearance.size();
-            float opacity = frames.renderFade * appearance.brightness();
-            if (frames.renderFirstPerson) {
-                radius *= Mth.lerp(hover, 0.44, 1.0);
-                float clearance = sightOpacity(relativeOrigin, cameraForward, radius);
-                radius *= Mth.lerp(clearance, 0.55, 1.0);
-                opacity *= Mth.lerp(clearance, 0.22F, 1F);
-            }
-            drawFacingStar(starBuffer, path, relativeOrigin, radius,
-                    Math.round(235 * opacity) << 24 | appearance.color(), frames.renderRotation);
-            if (frames.renderContact != null) {
-                RadianceBeamPierceEffects.drawContactStar(starBuffer, frames.renderContact.center(),
-                        frames.renderContact.u(), frames.renderContact.v(),
-                        path.age(), frames.renderRotation, frames.renderFade, frames.renderContact.targetHit());
-            }
-        }
-        buffers.endBatch(STAR);
-
-        if (hasPiercing) {
-            for (var frames : BEAMS.values()) {
-                var path = frames.visiblePath;
-                var frame = frames.current();
-                if (path == null || !path.focused() || !frame.trace().tracking()) continue;
-                if (frame.trace().targetId() < 0) continue;
-                if (effectLevel.getEntity(frame.ownerId()) instanceof Player caster
-                        && effectLevel.getEntity(frame.trace().targetId()) instanceof LivingEntity target) {
-                    RadianceBeamPierceEffects.renderOccludedTargetStar(buffers, camera, caster, target,
-                            partial, path.age(), frames.renderFade);
-                }
             }
         }
     }
@@ -382,7 +401,7 @@ public final class RadiancePrismEffects {
             }
             return new ContactSurface(center, cameraRight, cameraUp, true);
         }
-        var block = primaryContact.block();
+        BlockHitResult block = primaryContact.block();
         if (block != null) {
             Vec3 normal = Vec3.atLowerCornerOf(block.getDirection().getNormal());
             Vec3 u = normal.cross(Math.abs(normal.y) < 0.9 ? UP : new Vec3(1, 0, 0)).normalize();
@@ -401,7 +420,9 @@ public final class RadiancePrismEffects {
         RayContact primaryContact = null;
         for (int ray = 0; ray < path.rays(); ray++) {
             RayContact contact = visibleContact(path, frame, caster, ray);
-            if (ray == 0) primaryContact = contact;
+            if (ray == 0) {
+                primaryContact = contact;
+            }
             float reach = contact.reach();
             if (reach <= 0.0001F) continue;
             Vec3 end = path.point(ray, reach).subtract(camera);
@@ -443,7 +464,7 @@ public final class RadiancePrismEffects {
                 double startWidth = width * a * Mth.lerp(phasedA, 1.0, 0.68);
                 double endWidth = width * b * Mth.lerp(phasedB, 1.0, 0.68);
                 if (firstPerson) {
-                    // Keep the near-camera section slim so the player can still see the aimed target.
+                    // Slim down the near-camera section so the player can still see the aimed target.
                     startWidth *= Mth.lerp(Mth.clamp(segmentStart * reach * 9F, 0F, 1F), 0.22, 1.0);
                     endWidth *= Mth.lerp(Mth.clamp(segment * reach * 9F, 0F, 1F), 0.22, 1.0);
                     a *= nearBeamOpacity(from, cameraForward, startWidth);
@@ -472,24 +493,10 @@ public final class RadiancePrismEffects {
         return primaryContact;
     }
 
-    static float nearBeamOpacity(Vec3 relative, Vec3 forward, double radius) {
-        float distanceFade = (float) Mth.clamp((relative.lengthSqr() - 16) / 48, 0, 1);
-        return distanceFade >= 1F ? 1F : Mth.lerp(distanceFade, sightOpacity(relative, forward, radius), 1F);
-    }
-
-    static float sightOpacity(Vec3 relative, Vec3 forward, double radius) {
-        double depth = relative.dot(forward);
-        if (depth <= 0.05) return 0F;
-        // Use the nearest edge of the glow so its center can pass beside the crosshair smoothly.
-        double clearance = Math.sqrt(Math.max(0, relative.lengthSqr() - depth * depth)) - radius;
-        float visibility = (float) Mth.clamp((clearance / depth - 0.025) / 0.095, 0, 1);
-        return visibility * visibility * (3F - 2F * visibility);
-    }
-
     private static RayContact visibleContact(RadianceBeamPath path, RadianceBeamEffect frame, Player caster, int ray) {
         if (path.focused() && frame.trace().tracking()) return new RayContact(path.limit(), true, null);
         if (caster != null) {
-            var end = path.traceEnd(caster, ray);
+            RadianceBeamPath.RayEnd end = path.traceEnd(caster, ray);
             return new RayContact(end.reach(), end.block() != null, end.block());
         }
         float reach = frame.reach().get(Math.min(ray, frame.reach().size() - 1));
@@ -500,28 +507,22 @@ public final class RadiancePrismEffects {
         return visibleContact(path, frame, caster, ray).reach();
     }
 
-    private record RayContact(float reach, boolean hit, @Nullable BlockHitResult block) {}
-
-    private record ContactSurface(Vec3 center, Vec3 u, Vec3 v, boolean targetHit) {}
-
     private static int rayColor(RadianceBeamPath path, int ray) {
         if (path.focused()) return FOCUSED_COLOR;
         float mixing = Mth.clamp((path.chargeProgress() - 0.72F) / 0.28F, 0F, 1F);
         return FastColor.ARGB32.lerp(mixing, RAY_COLORS[ray], FOCUSED_COLOR);
     }
 
-    static float taper(float progress, double length) {
-        double tail = Math.min(length, Mth.clamp(length * 0.23, 1.2, 7.0));
-        float visibility = (float) Mth.clamp((1 - progress) * length / tail, 0, 1);
-        return visibility * visibility * (3F - 2F * visibility);
-    }
-
     private static void glowStrip(VertexConsumer vertices, Vec3 from, Vec3 to, Vec3 side, double a, double b,
                                   float fromAlpha, float toAlpha, float fromRimScale, float toRimScale,
                                   float fromCoreScale, float toCoreScale, int fromColor, int toColor,
                                   int fromCoreColor, int toCoreColor) {
-        double fax = side.x * a, fay = side.y * a, faz = side.z * a;
-        double tbx = side.x * b, tby = side.y * b, tbz = side.z * b;
+        double fax = side.x * a;
+        double fay = side.y * a;
+        double faz = side.z * a;
+        double tbx = side.x * b;
+        double tby = side.y * b;
+        double tbz = side.z * b;
         int fromRim = Math.round(255 * fromAlpha * fromRimScale) << 24 | fromColor;
         int toRim = Math.round(255 * toAlpha * toRimScale) << 24 | toColor;
         for (int sign = -1; sign <= 1; sign += 2) {
@@ -530,8 +531,12 @@ public final class RadiancePrismEffects {
             vertices.addVertex((float) (to.x + tbx * sign), (float) (to.y + tby * sign), (float) (to.z + tbz * sign)).setColor(toColor);
             vertices.addVertex((float) (from.x + fax * sign), (float) (from.y + fay * sign), (float) (from.z + faz * sign)).setColor(fromColor);
         }
-        double cfx = fax * 0.31, cfy = fay * 0.31, cfz = faz * 0.31;
-        double ctx = tbx * 0.31, cty = tby * 0.31, ctz = tbz * 0.31;
+        double cfx = fax * 0.31;
+        double cfy = fay * 0.31;
+        double cfz = faz * 0.31;
+        double ctx = tbx * 0.31;
+        double cty = tby * 0.31;
+        double ctz = tbz * 0.31;
         int fromCore = Math.round(255 * fromAlpha * fromCoreScale) << 24 | fromCoreColor;
         int toCore = Math.round(255 * toAlpha * toCoreScale) << 24 | toCoreColor;
         vertices.addVertex((float) (from.x + cfx), (float) (from.y + cfy), (float) (from.z + cfz)).setColor(fromCore);
@@ -540,7 +545,13 @@ public final class RadiancePrismEffects {
         vertices.addVertex((float) (from.x - cfx), (float) (from.y - cfy), (float) (from.z - cfz)).setColor(fromCore);
     }
 
-    private static final class BeamFrames {
+    private record RayContact(float reach, boolean hit, @Nullable BlockHitResult block) {}
+
+    private record ContactSurface(Vec3 center, Vec3 u, Vec3 v, boolean targetHit) {}
+
+    private static class BeamFrames {
+
+        private final RadianceBeamPierceEffects.PortalTrack portalTrack = new RadianceBeamPierceEffects.PortalTrack();
         private RadianceBeamEffect current;
         private long tick;
         private int acquiredAt = Integer.MAX_VALUE;
@@ -557,117 +568,122 @@ public final class RadiancePrismEffects {
         private boolean focusBurstEmitted;
         @Nullable
         private ContactSurface renderContact;
-        private final RadianceBeamPierceEffects.PortalTrack portalTrack = new RadianceBeamPierceEffects.PortalTrack();
         private RadianceBeamSound chargeSound;
         private RadianceBeamSound loopSound;
 
         private BeamFrames(RadianceBeamEffect initial, long tick) {
-            accept(initial, tick);
-            previousPose = pose = initial;
-            previousRotation = rotation = initial.age() * spinSpeed;
+            this.accept(initial, tick);
+            this.previousPose = initial;
+            this.pose = initial;
+            this.rotation = initial.age() * this.spinSpeed;
+            this.previousRotation = this.rotation;
         }
 
         private void accept(RadianceBeamEffect frame, long tick) {
-            var trace = frame.trace();
-            boolean newTarget = current == null || current.trace().targetId() != trace.targetId();
-            if (trace.targetId() >= 0 && newTarget) acquiredAt = frame.age();
-            if (trace.tracking() && (newTarget || !current.trace().tracking())) lockedAt = frame.age();
-            current = frame;
+            RadianceBeamEffect.Trace trace = frame.trace();
+            boolean newTarget = this.current == null || this.current.trace().targetId() != trace.targetId();
+            if (trace.targetId() >= 0 && newTarget) {
+                this.acquiredAt = frame.age();
+            }
+            if (trace.tracking() && (newTarget || !this.current.trace().tracking())) {
+                this.lockedAt = frame.age();
+            }
+            this.current = frame;
             this.tick = tick;
         }
 
         private void syncAudio() {
-            if (!current.focused()) {
-                if (chargeSound == null) {
-                    chargeSound = RadianceBeamSound.startCharge(this::audioOrigin);
+            if (!this.current.focused()) {
+                if (this.chargeSound == null) {
+                    this.chargeSound = RadianceBeamSound.startCharge(this::audioOrigin);
                 }
             } else {
-                if (chargeSound != null) {
-                    chargeSound.fadeOut();
-                    chargeSound = null;
+                if (this.chargeSound != null) {
+                    this.chargeSound.fadeOut();
+                    this.chargeSound = null;
                 }
-                if (loopSound == null) {
-                    loopSound = RadianceBeamSound.startLoop(this::audioOrigin);
+                if (this.loopSound == null) {
+                    this.loopSound = RadianceBeamSound.startLoop(this::audioOrigin);
                 }
             }
         }
 
         private void stopAudio() {
-            if (chargeSound != null) {
-                chargeSound.fadeOut();
-                chargeSound = null;
+            if (this.chargeSound != null) {
+                this.chargeSound.fadeOut();
+                this.chargeSound = null;
             }
-            if (loopSound != null) {
-                loopSound.fadeOut();
-                loopSound = null;
+            if (this.loopSound != null) {
+                this.loopSound.fadeOut();
+                this.loopSound = null;
             }
         }
 
         private void stopAudioImmediate() {
-            if (chargeSound != null) {
-                chargeSound.stopImmediately();
-                chargeSound = null;
+            if (this.chargeSound != null) {
+                this.chargeSound.stopImmediately();
+                this.chargeSound = null;
             }
-            if (loopSound != null) {
-                loopSound.stopImmediately();
-                loopSound = null;
+            if (this.loopSound != null) {
+                this.loopSound.stopImmediately();
+                this.loopSound = null;
             }
         }
 
         private Vec3 audioOrigin() {
-            return visiblePath != null ? visiblePath.origin() : current.origin();
+            return this.visiblePath != null ? this.visiblePath.origin() : this.current.origin();
         }
 
         private RadianceBeamEffect current() {
-            return current;
+            return this.current;
         }
 
         private long tick() {
-            return tick;
+            return this.tick;
         }
 
         private void tickVisual() {
-            previousPose = pose;
-            pose = current;
-            previousRotation = rotation;
-            var trace = pose.trace();
+            this.previousPose = this.pose;
+            this.pose = this.current;
+            this.previousRotation = this.rotation;
+            RadianceBeamEffect.Trace trace = this.pose.trace();
             float targetSpin = 0.13F;
             if (trace.tracking()) {
-                targetSpin = pose.age() - lockedAt < 3 ? 0.43F : 0.19F;
+                targetSpin = this.pose.age() - this.lockedAt < 3 ? 0.43F : 0.19F;
             } else if (trace.targetId() >= 0) {
                 targetSpin = 0.33F;
             }
-            spinSpeed = Mth.approach(spinSpeed, targetSpin, 0.055F);
-            rotation += spinSpeed;
+            this.spinSpeed = Mth.approach(this.spinSpeed, targetSpin, 0.055F);
+            this.rotation += this.spinSpeed;
         }
 
         private RadianceBeamPath renderPath(float partial) {
-            float age = Mth.lerp(partial, previousPose.age(), pose.age());
-            Vec3 guide = previousPose.guide().lerp(pose.guide(), partial).normalize();
-            if (!(effectLevel.getEntity(pose.ownerId()) instanceof Player caster)) {
-                return new RadianceBeamPath(previousPose.origin().lerp(pose.origin(), partial),
-                        guide, age, Mth.lerp(partial, previousPose.trace().limit(), pose.trace().limit()));
+            float age = Mth.lerp(partial, this.previousPose.age(), this.pose.age());
+            Vec3 guide = this.previousPose.guide().lerp(this.pose.guide(), partial).normalize();
+            if (!(effectLevel.getEntity(this.pose.ownerId()) instanceof Player caster)) {
+                return new RadianceBeamPath(this.previousPose.origin().lerp(this.pose.origin(), partial),
+                        guide, age, Mth.lerp(partial, this.previousPose.trace().limit(), this.pose.trace().limit()));
             }
             Vec3 eye = caster.getEyePosition(partial);
-            float distance = Mth.lerp(partial, previousPose.trace().distance(), pose.trace().distance());
-            if (pose.trace().tracking() && effectLevel.getEntity(pose.trace().targetId()) instanceof LivingEntity target) {
+            float distance = Mth.lerp(partial, this.previousPose.trace().distance(), this.pose.trace().distance());
+            if (this.pose.trace().tracking() && effectLevel.getEntity(this.pose.trace().targetId()) instanceof LivingEntity target) {
                 Vec3 center = target.getBoundingBox().getCenter().add(target.getPosition(partial).subtract(target.position()));
                 Vec3 offset = center.subtract(eye);
                 if (offset.lengthSqr() > 1E-8) {
                     // Finish the handoff within this frame pair, then follow the target at render time.
-                    boolean sameTarget = previousPose.trace().tracking()
-                            && previousPose.trace().targetId() == pose.trace().targetId();
+                    boolean sameTarget = this.previousPose.trace().tracking()
+                            && this.previousPose.trace().targetId() == this.pose.trace().targetId();
                     float follow = sameTarget ? 1F : partial;
-                    guide = previousPose.guide().lerp(offset.normalize(), follow).normalize();
-                    distance = Mth.lerp(follow, previousPose.trace().distance(), (float) offset.length());
+                    guide = this.previousPose.guide().lerp(offset.normalize(), follow).normalize();
+                    distance = Mth.lerp(follow, this.previousPose.trace().distance(), (float) offset.length());
                 }
             }
-            var previousHover = previousPose.hover();
-            var hover = pose.hover();
+            RadianceBeamEffect.Hover previousHover = this.previousPose.hover();
+            RadianceBeamEffect.Hover hover = this.pose.hover();
             float offset = Mth.lerp(partial, previousHover.progress(), hover.progress());
-            var restSide = new Vec2(Mth.lerp(partial, previousHover.side(), hover.side()),
+            Vec2 restSide = new Vec2(Mth.lerp(partial, previousHover.side(), hover.side()),
                     Mth.lerp(partial, previousHover.lift(), hover.lift()));
-            return RadianceBeamPath.directed(caster, eye, guide, distance, age, offset, restSide, pose.trace().targetId() < 0);
+            return RadianceBeamPath.directed(caster, eye, guide, distance, age, offset, restSide, this.pose.trace().targetId() < 0);
         }
     }
 }

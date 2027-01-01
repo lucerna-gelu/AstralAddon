@@ -6,35 +6,36 @@ import com.fly.astraladdon.common.attunement.BladeCombatStats;
 import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
 import com.fly.astraladdon.common.event.handler.StellarManaHandler;
-import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.guidingstar.Sovereign;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.perk.BladePlayerBonuses;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.BladeVisualEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
-import com.fly.astraladdon.mixin.BladeLivingEntityAccessor;
-import com.fly.astraladdon.mixin.TimeStopControllerAccessor;
+import com.fly.astraladdon.mixin.AccessorLivingEntity;
+import com.fly.astraladdon.mixin.AccessorTimeStopController;
+import hellfirepvp.astralsorcery.common.util.tick.TimeoutList;
 import hellfirepvp.astralsorcery.common.util.time.TimeStopController;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
-import com.fly.astraladdon.common.util.CooldownTracker;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -42,53 +43,31 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
-public final class AstralBladeCombat {
+public class AstralBladeCombat {
 
     private static final ResourceLocation WARD = AstralAddon.key("blade_ward");
-    private static final int STRIKE_COST = 1;
     private static final int OWNER_ASSIST_TICKS = 60;
     private static final Map<ServerLevel, Map<BurnKey, Starfire>> BURNS = new HashMap<>();
     private static final Map<ServerLevel, Set<UUID>> OCTANS_TARGETS = new HashMap<>();
     private static final Map<UUID, AssistTarget> OWNER_ASSIST = new HashMap<>();
-    private static final Map<UUID, Long> HOROLOGIUM_SOUND_COOLDOWN = new HashMap<>();
-    private static final Map<UUID, Long> EVORSIO_SOUND_COOLDOWN = new HashMap<>();
-    private static final Map<UUID, Long> ARMARA_SOUND_COOLDOWN = new HashMap<>();
-    private static final Map<UUID, Long> AEVITAS_SOUND_COOLDOWN = new HashMap<>();
+    private static final CooldownTracker HOROLOGIUM_SOUND_COOLDOWN = new CooldownTracker();
+    private static final CooldownTracker EVORSIO_SOUND_COOLDOWN = new CooldownTracker();
+    private static final CooldownTracker ARMARA_SOUND_COOLDOWN = new CooldownTracker();
+    private static final CooldownTracker AEVITAS_SOUND_COOLDOWN = new CooldownTracker();
     private static final CooldownTracker FORNAX_SOUND_COOLDOWN = new CooldownTracker();
-
-    private AstralBladeCombat() {}
-
-    // BYPASSES_COOLDOWN lets these hits through, but vanilla still replaces both fields on hit.
-    // Preserve the existing window for other attackers while keeping normal hurt animation and events.
-    static boolean hurtIndependently(LivingEntity victim, DamageSource source, float damage) {
-        var cooldown = (BladeLivingEntityAccessor) victim;
-        int remaining = victim.invulnerableTime;
-        float lastHurt = cooldown.astraladdon$getLastHurt();
-        try {
-            return victim.hurt(source, damage);
-        } finally {
-            victim.invulnerableTime = remaining;
-            cooldown.astraladdon$setLastHurt(lastHurt);
-        }
-    }
-
-    static boolean canAffordStrike(ServerPlayer owner) {
-        return Sovereign.crowned(owner)
-                || (StellarMana.canUseEquipment(owner)
-                && StellarManaHandler.availableGlimmer(owner) + 1.0E-6 >= ModConfigAA.astralBladeStrikeGlimmerCost());
-    }
 
     public static boolean hit(AstralBladeEntity blade, ServerPlayer owner, LivingEntity victim) {
         return hit(blade, owner, victim, 1.0F);
@@ -96,13 +75,17 @@ public final class AstralBladeCombat {
 
     public static boolean hit(AstralBladeEntity blade, ServerPlayer owner, LivingEntity victim, float damageScale) {
         BladeCombatStats stats = blade.stats();
-        if (stats.damage() <= 0 || damageScale <= 0) return false;
-        var hit = BladePlayerBonuses.rollHit(owner);
+        if (stats.damage() <= 0F || damageScale <= 0F) return false;
+        BladePlayerBonuses.Hit hit = BladePlayerBonuses.rollHit(owner);
         float damage = stats.damage() * hit.criticalMultiplier() * damageScale;
-        if (damage <= 0) return false;
+        if (damage <= 0F) return false;
         if (!Sovereign.crowned(owner) && !StellarManaHandler.spend(
-                owner, ModConfigAA.astralBladeStrikeGlimmerCost(), StellarManaSpendEffect.Style.QUIET_FADE)) return false;
-        if (blade.isEcho()) damage *= stats.echoRatio();
+                owner, ModConfigAA.astralBladeStrikeGlimmerCost(), StellarManaSpendEffect.Style.QUIET_FADE)) {
+            return false;
+        }
+        if (blade.isEcho()) {
+            damage *= stats.echoRatio();
+        }
         ServerLevel level = owner.serverLevel();
         DamageSource source = blade.isEcho()
                 ? DamageTypesAA.source(level, DamageTypesAA.BLADE_ECHO, blade, owner)
@@ -113,10 +96,10 @@ public final class AstralBladeCombat {
             return false;
         }
 
-        float dealt = Math.max(0, healthBefore - victim.getHealth());
+        float dealt = Math.max(0F, healthBefore - victim.getHealth());
         int trailBladeId = blade.isEcho() ? -1 : blade.getId();
         int trailMask = 0;
-        if (dealt > 0) {
+        if (dealt > 0F) {
             if (trailBladeId >= 0 && blade.hasAttunement(BladeAttunement.DISCIDIA)) {
                 trailMask |= 1 << BladeAttunement.DISCIDIA.ordinal();
             }
@@ -135,10 +118,7 @@ public final class AstralBladeCombat {
             if (ward) {
                 BladeVisualEffect.send(level, BladeVisualEffect.Kind.WARD_GAIN,
                         owner.getBoundingBox().getCenter(), owner.getId(), trailBladeId);
-                long now = level.getGameTime();
-                Long lastWard = ARMARA_SOUND_COOLDOWN.get(owner.getUUID());
-                if (lastWard == null || now - lastWard >= 10) {
-                    ARMARA_SOUND_COOLDOWN.put(owner.getUUID(), now);
+                if (ARMARA_SOUND_COOLDOWN.tryAcquire(owner.getUUID(), level.getGameTime(), 10)) {
                     SoundsAA.play(level, owner.getX(), owner.getY() + 0.9, owner.getZ(),
                             SoundsAA.ASTRAL_BLADE_ARMARA, SoundSource.PLAYERS,
                             0.54F, 0.95F + level.random.nextFloat() * 0.12F);
@@ -146,10 +126,7 @@ public final class AstralBladeCombat {
             }
             if (leech) {
                 BladeVisualEffect.send(level, BladeVisualEffect.Kind.LEECH_GAIN, impact, owner.getId(), trailBladeId);
-                long now = level.getGameTime();
-                Long lastLeech = AEVITAS_SOUND_COOLDOWN.get(owner.getUUID());
-                if (lastLeech == null || now - lastLeech >= 10) {
-                    AEVITAS_SOUND_COOLDOWN.put(owner.getUUID(), now);
+                if (AEVITAS_SOUND_COOLDOWN.tryAcquire(owner.getUUID(), level.getGameTime(), 10)) {
                     SoundsAA.play(level, owner.getX(), owner.getY() + 0.9, owner.getZ(),
                             SoundsAA.ASTRAL_BLADE_AEVITAS, SoundSource.PLAYERS,
                             0.52F, 0.95F + level.random.nextFloat() * 0.12F);
@@ -189,33 +166,6 @@ public final class AstralBladeCombat {
         return true;
     }
 
-    private static void freezeNearby(ServerLevel level, ServerPlayer owner, int victimId, int bladeId,
-                                     Vec3 impact, float radius) {
-        var targets = level.getEntitiesOfClass(LivingEntity.class, new AABB(impact, impact).inflate(radius),
-                target -> target.getBoundingBox().getCenter().distanceToSqr(impact) <= radius * radius
-                        && AstralBladeEntity.isHostileTo(owner, target));
-        var timeouts = TimeStopControllerAccessor.astraladdon$getFreezeTimeout();
-        boolean newlyFrozen = false;
-        for (LivingEntity target : targets) {
-            if (timeouts.getTimeout(target) <= 0) {
-                newlyFrozen = true;
-            }
-            TimeStopController.freeze(target);
-            timeouts.setTimeout(Math.max(BladeCombatStats.HOROLOGIUM_TICKS, timeouts.getTimeout(target)), target);
-            BladeVisualEffect.send(level, BladeVisualEffect.Kind.TIME_STOP, target);
-        }
-        BladeVisualEffect.sendDial(level, victimId, impact, bladeId, radius);
-        if (newlyFrozen) {
-            long now = level.getGameTime();
-            Long last = HOROLOGIUM_SOUND_COOLDOWN.get(owner.getUUID());
-            if (last == null || now - last >= 55) {
-                HOROLOGIUM_SOUND_COOLDOWN.put(owner.getUUID(), now);
-                SoundsAA.play(level, impact.x, impact.y, impact.z,
-                        SoundsAA.ASTRAL_BLADE_HOROLOGIUM, SoundSource.PLAYERS, 0.84F, 1.0F);
-            }
-        }
-    }
-
     public static void pierceArmor(LivingIncomingDamageEvent event) {
         if (event.getSource().getDirectEntity() instanceof AstralBladeEntity blade
                 && blade.hasAttunement(BladeAttunement.EVORSIO)) {
@@ -229,16 +179,10 @@ public final class AstralBladeCombat {
         if (victim.level() instanceof ServerLevel level
                 && event.getSource().getDirectEntity() instanceof AstralBladeEntity blade
                 && blade.hasAttunement(BladeAttunement.EVORSIO)
-                && event.getReduction(DamageContainer.Reduction.ARMOR) > 0) {
+                && event.getReduction(DamageContainer.Reduction.ARMOR) > 0F) {
             BladeVisualEffect.send(level, BladeVisualEffect.Kind.ARMOR_PIERCE,
                     victim.getBoundingBox().getCenter(), victim.getId(), blade.getId());
-            long now = level.getGameTime();
-            Long last = EVORSIO_SOUND_COOLDOWN.get(victim.getUUID());
-            if (last == null || now - last >= 4) {
-                if (EVORSIO_SOUND_COOLDOWN.size() > 64) {
-                    EVORSIO_SOUND_COOLDOWN.values().removeIf(t -> now - t >= 4);
-                }
-                EVORSIO_SOUND_COOLDOWN.put(victim.getUUID(), now);
+            if (EVORSIO_SOUND_COOLDOWN.tryAcquire(victim.getUUID(), level.getGameTime(), 4)) {
                 Vec3 center = victim.getBoundingBox().getCenter();
                 SoundsAA.play(level, center.x, center.y, center.z,
                         SoundsAA.ASTRAL_BLADE_EVORSIO, SoundSource.PLAYERS,
@@ -247,27 +191,8 @@ public final class AstralBladeCombat {
         }
     }
 
-    private static void grantWard(ServerPlayer player, float amount, float capacity) {
-        if (player.getAbsorptionAmount() >= capacity) {
-            return;
-        }
-        var attribute = player.getAttribute(Attributes.MAX_ABSORPTION);
-        if (attribute != null) {
-            updateWardCapacity(player, attribute, capacity);
-        }
-        player.setAbsorptionAmount(Math.min(capacity, player.getAbsorptionAmount() + amount));
-    }
-
-    private static void updateWardCapacity(ServerPlayer player, AttributeInstance attribute, float capacity) {
-        var current = attribute.getModifier(WARD);
-        if (current == null || current.amount() != capacity) {
-            attribute.addOrUpdateTransientModifier(new AttributeModifier(WARD, capacity, AttributeModifier.Operation.ADD_VALUE));
-            player.setAbsorptionAmount(player.getAbsorptionAmount());
-        }
-    }
-
     public static void tickWard(ServerPlayer player) {
-        var attribute = player.getAttribute(Attributes.MAX_ABSORPTION);
+        AttributeInstance attribute = player.getAttribute(Attributes.MAX_ABSORPTION);
         if (attribute == null || attribute.getModifier(WARD) == null) {
             return;
         }
@@ -276,35 +201,11 @@ public final class AstralBladeCombat {
         if (bindings.isCrowned(player.getUUID())) {
             capacity = Math.max(capacity, bindings.darkTwinStats(player).wardCapacity(player.getMaxHealth()));
         }
-        if (player.getAbsorptionAmount() <= 0 || capacity <= 0) {
+        if (player.getAbsorptionAmount() <= 0F || capacity <= 0F) {
             attribute.removeModifier(WARD);
             player.setAbsorptionAmount(player.getAbsorptionAmount());
         } else {
             updateWardCapacity(player, attribute, capacity);
-        }
-    }
-
-    private static void callFornaxLight(ServerLevel level, ServerPlayer owner, LivingEntity victim, BladeCombatStats stats) {
-        int interval = stats.burnInterval();
-        int duration = stats.burnTicks();
-        float damage = stats.burnDamage();
-        long now = level.getGameTime();
-        var burns = BURNS.computeIfAbsent(level, key -> new HashMap<>());
-        var key = new BurnKey(victim.getUUID(), owner.getUUID());
-        Starfire existing = burns.get(key);
-        if (existing != null && now >= existing.expires()) existing = null;
-        boolean newDescent = existing == null || now > existing.impactAt();
-        long impactAt = newDescent ? now + BladeCombatStats.FORNAX_DESCENT_TICKS : existing.impactAt();
-        long startsAt = existing == null ? impactAt : existing.startsAt();
-        // Keep the stronger burn when both twin blades hit the same target (never overwrite 3-layer sky Fornax with 1-layer).
-        float bestDamage = existing == null ? damage : Math.max(existing.damage(), damage);
-        int bestInterval = existing == null ? interval : Math.min(existing.interval(), interval);
-        long bestExpires = existing == null ? impactAt + duration : Math.max(existing.expires(), impactAt + duration);
-        int mergedMask = existing == null ? stats.mask() : (existing.attunementMask() | stats.mask());
-        long nextDamage = existing == null ? impactAt : Math.min(existing.nextDamage(), now + bestInterval);
-        burns.put(key, new Starfire(startsAt, impactAt, bestExpires, nextDamage, bestInterval, bestDamage, mergedMask));
-        if (newDescent) {
-            BladeVisualEffect.send(level, BladeVisualEffect.Kind.FORNAX_DESCENT, victim);
         }
     }
 
@@ -315,90 +216,8 @@ public final class AstralBladeCombat {
         }
     }
 
-    private static void tickOctans(ServerLevel level) {
-        var targets = OCTANS_TARGETS.get(level);
-        if (targets == null || level.getGameTime() % 5 != 0) {
-            return;
-        }
-        targets.removeIf(uuid -> {
-            if (!(level.getEntity(uuid) instanceof LivingEntity victim) || !victim.isAlive()) {
-                return true;
-            }
-            MobEffectInstance slow = victim.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
-            if (slow == null || slow.isVisible()) {
-                return true;
-            }
-            BladeVisualEffect.send(level, BladeVisualEffect.Kind.OCTANS_SLOW, victim);
-            return false;
-        });
-        if (targets.isEmpty()) {
-            OCTANS_TARGETS.remove(level);
-        }
-    }
-
-    private static void tickStarfire(ServerLevel level) {
-        var burns = BURNS.get(level);
-        if (burns == null) {
-            return;
-        }
-        long now = level.getGameTime();
-        var litVictims = now % BladeCombatStats.STARFIRE_REFRESH_TICKS == 0 ? new HashSet<UUID>() : null;
-        Holder<DamageType> starfireHolder = null;
-        record PendingBurnHit(LivingEntity victim, DamageSource source, float damage) {}
-        List<PendingBurnHit> pendingHits = null;
-        var iterator = burns.entrySet().iterator();
-        while (iterator.hasNext()) {
-            var entry = iterator.next();
-            BurnKey key = entry.getKey();
-            Starfire burn = entry.getValue();
-            ServerPlayer owner = level.getServer().getPlayerList().getPlayer(key.owner());
-            if (now >= burn.expires() || owner == null || !owner.isAlive() || owner.serverLevel() != level
-                    || !(level.getEntity(key.victim()) instanceof LivingEntity victim)
-                    || !victim.isAlive() || victim.fireImmune() || victim.isInWaterOrRain()) {
-                iterator.remove();
-                continue;
-            }
-            if (now < burn.startsAt()) {
-                continue;
-            }
-            if (now == burn.impactAt()) {
-                BladeVisualEffect.send(level, BladeVisualEffect.Kind.FORNAX_IMPACT, victim);
-                if (FORNAX_SOUND_COOLDOWN.tryAcquire(key.owner(), now, 3)) {
-                    Vec3 center = victim.getBoundingBox().getCenter();
-                    SoundsAA.play(level, center.x, center.y, center.z,
-                            SoundsAA.ASTRAL_BLADE_FORNAX, SoundSource.PLAYERS,
-                            0.74F, 0.94F + level.random.nextFloat() * 0.14F);
-                }
-                if (litVictims != null) {
-                    litVictims.add(key.victim());
-                }
-            } else if (litVictims != null && litVictims.add(key.victim())) {
-                BladeVisualEffect.send(level, BladeVisualEffect.Kind.STARFIRE_EMBERS, victim);
-            }
-            if (now >= burn.nextDamage()) {
-                if (starfireHolder == null) {
-                    starfireHolder = DamageTypesAA.holder(level, DamageTypesAA.STARFIRE);
-                }
-                DamageSource damage = new StarfireSource(starfireHolder, owner, burn.attunementMask());
-                if (pendingHits == null) pendingHits = new ArrayList<>();
-                pendingHits.add(new PendingBurnHit(victim, damage, burn.damage()));
-                entry.setValue(burn.afterDamage(now));
-            }
-        }
-        if (burns.isEmpty()) {
-            BURNS.remove(level);
-        }
-        if (pendingHits != null) {
-            for (PendingBurnHit hit : pendingHits) {
-                if (hit.victim().isAlive()) {
-                    hurtIndependently(hit.victim(), hit.source(), hit.damage());
-                }
-            }
-        }
-    }
-
     public static void recordOwnerAssist(LivingDamageEvent.Post event) {
-        if (event.getNewDamage() <= 0) return;
+        if (event.getNewDamage() <= 0F) return;
         DamageSource source = event.getSource();
         if (!(source.getEntity() instanceof ServerPlayer owner)) return;
         LivingEntity victim = event.getEntity();
@@ -427,7 +246,7 @@ public final class AstralBladeCombat {
     }
 
     public static void clearOwnerEffects(ServerPlayer player) {
-        var owner = player.getUUID();
+        UUID owner = player.getUUID();
         OWNER_ASSIST.remove(owner);
         HOROLOGIUM_SOUND_COOLDOWN.remove(owner);
         ARMARA_SOUND_COOLDOWN.remove(owner);
@@ -441,14 +260,15 @@ public final class AstralBladeCombat {
 
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            OWNER_ASSIST.remove(player.getUUID());
-            HOROLOGIUM_SOUND_COOLDOWN.remove(player.getUUID());
-            ARMARA_SOUND_COOLDOWN.remove(player.getUUID());
-            AEVITAS_SOUND_COOLDOWN.remove(player.getUUID());
-            FORNAX_SOUND_COOLDOWN.remove(player.getUUID());
-            AstralBladeHandler.removeCooldown(player.getUUID());
-            StarlightArrowProjectile.removeCooldown(player.getUUID());
-            AstralBladeBindings.get(player.serverLevel().getServer()).evictCombatCache(player.getUUID());
+            UUID playerId = player.getUUID();
+            OWNER_ASSIST.remove(playerId);
+            HOROLOGIUM_SOUND_COOLDOWN.remove(playerId);
+            ARMARA_SOUND_COOLDOWN.remove(playerId);
+            AEVITAS_SOUND_COOLDOWN.remove(playerId);
+            FORNAX_SOUND_COOLDOWN.remove(playerId);
+            AstralBladeHandler.removeCooldown(playerId);
+            StarlightArrowProjectile.removeCooldown(playerId);
+            AstralBladeBindings.get(player.serverLevel().getServer()).evictCombatCache(playerId);
         }
     }
 
@@ -492,17 +312,17 @@ public final class AstralBladeCombat {
         }
         if (mask == 0) return 0xFFFFFF;
 
-        var active = Arrays.stream(BladeAttunement.values())
+        List<BladeAttunement> active = Arrays.stream(BladeAttunement.values())
                 .filter(star -> (mask & (1 << star.ordinal())) != 0)
                 .toList();
-        var star = active.get(ThreadLocalRandom.current().nextInt(active.size()));
+        BladeAttunement star = active.get(ThreadLocalRandom.current().nextInt(active.size()));
         return star.constellation().getConstellationColor().getColor() & 0xFFFFFF;
     }
 
     public static void dropTreasure(LivingDeathEvent event) {
         LivingEntity victim = event.getEntity();
         if (!(victim.level() instanceof ServerLevel level) || !(event.getSource().getEntity() instanceof ServerPlayer owner)
-                || !level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT)) {
+                || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)) {
             return;
         }
         DamageSource damage = event.getSource();
@@ -510,10 +330,10 @@ public final class AstralBladeCombat {
         if (damage.getDirectEntity() instanceof AstralBladeEntity blade) {
             stats = blade.stats();
         } else if (damage instanceof StarfireSource) {
-            var bindings = AstralBladeBindings.get(level.getServer());
+            AstralBladeBindings bindings = AstralBladeBindings.get(level.getServer());
             stats = bindings.combatStats(owner);
             if (bindings.isCrowned(owner.getUUID())) {
-                var darkStats = bindings.darkTwinStats(owner);
+                BladeCombatStats darkStats = bindings.darkTwinStats(owner);
                 if (darkStats.caches() > stats.caches()) {
                     stats = darkStats;
                 }
@@ -526,22 +346,198 @@ public final class AstralBladeCombat {
         }
     }
 
+    // BYPASSES_COOLDOWN lets these hits through, but vanilla still replaces both fields on hit.
+    // Preserve the existing window for other attackers while keeping normal hurt animation and events.
+    static boolean hurtIndependently(LivingEntity victim, DamageSource source, float damage) {
+        AccessorLivingEntity cooldown = (AccessorLivingEntity) victim;
+        int remaining = victim.invulnerableTime;
+        float lastHurt = cooldown.astraladdon$getLastHurt();
+        try {
+            return victim.hurt(source, damage);
+        } finally {
+            victim.invulnerableTime = remaining;
+            cooldown.astraladdon$setLastHurt(lastHurt);
+        }
+    }
+
+    static boolean canAffordStrike(ServerPlayer owner) {
+        return Sovereign.crowned(owner)
+                || (StellarMana.canUseEquipment(owner)
+                && StellarManaHandler.availableGlimmer(owner) + 1.0E-6 >= ModConfigAA.astralBladeStrikeGlimmerCost());
+    }
+
+    private static void freezeNearby(ServerLevel level, ServerPlayer owner, int victimId, int bladeId,
+                                     Vec3 impact, float radius) {
+        List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, new AABB(impact, impact).inflate(radius),
+                target -> target.getBoundingBox().getCenter().distanceToSqr(impact) <= radius * radius
+                        && AstralBladeEntity.isHostileTo(owner, target));
+        TimeoutList<LivingEntity> timeouts = AccessorTimeStopController.astraladdon$getFreezeTimeout();
+        boolean newlyFrozen = false;
+        for (LivingEntity target : targets) {
+            if (timeouts.getTimeout(target) <= 0) {
+                newlyFrozen = true;
+            }
+            TimeStopController.freeze(target);
+            timeouts.setTimeout(Math.max(BladeCombatStats.HOROLOGIUM_TICKS, timeouts.getTimeout(target)), target);
+            BladeVisualEffect.send(level, BladeVisualEffect.Kind.TIME_STOP, target);
+        }
+        BladeVisualEffect.sendDial(level, victimId, impact, bladeId, radius);
+        if (newlyFrozen && HOROLOGIUM_SOUND_COOLDOWN.tryAcquire(owner.getUUID(), level.getGameTime(), 55)) {
+            SoundsAA.play(level, impact.x, impact.y, impact.z,
+                    SoundsAA.ASTRAL_BLADE_HOROLOGIUM, SoundSource.PLAYERS, 0.84F, 1.0F);
+        }
+    }
+
+    private static void grantWard(ServerPlayer player, float amount, float capacity) {
+        if (player.getAbsorptionAmount() >= capacity) {
+            return;
+        }
+        AttributeInstance attribute = player.getAttribute(Attributes.MAX_ABSORPTION);
+        if (attribute != null) {
+            updateWardCapacity(player, attribute, capacity);
+        }
+        player.setAbsorptionAmount(Math.min(capacity, player.getAbsorptionAmount() + amount));
+    }
+
+    private static void updateWardCapacity(ServerPlayer player, AttributeInstance attribute, float capacity) {
+        AttributeModifier current = attribute.getModifier(WARD);
+        if (current == null || current.amount() != capacity) {
+            attribute.addOrUpdateTransientModifier(new AttributeModifier(WARD, capacity, AttributeModifier.Operation.ADD_VALUE));
+            player.setAbsorptionAmount(player.getAbsorptionAmount());
+        }
+    }
+
+    private static void callFornaxLight(ServerLevel level, ServerPlayer owner, LivingEntity victim, BladeCombatStats stats) {
+        int interval = stats.burnInterval();
+        int duration = stats.burnTicks();
+        float damage = stats.burnDamage();
+        long now = level.getGameTime();
+        Map<BurnKey, Starfire> burns = BURNS.computeIfAbsent(level, key -> new HashMap<>());
+        BurnKey key = new BurnKey(victim.getUUID(), owner.getUUID());
+        Starfire existing = burns.get(key);
+        if (existing != null && now >= existing.expires()) {
+            existing = null;
+        }
+        boolean newDescent = existing == null || now > existing.impactAt();
+        long impactAt = newDescent ? now + BladeCombatStats.FORNAX_DESCENT_TICKS : existing.impactAt();
+        long startsAt = existing == null ? impactAt : existing.startsAt();
+        // Keep the stronger burn when both twin blades hit the same target.
+        float bestDamage = existing == null ? damage : Math.max(existing.damage(), damage);
+        int bestInterval = existing == null ? interval : Math.min(existing.interval(), interval);
+        long bestExpires = existing == null ? impactAt + duration : Math.max(existing.expires(), impactAt + duration);
+        int mergedMask = existing == null ? stats.mask() : (existing.attunementMask() | stats.mask());
+        long nextDamage = existing == null ? impactAt : Math.min(existing.nextDamage(), now + bestInterval);
+        burns.put(key, new Starfire(startsAt, impactAt, bestExpires, nextDamage, bestInterval, bestDamage, mergedMask));
+        if (newDescent) {
+            BladeVisualEffect.send(level, BladeVisualEffect.Kind.FORNAX_DESCENT, victim);
+        }
+    }
+
+    private static void tickOctans(ServerLevel level) {
+        Set<UUID> targets = OCTANS_TARGETS.get(level);
+        if (targets == null || level.getGameTime() % 5 != 0) {
+            return;
+        }
+        targets.removeIf(uuid -> {
+            if (!(level.getEntity(uuid) instanceof LivingEntity victim) || !victim.isAlive()) {
+                return true;
+            }
+            MobEffectInstance slow = victim.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            if (slow == null || slow.isVisible()) {
+                return true;
+            }
+            BladeVisualEffect.send(level, BladeVisualEffect.Kind.OCTANS_SLOW, victim);
+            return false;
+        });
+        if (targets.isEmpty()) {
+            OCTANS_TARGETS.remove(level);
+        }
+    }
+
+    private static void tickStarfire(ServerLevel level) {
+        Map<BurnKey, Starfire> burns = BURNS.get(level);
+        if (burns == null) {
+            return;
+        }
+        long now = level.getGameTime();
+        Set<UUID> litVictims = now % BladeCombatStats.STARFIRE_REFRESH_TICKS == 0 ? new HashSet<>() : null;
+        Holder<DamageType> starfireHolder = null;
+        List<PendingBurnHit> pendingHits = null;
+        Iterator<Map.Entry<BurnKey, Starfire>> iterator = burns.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<BurnKey, Starfire> entry = iterator.next();
+            BurnKey key = entry.getKey();
+            Starfire burn = entry.getValue();
+            ServerPlayer owner = level.getServer().getPlayerList().getPlayer(key.owner());
+            if (now >= burn.expires() || owner == null || !owner.isAlive() || owner.serverLevel() != level
+                    || !(level.getEntity(key.victim()) instanceof LivingEntity victim)
+                    || !victim.isAlive() || victim.fireImmune() || victim.isInWaterOrRain()) {
+                iterator.remove();
+                continue;
+            }
+            if (now < burn.startsAt()) {
+                continue;
+            }
+            if (now == burn.impactAt()) {
+                BladeVisualEffect.send(level, BladeVisualEffect.Kind.FORNAX_IMPACT, victim);
+                if (FORNAX_SOUND_COOLDOWN.tryAcquire(key.owner(), now, 3)) {
+                    Vec3 center = victim.getBoundingBox().getCenter();
+                    SoundsAA.play(level, center.x, center.y, center.z,
+                            SoundsAA.ASTRAL_BLADE_FORNAX, SoundSource.PLAYERS,
+                            0.74F, 0.94F + level.random.nextFloat() * 0.14F);
+                }
+                if (litVictims != null) {
+                    litVictims.add(key.victim());
+                }
+            } else if (litVictims != null && litVictims.add(key.victim())) {
+                BladeVisualEffect.send(level, BladeVisualEffect.Kind.STARFIRE_EMBERS, victim);
+            }
+            if (now >= burn.nextDamage()) {
+                if (starfireHolder == null) {
+                    starfireHolder = DamageTypesAA.holder(level, DamageTypesAA.STARFIRE);
+                }
+                DamageSource damage = new StarfireSource(starfireHolder, owner, burn.attunementMask());
+                if (pendingHits == null) {
+                    pendingHits = new ArrayList<>();
+                }
+                pendingHits.add(new PendingBurnHit(victim, damage, burn.damage()));
+                entry.setValue(burn.afterDamage(now));
+            }
+        }
+        if (burns.isEmpty()) {
+            BURNS.remove(level);
+        }
+        if (pendingHits != null) {
+            for (PendingBurnHit hit : pendingHits) {
+                if (hit.victim().isAlive()) {
+                    hurtIndependently(hit.victim(), hit.source(), hit.damage());
+                }
+            }
+        }
+    }
+
     private record AssistTarget(UUID targetId, long expiresAt) {}
 
     private record BurnKey(UUID victim, UUID owner) {}
 
+    private record PendingBurnHit(LivingEntity victim, DamageSource source, float damage) {}
+
     private record Starfire(long startsAt, long impactAt, long expires, long nextDamage, int interval, float damage,
                             int attunementMask) {
+
         private Starfire afterDamage(long now) {
-            return new Starfire(startsAt, impactAt, expires, now + interval, interval, damage, attunementMask);
+            return new Starfire(this.startsAt, this.impactAt, this.expires, now + this.interval,
+                    this.interval, this.damage, this.attunementMask);
         }
     }
 
-    private static final class StarfireSource extends DamageSource {
+    private static class StarfireSource extends DamageSource {
+
         private final int attunementMask;
 
         private StarfireSource(Holder<DamageType> type, ServerPlayer owner, int attunementMask) {
             super(type, null, owner);
+
             this.attunementMask = attunementMask;
         }
     }

@@ -11,6 +11,7 @@ import hellfirepvp.astralsorcery.client.util.RenderConstellationUtil;
 import hellfirepvp.astralsorcery.client.util.RenderingDrawUtil;
 import hellfirepvp.astralsorcery.common.component.StoredLumenComponent;
 import hellfirepvp.astralsorcery.common.constellation.BaseConstellation;
+import hellfirepvp.astralsorcery.common.constellation.star.StarLocation;
 import hellfirepvp.astralsorcery.common.lib.LumenAS;
 import hellfirepvp.astralsorcery.common.lumen.Lumen;
 import hellfirepvp.astralsorcery.common.util.data.ColorWrapper;
@@ -31,24 +32,16 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.ClientHooks;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Astral-Sorcery-native crosshair hover overlay for dropped {@link DimmedStarItemEntity} trials:
- * <ul>
- *   <li>Stage 1 (微光): renders all 14 Lumens in two side-by-side native {@link StoredLumenDisplayTooltip}
- *       columns (exact visual match with Astral Sorcery's Radiance Altar hover overlay).</li>
- *   <li>Stage 2 (清辉): renders the 5 Bright Constellations' actual star-charts — dim grayscale
- *       ({@code #676767}) when unlit, luminous constellation color when bathed in an active Focus
- *       Crystal beam — plus a matching Astral lumen-bar convergence gauge when 5/5 align.</li>
- * </ul>
- */
-public final class DimmedStarHud {
+public class DimmedStarHud {
+
     private static final double LOOK_RANGE = 6.0;
     private static final double HIT_RADIUS = 0.48;
     private static final UUID LEFT_COL_ID = UUID.fromString("4a574a11-0001-4d1a-8e33-000000000001");
@@ -58,13 +51,11 @@ public final class DimmedStarHud {
     private static final float CHART_SIZE = 14.0F;
     private static final int UNLIT_GRAY = 0x676767;
 
-    private DimmedStarHud() {}
-
     public static void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.level == null || mc.player == null) return;
+        Minecraft client = Minecraft.getInstance();
+        if (client.options.hideGui || client.level == null || client.player == null) return;
 
-        DimmedStarItemEntity target = findLookedAtStar(mc, deltaTracker.getGameTimeDeltaPartialTick(true));
+        DimmedStarItemEntity target = findLookedAtStar(client, deltaTracker.getGameTimeDeltaPartialTick(true));
         if (target == null) return;
 
         ItemStack stack = target.getItem();
@@ -72,27 +63,26 @@ public final class DimmedStarHud {
         int stage = GuidingStarItem.getStage(stack);
 
         if (stage == GuidingStarItem.STAGE_GLIMMER) {
-            renderLumenOverlay(graphics, mc.font, stack);
+            renderLumenOverlay(graphics, client.font, stack);
         } else if (stage == GuidingStarItem.STAGE_LUSTRE) {
-            renderConstellationOverlay(graphics, mc.font, target);
+            renderConstellationOverlay(graphics, client.font, target);
         }
     }
 
     @Nullable
-    private static DimmedStarItemEntity findLookedAtStar(Minecraft mc, float partialTick) {
-        Level level = mc.level;
-        if (level == null || mc.player == null) return null;
+    private static DimmedStarItemEntity findLookedAtStar(Minecraft client, float partialTick) {
+        Level level = client.level;
+        if (level == null || client.player == null) return null;
 
-        Vec3 eye = mc.player.getEyePosition(partialTick);
-        Vec3 look = mc.player.getViewVector(partialTick);
+        Vec3 eye = client.player.getEyePosition(partialTick);
+        Vec3 look = client.player.getViewVector(partialTick);
         Vec3 end = eye.add(look.scale(LOOK_RANGE));
 
-        AABB searchBox = mc.player.getBoundingBox().expandTowards(look.scale(LOOK_RANGE)).inflate(1.5);
+        AABB searchBox = client.player.getBoundingBox().expandTowards(look.scale(LOOK_RANGE)).inflate(1.5);
         List<DimmedStarItemEntity> stars = level.getEntitiesOfClass(DimmedStarItemEntity.class, searchBox,
-                e -> e.isAlive() && !e.getItem().isEmpty() && !GuidingStarItem.isAwakened(e.getItem()));
+                entity -> entity.isAlive() && !entity.getItem().isEmpty() && !GuidingStarItem.isAwakened(entity.getItem()));
         if (stars.isEmpty()) return null;
 
-        // 1. Direct soft-sphere crosshair raycast against hovering Dimmed Star entities
         DimmedStarItemEntity best = null;
         double bestDistSq = LOOK_RANGE * LOOK_RANGE;
         for (DimmedStarItemEntity star : stars) {
@@ -100,24 +90,24 @@ public final class DimmedStarHud {
             AABB hitBox = new AABB(
                     center.x - HIT_RADIUS, center.y - HIT_RADIUS, center.z - HIT_RADIUS,
                     center.x + HIT_RADIUS, center.y + HIT_RADIUS, center.z + HIT_RADIUS);
-            var clipped = hitBox.clip(eye, end);
+            Optional<Vec3> clipped = hitBox.clip(eye, end);
             if (clipped.isPresent()) {
-                double dSq = eye.distanceToSqr(clipped.get());
-                if (dSq < bestDistSq) {
-                    bestDistSq = dSq;
+                double distSq = eye.distanceToSqr(clipped.get());
+                if (distSq < bestDistSq) {
+                    bestDistSq = distSq;
                     best = star;
                 }
             }
         }
         if (best != null) return best;
 
-        // 2. Fallback: also show overlay when aiming at the pedestal block directly beneath a hovering Dimmed Star
-        HitResult hit = mc.hitResult;
+        // Also show the overlay when aiming at the block directly beneath a hovering star.
+        HitResult hit = client.hitResult;
         if (hit instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK) {
-            BlockPos bp = blockHit.getBlockPos();
+            BlockPos blockPos = blockHit.getBlockPos();
             for (DimmedStarItemEntity star : stars) {
-                if (star.blockPosition().equals(bp) || star.blockPosition().below().equals(bp)
-                        || BlockPos.containing(star.getX(), star.getY() - 0.55, star.getZ()).equals(bp)) {
+                if (star.blockPosition().equals(blockPos) || star.blockPosition().below().equals(blockPos)
+                        || BlockPos.containing(star.getX(), star.getY() - 0.55, star.getZ()).equals(blockPos)) {
                     return star;
                 }
             }
@@ -125,29 +115,28 @@ public final class DimmedStarHud {
         return null;
     }
 
-    /** Renders all 14 Lumens in two clean side-by-side native Astral Sorcery StoredLumenDisplayTooltip columns. */
     private static void renderLumenOverlay(GuiGraphics graphics, Font font, ItemStack stack) {
         Map<ResourceLocation, Integer> absorbed = GuidingStarItem.getAbsorbedLumens(stack);
         List<LumenAS.DeferredLumen<?>> all = GuidingStarItem.REQUIRED_LUMENS;
-        int split = (all.size() + 1) / 2; // 7 left + 7 right
+        int split = (all.size() + 1) / 2;
 
         StoredLumenDisplayTooltip leftTip = buildLumenColumn(LEFT_COL_ID, all.subList(0, split), absorbed);
         StoredLumenDisplayTooltip rightTip = buildLumenColumn(RIGHT_COL_ID, all.subList(split, all.size()), absorbed);
 
-        List<ClientTooltipComponent> leftComps = ClientHooks.gatherTooltipComponentsFromElements(
+        List<ClientTooltipComponent> leftComponents = ClientHooks.gatherTooltipComponentsFromElements(
                 ItemStack.EMPTY, List.of(Either.right(leftTip)), 0, graphics.guiWidth(), graphics.guiHeight(), font);
-        List<ClientTooltipComponent> rightComps = ClientHooks.gatherTooltipComponentsFromElements(
+        List<ClientTooltipComponent> rightComponents = ClientHooks.gatherTooltipComponentsFromElements(
                 ItemStack.EMPTY, List.of(Either.right(rightTip)), 0, graphics.guiWidth(), graphics.guiHeight(), font);
 
-        int colHeight = totalHeight(leftComps);
-        int leftW = maxWidth(leftComps, font);
+        int colHeight = totalHeight(leftComponents);
+        int leftWidth = maxWidth(leftComponents, font);
         int baseX = graphics.guiWidth() / 2 + 10;
         int baseY = Math.max(8, (graphics.guiHeight() - colHeight) / 2);
 
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, 400.0F);
-        renderTooltipColumn(graphics, font, leftComps, baseX, baseY);
-        renderTooltipColumn(graphics, font, rightComps, baseX + leftW + 10, baseY);
+        renderTooltipColumn(graphics, font, leftComponents, baseX, baseY);
+        renderTooltipColumn(graphics, font, rightComponents, baseX + leftWidth + 10, baseY);
         graphics.pose().popPose();
     }
 
@@ -168,48 +157,44 @@ public final class DimmedStarHud {
     }
 
     private static void renderTooltipColumn(GuiGraphics graphics, Font font,
-                                            List<ClientTooltipComponent> comps, int x, int startY) {
+                                            List<ClientTooltipComponent> components, int x, int startY) {
         int y = startY;
-        for (int i = 0; i < comps.size(); i++) {
-            ClientTooltipComponent c = comps.get(i);
-            c.renderText(font, x, y, graphics.pose().last().pose(), graphics.bufferSource());
-            y += c.getHeight() + (i == 0 ? 2 : 0);
+        for (int i = 0; i < components.size(); i++) {
+            ClientTooltipComponent component = components.get(i);
+            component.renderText(font, x, y, graphics.pose().last().pose(), graphics.bufferSource());
+            y += component.getHeight() + (i == 0 ? 2 : 0);
         }
         y = startY;
-        for (int i = 0; i < comps.size(); i++) {
-            ClientTooltipComponent c = comps.get(i);
-            c.renderImage(font, x, y, graphics);
-            y += c.getHeight() + (i == 0 ? 2 : 0);
+        for (int i = 0; i < components.size(); i++) {
+            ClientTooltipComponent component = components.get(i);
+            component.renderImage(font, x, y, graphics);
+            y += component.getHeight() + (i == 0 ? 2 : 0);
         }
     }
 
-    private static int totalHeight(List<ClientTooltipComponent> comps) {
-        int h = 0;
-        for (int i = 0; i < comps.size(); i++) {
-            h += comps.get(i).getHeight() + (i == 0 ? 2 : 0);
+    private static int totalHeight(List<ClientTooltipComponent> components) {
+        int height = 0;
+        for (int i = 0; i < components.size(); i++) {
+            height += components.get(i).getHeight() + (i == 0 ? 2 : 0);
         }
-        return h;
+        return height;
     }
 
-    private static int maxWidth(List<ClientTooltipComponent> comps, Font font) {
-        int w = 0;
-        for (ClientTooltipComponent c : comps) {
-            w = Math.max(w, c.getWidth(font));
+    private static int maxWidth(List<ClientTooltipComponent> components, Font font) {
+        int width = 0;
+        for (ClientTooltipComponent component : components) {
+            width = Math.max(width, component.getWidth(font));
         }
-        return w;
+        return width;
     }
 
-    /**
-     * Renders the 5 Bright Constellations' miniature star-charts in Astral Sorcery's hover aesthetic:
-     * grayscale (#676767) when unlit, luminous signature constellation color when illuminated.
-     */
     private static void renderConstellationOverlay(GuiGraphics graphics, Font font, DimmedStarItemEntity target) {
         int count = DimmedStarItemEntity.BRIGHT_CONSTELLATIONS.size();
         boolean awakening = target.getCeremonyKind() == DimmedStarItemEntity.CEREMONY_FIVE_STAR_AWAKEN;
-        int convTicks = awakening ? Math.min(target.getCeremonyTick(), DimmedStarItemEntity.FIVE_STAR_TRANSMUTE_TICK) : 0;
-        int totalH = count * CHART_ROW_HEIGHT + (convTicks > 0 ? 14 : 0);
+        int convergenceTicks = awakening ? Math.min(target.getCeremonyTick(), DimmedStarItemEntity.FIVE_STAR_TRANSMUTE_TICK) : 0;
+        int totalHeight = count * CHART_ROW_HEIGHT + (convergenceTicks > 0 ? 14 : 0);
         int baseX = graphics.guiWidth() / 2 + 12;
-        int baseY = Math.max(12, (graphics.guiHeight() - totalH) / 2);
+        int baseY = Math.max(12, (graphics.guiHeight() - totalHeight) / 2);
 
         graphics.flush();
         graphics.pose().pushPose();
@@ -240,21 +225,20 @@ public final class DimmedStarHud {
             graphics.drawString(font, name, baseX + CHART_ROW_HEIGHT + 4, textY, textColor, true);
         }
 
-        // Smooth Astral-style convergence gauge using Astral Sorcery's own lumen bar texture during 5/5 awakening
-        if (convTicks > 0) {
-            float fill = Mth.clamp(convTicks / (float) DimmedStarItemEntity.FIVE_STAR_TRANSMUTE_TICK, 0F, 1F);
+        if (convergenceTicks > 0) {
+            float fill = Mth.clamp(convergenceTicks / (float) DimmedStarItemEntity.FIVE_STAR_TRANSMUTE_TICK, 0F, 1F);
             int barX = baseX + 2;
             int barY = baseY + count * CHART_ROW_HEIGHT + 5;
             RenderingDrawUtil.drawTexturedRectColor(graphics.pose(), TexturesAS.SCREEN_LUMEN_BAR_LARGE,
                     ColorWrapper.opaque(0x666666),
                     barX, barY, 64, 5,
-                    new UVFrame(0, 0, 1, 0.5F));
+                    new UVFrame(0F, 0F, 1F, 0.5F));
             int filledPx = Math.round(64 * fill);
             if (filledPx > 0) {
                 RenderingDrawUtil.drawTexturedRectColor(graphics.pose(), TexturesAS.SCREEN_LUMEN_BAR_LARGE,
                         ColorWrapper.opaque(0xF6E4A4),
                         barX, barY, filledPx, 5,
-                        new UVFrame(0, 0.5F, filledPx / 64F, 0.5F));
+                        new UVFrame(0F, 0.5F, filledPx / 64F, 0.5F));
             }
         }
 
@@ -264,14 +248,14 @@ public final class DimmedStarHud {
     private static void drawConstellationChart(GuiGraphics graphics, BaseConstellation star,
                                                float centerX, float centerY, boolean lit,
                                                long clientTick, int index) {
-        var points = star.getStars();
+        List<StarLocation> points = star.getStars();
         if (points.isEmpty()) return;
 
         int minX = points.getFirst().x();
         int maxX = minX;
         int minY = points.getFirst().y();
         int maxY = minY;
-        for (var point : points) {
+        for (StarLocation point : points) {
             minX = Math.min(minX, point.x());
             maxX = Math.max(maxX, point.x());
             minY = Math.min(minY, point.y());

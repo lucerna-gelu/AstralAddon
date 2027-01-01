@@ -20,7 +20,8 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class RadiancePrismInputHandler {
+public class RadiancePrismInputHandler {
+
     public static final float SHOT_ANIM_TICKS = RadiancePrismCombat.SHOT_INTERVAL;
 
     private static LocalPlayer previousPlayer;
@@ -36,8 +37,6 @@ public final class RadiancePrismInputHandler {
     private static float spinVelocity;
     private static int focusLockTick = -1000;
     private static boolean wasFocused;
-
-    private RadiancePrismInputHandler() {}
 
     public static boolean channeling(LocalPlayer player) {
         return player != null && player.isUsingItem() && player.getUseItem().is(ItemsAA.RADIANCE_PRISM);
@@ -69,10 +68,12 @@ public final class RadiancePrismInputHandler {
 
     @SubscribeEvent
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
-        var client = Minecraft.getInstance();
-        var player = client.player;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (event.isCanceled() || player == null || client.gameMode == null || player.isSpectator()
-                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM)) return;
+                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM)) {
+            return;
+        }
         if (event.isAttack()) {
             event.setCanceled(true);
             event.setSwingHand(false);
@@ -94,21 +95,25 @@ public final class RadiancePrismInputHandler {
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        var client = Minecraft.getInstance();
-        var player = client.player;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (previousPlayer != player) {
             previousPlayer = player;
             nextShot = 0;
             useHeld = false;
             lastShotTick = -1000;
             shotCount = 0;
-            previousChannelBlend = channelBlend = 0F;
-            previousSpin = spin = 0F;
+            previousChannelBlend = 0F;
+            channelBlend = 0F;
+            previousSpin = 0F;
+            spin = 0F;
             spinVelocity = 0F;
             focusLockTick = -1000;
             wasFocused = false;
         }
-        if (!client.options.keyUse.isDown()) useHeld = false;
+        if (!client.options.keyUse.isDown()) {
+            useHeld = false;
+        }
         if (player == null || client.isPaused()) return;
 
         if (channeling(player) && client.gameMode != null && (!client.options.keyUse.isDown() || client.screen != null)) {
@@ -136,7 +141,9 @@ public final class RadiancePrismInputHandler {
             channelBlend = Math.max(0F, channelBlend - 1F / 7F);
             wasFocused = false;
             spinVelocity *= 0.78F;
-            if (spinVelocity < 0.05F) spinVelocity = 0F;
+            if (spinVelocity < 0.05F) {
+                spinVelocity = 0F;
+            }
         }
         spin += spinVelocity;
         if (spin > 36000F) {
@@ -147,7 +154,9 @@ public final class RadiancePrismInputHandler {
 
     private static void requestShot(LocalPlayer player) {
         if (player.tickCount < nextShot || !player.isAlive() || player.isSpectator() || player.isUsingItem()
-                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !RadiancePrismCombat.canUse(player)) return;
+                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !RadiancePrismCombat.canUse(player)) {
+            return;
+        }
         if (StellarManaHandler.availableGlimmer(player) + 1.0E-6 < RadiancePrismCombat.boltCost()) {
             ClientSoundsAA.playInsufficient();
             return;

@@ -13,6 +13,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public record NightHunterAimPacket(InteractionHand hand, NightHunterCombat.Mode mode, int targetId)
         implements CustomPacketPayload {
+
     private static final Type<NightHunterAimPacket> TYPE = new Type<>(AstralAddon.key("night_hunter_aim"));
     private static final StreamCodec<RegistryFriendlyByteBuf, NightHunterAimPacket> CODEC = StreamCodec.composite(
             NeoForgeStreamCodecs.enumCodec(InteractionHand.class), NightHunterAimPacket::hand,

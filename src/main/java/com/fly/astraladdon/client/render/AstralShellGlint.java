@@ -6,8 +6,10 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexMultiConsumer;
+import com.mojang.datafixers.util.Pair;
 import hellfirepvp.astralsorcery.common.item.base.ItemStackEquipmentReference;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
@@ -17,11 +19,13 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
 
+import java.util.UUID;
+
 /**
- * Custom starlight foil RenderTypes registered as fixed buffers so Astral Shell's celestial glint
- * cleanly overrides vanilla's purple enchantment foil on blessed items and 3D worn armor.
+ * Fixed-buffer foil render types that replace the enchantment glint on blessed items and armor.
  */
-public final class AstralShellGlint {
+public class AstralShellGlint {
+
     private static final ResourceLocation GLINT_TEXTURE = AstralAddon.key("textures/effect/astral_shell_glint.png");
 
     public static final RenderType ITEM_GLINT = RenderType.create(
@@ -78,8 +82,6 @@ public final class AstralShellGlint {
 
     private static boolean customItemBlessed;
 
-    private AstralShellGlint() {}
-
     public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
         event.registerRenderBuffer(ITEM_GLINT);
         event.registerRenderBuffer(ENTITY_GLINT);
@@ -102,15 +104,14 @@ public final class AstralShellGlint {
 
     public static boolean isBlessedForRender(ItemStack stack) {
         if (stack.isEmpty()) return false;
-        var client = Minecraft.getInstance();
+        Minecraft client = Minecraft.getInstance();
         Player local = client.player;
         if (local != null && AstralShellHandler.isBlessedItem(local, stack) && AstralShellHandler.hasActiveArmor(local)) {
             return true;
         }
-        // Multiplayer support: check Astral Sorcery's equipment reference for other visible players.
-        var level = client.level;
+        ClientLevel level = client.level;
         if (level == null) return false;
-        var ref = ItemStackEquipmentReference.getEquipmentReference(stack);
+        Pair<UUID, EquipmentSlot> ref = ItemStackEquipmentReference.getEquipmentReference(stack);
         if (ref == null) return false;
         Player owner = level.getPlayerByUUID(ref.getFirst());
         if (owner == null || owner == local || !AstralShellHandler.hasActiveArmor(owner)) return false;

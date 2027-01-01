@@ -11,6 +11,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 public record StarblessedAnkhEffect(int playerId, int count) implements VisualEffectTypes.Effect {
+
     private static final StreamCodec<RegistryFriendlyByteBuf, StarblessedAnkhEffect> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, StarblessedAnkhEffect::playerId,
             ByteBufCodecs.VAR_INT, StarblessedAnkhEffect::count,

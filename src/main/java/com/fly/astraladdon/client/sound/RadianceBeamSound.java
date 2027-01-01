@@ -3,6 +3,7 @@ package com.fly.astraladdon.client.sound;
 import com.fly.astraladdon.common.lib.SoundBindingsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundManager;
@@ -13,13 +14,14 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.function.Supplier;
 
 @OnlyIn(Dist.CLIENT)
-public final class RadianceBeamSound extends AbstractTickableSoundInstance {
+public class RadianceBeamSound extends AbstractTickableSoundInstance {
+
     private final Supplier<Vec3> positionSupplier;
     private final float targetVolume;
     private final int fadeInTicks;
@@ -36,6 +38,7 @@ public final class RadianceBeamSound extends AbstractTickableSoundInstance {
                               @Nullable List<SoundBindingsAA.ResolvedLayer> extraLayers,
                               @Nullable String subtitleKey) {
         super(sound, SoundSource.PLAYERS, SoundInstance.createUnseededRandom());
+
         this.positionSupplier = positionSupplier;
         this.targetVolume = targetVolume;
         this.fadeInTicks = fadeInTicks;
@@ -47,7 +50,7 @@ public final class RadianceBeamSound extends AbstractTickableSoundInstance {
         this.attenuation = Attenuation.LINEAR;
         this.pitch = pitch;
         this.volume = fadeInTicks > 0 ? 0.01F : targetVolume;
-        updatePosition();
+        this.updatePosition();
     }
 
     @Nullable
@@ -58,6 +61,60 @@ public final class RadianceBeamSound extends AbstractTickableSoundInstance {
     @Nullable
     public static RadianceBeamSound startLoop(Supplier<Vec3> positionSupplier) {
         return start(SoundsAA.RADIANCE_BEAM_LOOP.get(), positionSupplier, true, 5, 7);
+    }
+
+    public void fadeOut() {
+        if (this.fadeOutRemaining < 0) {
+            this.fadeOutRemaining = Math.max(1, this.fadeOutTicks);
+        }
+    }
+
+    public void stopImmediately() {
+        this.stop();
+    }
+
+    @Override
+    @Nullable
+    public WeighedSoundEvents resolve(SoundManager soundManager) {
+        WeighedSoundEvents resolved = super.resolve(soundManager);
+        if (resolved == null) return null;
+        return new WeighedSoundEvents(this.location, this.subtitleKey);
+    }
+
+    @Override
+    public boolean canStartSilent() {
+        return true;
+    }
+
+    @Override
+    public void tick() {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) {
+            this.stop();
+            return;
+        }
+        this.age++;
+        this.updatePosition();
+        if (this.fadeOutRemaining >= 0) {
+            this.fadeOutRemaining--;
+            if (this.fadeOutRemaining <= 0) {
+                this.stop();
+                return;
+            }
+            float out = (float) this.fadeOutRemaining / Math.max(1, this.fadeOutTicks);
+            this.volume = Math.max(0.001F, this.targetVolume * out);
+            return;
+        }
+        if (this.extraLayers != null) {
+            for (SoundBindingsAA.ResolvedLayer extra : this.extraLayers) {
+                if (extra.delayTicks() == this.age) {
+                    ClientSoundsAA.playSubtitledWorld(new Vec3(this.x, this.y, this.z), extra.sound(),
+                            SoundSource.PLAYERS, extra.volume(), extra.pitch(), null);
+                }
+            }
+        }
+        float in = this.fadeInTicks > 0 ? Mth.clamp((float) this.age / this.fadeInTicks, 0.05F, 1.0F) : 1.0F;
+        this.volume = this.targetVolume * in;
     }
 
     @Nullable
@@ -92,62 +149,8 @@ public final class RadianceBeamSound extends AbstractTickableSoundInstance {
         return sound;
     }
 
-    @Override
-    @Nullable
-    public WeighedSoundEvents resolve(SoundManager soundManager) {
-        WeighedSoundEvents resolved = super.resolve(soundManager);
-        if (resolved == null) return null;
-        return new WeighedSoundEvents(this.location, this.subtitleKey);
-    }
-
-    public void fadeOut() {
-        if (fadeOutRemaining < 0) {
-            fadeOutRemaining = Math.max(1, fadeOutTicks);
-        }
-    }
-
-    public void stopImmediately() {
-        stop();
-    }
-
-    @Override
-    public boolean canStartSilent() {
-        return true;
-    }
-
-    @Override
-    public void tick() {
-        var level = Minecraft.getInstance().level;
-        if (level == null) {
-            stop();
-            return;
-        }
-        age++;
-        updatePosition();
-        if (fadeOutRemaining >= 0) {
-            fadeOutRemaining--;
-            if (fadeOutRemaining <= 0) {
-                stop();
-                return;
-            }
-            float out = (float) fadeOutRemaining / Math.max(1, fadeOutTicks);
-            this.volume = Math.max(0.001F, targetVolume * out);
-            return;
-        }
-        if (extraLayers != null) {
-            for (SoundBindingsAA.ResolvedLayer extra : extraLayers) {
-                if (extra.delayTicks() == age) {
-                    ClientSoundsAA.playSubtitledWorld(new Vec3(this.x, this.y, this.z), extra.sound(),
-                            SoundSource.PLAYERS, extra.volume(), extra.pitch(), null);
-                }
-            }
-        }
-        float in = fadeInTicks > 0 ? Mth.clamp((float) age / fadeInTicks, 0.05F, 1.0F) : 1.0F;
-        this.volume = targetVolume * in;
-    }
-
     private void updatePosition() {
-        Vec3 pos = positionSupplier.get();
+        Vec3 pos = this.positionSupplier.get();
         if (pos != null) {
             this.x = pos.x;
             this.y = pos.y;

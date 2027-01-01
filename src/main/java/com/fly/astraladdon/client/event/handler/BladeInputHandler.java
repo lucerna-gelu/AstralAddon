@@ -21,17 +21,18 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class BladeInputHandler {
+public class BladeInputHandler {
+
     public static final KeyMapping RECALL = new KeyMapping(AstralBladeHandler.RECALL_KEY, KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT, "key.categories.astraladdon");
+
     private static final int RECALL_REFRESH_INTERVAL = 10;
+
     private static boolean attackHeld;
     private static boolean useHeld;
     private static boolean recallHeld;
     private static int nextRecallRefresh;
     private static LocalPlayer recallPlayer;
-
-    private BladeInputHandler() {}
 
     public static void clear() {
         attackHeld = false;
@@ -44,32 +45,44 @@ public final class BladeInputHandler {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
         if (!event.isAttack() && !event.isUseItem()) return;
-        var client = Minecraft.getInstance();
-        var player = client.player;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (player == null || client.gameMode == null || player.isSpectator()) return;
 
-        // A held click repeats on blocks. Suppress the rest of that press even after the
-        // server empties the hand, so it cannot start mining or activate the targeted block.
+        // A held click repeats on blocks; suppress the rest of that press even after the
+        // server empties the hand so it cannot mine or activate the targeted block.
         boolean repeat = event.isAttack() ? attackHeld : useHeld;
         InteractionHand hand = player.getMainHandItem().is(ItemsAA.ASTRAL_BLADE)
-                ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+                ? InteractionHand.MAIN_HAND
+                : InteractionHand.OFF_HAND;
         if (!repeat && !player.getItemInHand(hand).is(ItemsAA.ASTRAL_BLADE)) return;
         event.setCanceled(true);
         event.setSwingHand(false);
         if (repeat) return;
 
-        if (event.isAttack()) attackHeld = true;
-        else useHeld = true;
-        // Send vanilla use-in-air for either key, before vanilla dispatches to the crosshair target.
-        if (client.gameMode.useItem(player, hand).shouldSwing()) player.swing(hand);
+        if (event.isAttack()) {
+            attackHeld = true;
+        } else {
+            useHeld = true;
+        }
+        // Dispatch vanilla use-in-air for either key before vanilla handles the crosshair target.
+        if (client.gameMode.useItem(player, hand).shouldSwing()) {
+            player.swing(hand);
+        }
     }
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        var client = Minecraft.getInstance();
-        if (client.level != null) Sovereign.refreshSky(client.level);
-        if (client.player == null || !client.options.keyAttack.isDown()) attackHeld = false;
-        if (client.player == null || !client.options.keyUse.isDown()) useHeld = false;
+        Minecraft client = Minecraft.getInstance();
+        if (client.level != null) {
+            Sovereign.refreshSky(client.level);
+        }
+        if (client.player == null || !client.options.keyAttack.isDown()) {
+            attackHeld = false;
+        }
+        if (client.player == null || !client.options.keyUse.isDown()) {
+            useHeld = false;
+        }
         if (client.player != recallPlayer) {
             recallPlayer = client.player;
             recallHeld = false;
@@ -78,7 +91,7 @@ public final class BladeInputHandler {
         if (recallPlayer == null || client.getConnection() == null) return;
         boolean held = client.screen == null && client.isWindowActive() && recallPlayer.isAlive()
                 && !recallPlayer.isSpectator() && !RECALL.isUnbound() && RECALL.isDown();
-        if (held != recallHeld || held && recallPlayer.tickCount >= nextRecallRefresh) {
+        if (held != recallHeld || (held && recallPlayer.tickCount >= nextRecallRefresh)) {
             recallHeld = held;
             nextRecallRefresh = recallPlayer.tickCount + RECALL_REFRESH_INTERVAL;
             PacketDistributor.sendToServer(new BladeRecallPacket(held));

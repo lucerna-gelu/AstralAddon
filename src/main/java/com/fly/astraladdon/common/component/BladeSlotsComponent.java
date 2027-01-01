@@ -13,8 +13,9 @@ import net.neoforged.neoforge.common.util.AttributeTooltipContext;
 
 import java.util.function.Consumer;
 
-// A missed prism roll also counts. Only newly added enchantment modifiers get another roll.
+// Missed prism rolls also count; only newly added enchantment modifiers roll again.
 public record BladeSlotsComponent(int slots, int rolls) implements DynamicTooltipComponent {
+
     public static final Codec<BladeSlotsComponent> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             Codec.intRange(0, 3).fieldOf("slots").forGetter(BladeSlotsComponent::slots),
             Codec.intRange(0, Integer.MAX_VALUE).fieldOf("rolls").forGetter(BladeSlotsComponent::rolls)
@@ -26,8 +27,8 @@ public record BladeSlotsComponent(int slots, int rolls) implements DynamicToolti
 
     @Override
     public void addTooltips(ItemStack stack, Consumer<Component> tooltipAdder, AttributeTooltipContext context) {
-        if (slots > 0) {
-            tooltipAdder.accept(BladeAttunementPerks.slotTooltip(slots));
+        if (this.slots > 0) {
+            tooltipAdder.accept(BladeAttunementPerks.slotTooltip(this.slots));
         }
     }
 }

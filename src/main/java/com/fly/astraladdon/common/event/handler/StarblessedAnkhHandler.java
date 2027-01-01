@@ -4,6 +4,7 @@ import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.item.StarblessedAnkhItem;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.StarblessedAnkhEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
 import net.minecraft.core.Holder;
@@ -33,8 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-public final class StarblessedAnkhHandler {
-    private static final int TRANSMUTE_GLIMMER_COST = 3;
+public class StarblessedAnkhHandler {
+
     private static final int MIN_BUFF_TICKS = 60;
     private static final int MAX_BUFF_TICKS = 240;
     private static final int INFINITE_BUFF_TICKS = 160;
@@ -64,9 +65,7 @@ public final class StarblessedAnkhHandler {
     );
 
     private static final Map<UUID, Long> LAST_DAMAGED_TICK = new HashMap<>();
-    private static final Map<UUID, Long> LAST_FX_TICK = new HashMap<>();
-
-    private StarblessedAnkhHandler() {}
+    private static final CooldownTracker FX_COOLDOWN = new CooldownTracker();
 
     public static void onEffectApplicable(MobEffectEvent.Applicable event) {
         if (event.getResult() == MobEffectEvent.Applicable.Result.DO_NOT_APPLY) return;
@@ -106,12 +105,12 @@ public final class StarblessedAnkhHandler {
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         UUID id = event.getEntity().getUUID();
         LAST_DAMAGED_TICK.remove(id);
-        LAST_FX_TICK.remove(id);
+        FX_COOLDOWN.remove(id);
     }
 
     public static void onServerStopping(ServerStoppingEvent event) {
         LAST_DAMAGED_TICK.clear();
-        LAST_FX_TICK.clear();
+        FX_COOLDOWN.clear();
     }
 
     private static void syncAttributes(ServerPlayer player, boolean active) {
@@ -138,7 +137,9 @@ public final class StarblessedAnkhHandler {
         if (speed == null) return;
         AttributeModifier existing = speed.getModifier(SPEED_FLOOR_MODIFIER_ID);
         if (!active) {
-            if (existing != null) speed.removeModifier(SPEED_FLOOR_MODIFIER_ID);
+            if (existing != null) {
+                speed.removeModifier(SPEED_FLOOR_MODIFIER_ID);
+            }
             return;
         }
 
@@ -149,19 +150,25 @@ public final class StarblessedAnkhHandler {
                 : speed.getValue() / Math.max(1.0E-4, 1.0 + existing.amount());
 
         if (withoutOurs >= floor - 1.0E-4) {
-            if (existing != null) speed.removeModifier(SPEED_FLOOR_MODIFIER_ID);
+            if (existing != null) {
+                speed.removeModifier(SPEED_FLOOR_MODIFIER_ID);
+            }
             return;
         }
 
         if (withoutOurs <= 1.0E-4) {
-            // Extreme -100% total multiplier cannot be multiplied back; lift base value slightly only if needed.
-            if (existing != null) speed.removeModifier(SPEED_FLOOR_MODIFIER_ID);
+            // A -100% total multiplier cannot be recovered multiplicatively.
+            if (existing != null) {
+                speed.removeModifier(SPEED_FLOOR_MODIFIER_ID);
+            }
             return;
         }
 
         double needed = Mth.clamp(floor / withoutOurs - 1.0, 0.0, 20.0);
         if (existing == null || Math.abs(existing.amount() - needed) > 1.0E-3) {
-            if (existing != null) speed.removeModifier(SPEED_FLOOR_MODIFIER_ID);
+            if (existing != null) {
+                speed.removeModifier(SPEED_FLOOR_MODIFIER_ID);
+            }
             speed.addTransientModifier(new AttributeModifier(
                     SPEED_FLOOR_MODIFIER_ID, needed, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }
@@ -171,7 +178,9 @@ public final class StarblessedAnkhHandler {
         List<MobEffectInstance> harmful = null;
         for (MobEffectInstance effect : player.getActiveEffects()) {
             if (effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
-                if (harmful == null) harmful = new ArrayList<>(2);
+                if (harmful == null) {
+                    harmful = new ArrayList<>(2);
+                }
                 harmful.add(effect);
             }
         }
@@ -194,8 +203,10 @@ public final class StarblessedAnkhHandler {
         if (saturation >= MAX_SATURATION) return;
 
         long now = player.serverLevel().getGameTime();
-        long lastDamaged = LAST_DAMAGED_TICK.getOrDefault(player.getUUID(), Long.MIN_VALUE / 2);
-        if (now - lastDamaged < SATURATION_DAMAGE_PAUSE_TICKS) return;
+        Long lastDamaged = LAST_DAMAGED_TICK.get(player.getUUID());
+        if (lastDamaged != null && !CooldownTracker.ready(now, lastDamaged, SATURATION_DAMAGE_PAUSE_TICKS)) {
+            return;
+        }
 
         food.setSaturation(Math.min(MAX_SATURATION, saturation + SATURATION_STEP));
     }
@@ -222,16 +233,15 @@ public final class StarblessedAnkhHandler {
         }
 
         // Immunity always holds; spending Glimmer fuels the conversion into a beneficial blessing.
-        if (!StellarManaHandler.spend(player, ModConfigAA.starblessedAnkhTransmuteGlimmerCost(), StellarManaSpendEffect.Style.PURIFY_BLOOM)) {
+        if (!StellarManaHandler.spend(player, ModConfigAA.starblessedAnkhTransmuteGlimmerCost(),
+                StellarManaSpendEffect.Style.PURIFY_BLOOM)) {
             return;
         }
 
         player.addEffect(new MobEffectInstance(target, duration, amplifier, false, false, true));
 
         long now = player.serverLevel().getGameTime();
-        Long lastFx = LAST_FX_TICK.get(player.getUUID());
-        if (lastFx == null || now < lastFx || now - lastFx >= FX_COOLDOWN_TICKS) {
-            LAST_FX_TICK.put(player.getUUID(), now);
+        if (FX_COOLDOWN.tryAcquire(player.getUUID(), now, FX_COOLDOWN_TICKS)) {
             new StarblessedAnkhEffect(player.getId(), 1)
                     .sendToNearby(player.serverLevel(), player.blockPosition());
             SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9, player.getZ(),

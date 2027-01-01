@@ -8,7 +8,7 @@ import net.minecraft.data.recipes.RecipeProvider;
 
 import java.util.concurrent.CompletableFuture;
 
-public final class AstralAddonRecipeProvider extends RecipeProvider {
+public class AstralAddonRecipeProvider extends RecipeProvider {
 
     public AstralAddonRecipeProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
         super(output, registries);

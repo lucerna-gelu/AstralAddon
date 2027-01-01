@@ -6,11 +6,10 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-public final class BlocksAA {
+public class BlocksAA {
+
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(AstralAddon.MODID);
     public static final DeferredBlock<BladeLightBlock> BLADE_LIGHT = BLOCKS.registerBlock(
             "blade_light", BladeLightBlock::new, BlockBehaviour.Properties.of().noCollission().noOcclusion()
                     .replaceable().noLootTable().randomTicks().lightLevel(state -> 12));
-
-    private BlocksAA() {}
 }

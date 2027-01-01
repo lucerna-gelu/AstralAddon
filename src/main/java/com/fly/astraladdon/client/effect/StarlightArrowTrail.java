@@ -7,8 +7,10 @@ import com.fly.astraladdon.common.entity.StarlightArrowProjectile;
 import com.fly.astraladdon.common.visual.StarlightArrowEffect;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -22,17 +24,19 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class StarlightArrowTrail {
+public class StarlightArrowTrail {
+
     private static final int MAX_POINTS = 18;
     private static final int FADE_TICKS = 5;
     private static final double MAX_JUMP_SQUARED = 12.0 * 12.0;
     private static final double VOLLEY_LENGTH = 4.6;
     private static final double FOCUS_LENGTH = 9.0;
-    // Option A: emerge from the sword-star crossguard core so the slender front blade remains crisp & unobstructed.
+    // Offset trail start behind the crossguard so the front shaft stays unobstructed.
     private static final double CORE_BACK_FOCUS = 0.68;
     private static final double CORE_BACK_VOLLEY = 0.56;
     private static final double FOCUS_OUTER_HALF_WIDTH = 0.082;
@@ -42,89 +46,12 @@ public final class StarlightArrowTrail {
 
     private static final Map<Integer, Trail> TRAILS = new HashMap<>();
     private static final List<Trail> FADING_IMPACTS = new ArrayList<>();
+
     private static ClientLevel trailLevel;
     private static long trailTick;
 
-    private StarlightArrowTrail() {}
-
     public static void clear() {
         useLevel(null);
-    }
-
-    private record Sample(Vec3 pos, long tick) {}
-
-    private static final class Trail {
-        private final StarlightArrowProjectile arrow;
-        private final Deque<Sample> points = new ArrayDeque<>(MAX_POINTS);
-        private Vec3 launch;
-        private Vec3 direction = Vec3.ZERO;
-        private long lastFlightTick;
-        private boolean ended;
-        private boolean finishedAtImpact;
-        private boolean blockImpact;
-
-        private Trail(StarlightArrowProjectile arrow, Vec3 launch) {
-            this.arrow = arrow;
-            this.launch = launch;
-            points.add(new Sample(launch, trailTick));
-            this.lastFlightTick = trailTick;
-        }
-
-        private void updateDirection(StarlightArrowProjectile arrow) {
-            Vec3 velocity = arrow.getDeltaMovement();
-            if (velocity.lengthSqr() < 1.0E-6) return;
-            Vec3 next = velocity.normalize();
-            if (arrow.falling() && direction.lengthSqr() > 0.0 && direction.dot(next) < 0.95) {
-                launch = previousRenderPosition(arrow);
-            }
-            direction = next;
-        }
-
-        private void sample(Vec3 position, long tick) {
-            Sample previous = points.peekLast();
-            double distance = previous == null ? Double.POSITIVE_INFINITY : previous.pos.distanceToSqr(position);
-            if (distance > MAX_JUMP_SQUARED) points.clear();
-            if (distance > 1.0E-4) {
-                if (points.size() == MAX_POINTS) points.removeFirst();
-                points.addLast(new Sample(position, tick));
-            }
-            lastFlightTick = tick;
-        }
-
-        private void finishAt(StarlightArrowEffect effect) {
-            if (effect.direction().lengthSqr() > 0.0) direction = effect.direction();
-            // Drop only recent client-predicted samples that may have overshot or drifted on the impact tick,
-            // preserving earlier smooth history even when the arrow curved sharply right before impact.
-            while (!points.isEmpty()) {
-                Sample last = points.getLast();
-                boolean recentPrediction = last.tick >= trailTick - 1;
-                double along = last.pos.subtract(effect.start()).dot(direction);
-                if (along >= -0.15 || (recentPrediction && last.pos.distanceToSqr(effect.start()) < 0.64)) {
-                    points.removeLast();
-                } else {
-                    break;
-                }
-            }
-            if (effect.position().subtract(effect.start()).dot(direction) > 0.05) {
-                if (points.isEmpty() || points.getLast().pos.distanceToSqr(effect.start()) > 0.04) {
-                    sample(effect.start(), trailTick);
-                }
-                if (effect.start().subtract(launch).dot(direction) < 0.0) launch = effect.start();
-            }
-            sample(effect.position(), trailTick);
-            ended = true;
-            finishedAtImpact = true;
-            blockImpact = effect.kind() == StarlightArrowEffect.Kind.BLOCK_IMPACT;
-        }
-    }
-
-    private static void useLevel(ClientLevel level) {
-        if (trailLevel != level) {
-            TRAILS.clear();
-            FADING_IMPACTS.clear();
-            trailLevel = level;
-            trailTick = 0;
-        }
     }
 
     @SubscribeEvent
@@ -138,9 +65,11 @@ public final class StarlightArrowTrail {
     @SubscribeEvent
     public static void onArrowTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof StarlightArrowProjectile arrow)
-                || !(arrow.level() instanceof ClientLevel level)) return;
+                || !(arrow.level() instanceof ClientLevel level)) {
+            return;
+        }
         useLevel(level);
-        var trail = TRAILS.get(arrow.getId());
+        Trail trail = TRAILS.get(arrow.getId());
         if (trail != null && trail.finishedAtImpact) return;
         if (arrow.embedded() || arrow.isRemoved()) {
             if (trail != null && !trail.ended) {
@@ -166,9 +95,43 @@ public final class StarlightArrowTrail {
         }
     }
 
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Pre event) {
+        Minecraft client = Minecraft.getInstance();
+        useLevel(client.level);
+        if (trailLevel != null && !client.isPaused()) {
+            long now = ++trailTick;
+            TRAILS.values().removeIf(trail -> now - trail.lastFlightTick > FADE_TICKS);
+            FADING_IMPACTS.removeIf(trail -> now - trail.lastFlightTick > FADE_TICKS);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRenderLevel(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES
+                || (TRAILS.isEmpty() && FADING_IMPACTS.isEmpty())) {
+            return;
+        }
+        Minecraft client = Minecraft.getInstance();
+        if (client.level != trailLevel || trailLevel == null) return;
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
+        Camera camera = event.getCamera();
+        Vec3 cameraPosition = camera.getPosition();
+        Vec3 right = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
+        MultiBufferSource.BufferSource buffers = client.renderBuffers().bufferSource();
+        VertexConsumer vertices = buffers.getBuffer(StarRainTrail.GEOMETRY);
+        for (Trail trail : TRAILS.values()) {
+            renderTrail(vertices, trail, cameraPosition, right, partial);
+        }
+        for (Trail trail : FADING_IMPACTS) {
+            renderTrail(vertices, trail, cameraPosition, right, partial);
+        }
+        buffers.endBatch(StarRainTrail.GEOMETRY);
+    }
+
     static void onImpact(ClientLevel level, StarlightArrowEffect effect) {
         useLevel(level);
-        var trail = TRAILS.get(effect.arrowId());
+        Trail trail = TRAILS.get(effect.arrowId());
         if (trail == null && level.getEntity(effect.arrowId()) instanceof StarlightArrowProjectile arrow) {
             trail = new Trail(arrow, effect.start());
             TRAILS.put(effect.arrowId(), trail);
@@ -181,36 +144,17 @@ public final class StarlightArrowTrail {
         }
     }
 
-    @SubscribeEvent
-    public static void onClientTick(ClientTickEvent.Pre event) {
-        var client = Minecraft.getInstance();
-        useLevel(client.level);
-        if (trailLevel != null && !client.isPaused()) {
-            long now = ++trailTick;
-            TRAILS.values().removeIf(trail -> now - trail.lastFlightTick > FADE_TICKS);
-            FADING_IMPACTS.removeIf(trail -> now - trail.lastFlightTick > FADE_TICKS);
+    private static void useLevel(ClientLevel level) {
+        if (trailLevel != level) {
+            TRAILS.clear();
+            FADING_IMPACTS.clear();
+            trailLevel = level;
+            trailTick = 0;
         }
     }
 
-    @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES
-                || (TRAILS.isEmpty() && FADING_IMPACTS.isEmpty())) return;
-        var client = Minecraft.getInstance();
-        if (client.level != trailLevel || trailLevel == null) return;
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
-        var camera = event.getCamera();
-        Vec3 cameraPosition = camera.getPosition();
-        Vec3 right = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
-        var buffers = client.renderBuffers().bufferSource();
-        var vertices = buffers.getBuffer(StarRainTrail.GEOMETRY);
-        for (var trail : TRAILS.values()) renderTrail(vertices, trail, cameraPosition, right, partial);
-        for (var trail : FADING_IMPACTS) renderTrail(vertices, trail, cameraPosition, right, partial);
-        buffers.endBatch(StarRainTrail.GEOMETRY);
-    }
-
     private static void renderTrail(VertexConsumer vertices, Trail trail, Vec3 camera, Vec3 right, float partial) {
-        var arrow = trail.arrow;
+        StarlightArrowProjectile arrow = trail.arrow;
         boolean flying = !trail.ended && !arrow.isRemoved() && !arrow.embedded() && trail.lastFlightTick == trailTick;
         float opacity = flying ? 1F : 1F - (trailTick - trail.lastFlightTick + partial) / FADE_TICKS;
         if (opacity <= 0F || trail.points.isEmpty()) return;
@@ -241,7 +185,6 @@ public final class StarlightArrowTrail {
         Vec3 midWhite = start.subtract(trail.direction.scale(length * 0.48));
         Vec3 side = ribbonSide(start, trail.direction, right);
 
-        // Taper smoothly to a razor point using true 3D view-cross ribbon orientation.
         StarRainTrail.strip(vertices, start, end, side.scale(VOLLEY_OUTER_HALF_WIDTH), Vec3.ZERO,
                 StarlightArrowEffects.RAIN_TINT, 0.62F * opacity, 0F);
         StarRainTrail.strip(vertices, start, midWhite, side.scale(VOLLEY_INNER_HALF_WIDTH), Vec3.ZERO,
@@ -253,9 +196,11 @@ public final class StarlightArrowTrail {
         int tint = StarlightArrowEffects.FOCUS_TINT;
         List<Vec3> path = new ArrayList<>(trail.points.size() + 1);
         path.add(head.subtract(camera));
-        var points = trail.points.descendingIterator();
-        // Skip the newest raw point only while flying, since `head` is the interpolated current frame position.
-        if (flying && points.hasNext()) points.next();
+        Iterator<Sample> points = trail.points.descendingIterator();
+        // Skip the newest raw point while flying because head is the interpolated frame position.
+        if (flying && points.hasNext()) {
+            points.next();
+        }
         while (points.hasNext()) {
             Vec3 point = points.next().pos.subtract(camera);
             Vec3 offset = point.subtract(path.getLast());
@@ -271,8 +216,7 @@ public final class StarlightArrowTrail {
         double curveLen = polylineLength(curve);
         if (curveLen < 0.04) return;
 
-        // Option A: offset ribbon start back to the sword-star crossguard while flying or embedded in a block;
-        // on entity impact, extend all the way into the impact point so the flash connects seamlessly.
+        // Extend into the impact point on entity hit so the flash connects with the ribbon.
         boolean entityImpact = trail.finishedAtImpact && !trail.blockImpact;
         double leadSkip = entityImpact ? 0.0 : Math.min(curveLen * 0.45, CORE_BACK_FOCUS);
         List<Vec3> visible = trimFront(curve, leadSkip);
@@ -294,14 +238,15 @@ public final class StarlightArrowTrail {
 
             Vec3 next = i + 1 < visible.size() ? visible.get(i + 1) : point;
             Vec3 side = ribbonSide(point, next.subtract(previous), right);
-            if (side.dot(previousSide) < 0.0) side = side.scale(-1);
+            if (side.dot(previousSide) < 0.0) {
+                side = side.scale(-1);
+            }
 
             double used = Math.min(step, maxTrailLen - total);
             Vec3 tail = previous.lerp(point, used / step);
             total += used;
             float endT = (float) Math.max(0.0, 1.0 - total / maxTrailLen);
 
-            // Smooth distance taper: outer starlight ribbon narrows to a fine point; inner white filament tapers faster.
             double wStart = FOCUS_OUTER_HALF_WIDTH * Math.pow(startT, 0.85);
             double wEnd = FOCUS_OUTER_HALF_WIDTH * Math.pow(endT, 0.85);
             float aStart = 0.74F * opacity * (float) Math.pow(startT, 0.90);
@@ -343,7 +288,9 @@ public final class StarlightArrowTrail {
             if (remaining < seg) {
                 List<Vec3> out = new ArrayList<>(pts.size() - i + 1);
                 out.add(a.lerp(b, remaining / seg));
-                for (int j = i; j < pts.size(); j++) out.add(pts.get(j));
+                for (int j = i; j < pts.size(); j++) {
+                    out.add(pts.get(j));
+                }
                 return out;
             }
             remaining -= seg;
@@ -360,5 +307,80 @@ public final class StarlightArrowTrail {
         if (sideSqr > 1.0E-6) return side.scale(1.0 / Math.sqrt(sideSqr));
         Vec3 fallback = right.subtract(direction.scale(right.dot(direction)));
         return fallback.lengthSqr() > 1.0E-6 ? fallback.normalize() : right;
+    }
+
+    private record Sample(Vec3 pos, long tick) {}
+
+    private static class Trail {
+
+        private final StarlightArrowProjectile arrow;
+        private final Deque<Sample> points = new ArrayDeque<>(MAX_POINTS);
+        private Vec3 launch;
+        private Vec3 direction = Vec3.ZERO;
+        private long lastFlightTick;
+        private boolean ended;
+        private boolean finishedAtImpact;
+        private boolean blockImpact;
+
+        private Trail(StarlightArrowProjectile arrow, Vec3 launch) {
+            this.arrow = arrow;
+            this.launch = launch;
+            this.points.add(new Sample(launch, trailTick));
+            this.lastFlightTick = trailTick;
+        }
+
+        private void updateDirection(StarlightArrowProjectile arrow) {
+            Vec3 velocity = arrow.getDeltaMovement();
+            if (velocity.lengthSqr() < 1.0E-6) return;
+            Vec3 next = velocity.normalize();
+            if (arrow.falling() && this.direction.lengthSqr() > 0.0 && this.direction.dot(next) < 0.95) {
+                this.launch = previousRenderPosition(arrow);
+            }
+            this.direction = next;
+        }
+
+        private void sample(Vec3 position, long tick) {
+            Sample previous = this.points.peekLast();
+            double distance = previous == null ? Double.POSITIVE_INFINITY : previous.pos.distanceToSqr(position);
+            if (distance > MAX_JUMP_SQUARED) {
+                this.points.clear();
+            }
+            if (distance > 1.0E-4) {
+                if (this.points.size() == MAX_POINTS) {
+                    this.points.removeFirst();
+                }
+                this.points.addLast(new Sample(position, tick));
+            }
+            this.lastFlightTick = tick;
+        }
+
+        private void finishAt(StarlightArrowEffect effect) {
+            if (effect.direction().lengthSqr() > 0.0) {
+                this.direction = effect.direction();
+            }
+            // Drop recent predicted samples that overshot the impact while keeping earlier curve history.
+            while (!this.points.isEmpty()) {
+                Sample last = this.points.getLast();
+                boolean recentPrediction = last.tick >= trailTick - 1;
+                double along = last.pos.subtract(effect.start()).dot(this.direction);
+                if (along >= -0.15 || (recentPrediction && last.pos.distanceToSqr(effect.start()) < 0.64)) {
+                    this.points.removeLast();
+                } else {
+                    break;
+                }
+            }
+            if (effect.position().subtract(effect.start()).dot(this.direction) > 0.05) {
+                if (this.points.isEmpty() || this.points.getLast().pos.distanceToSqr(effect.start()) > 0.04) {
+                    this.sample(effect.start(), trailTick);
+                }
+                if (effect.start().subtract(this.launch).dot(this.direction) < 0.0) {
+                    this.launch = effect.start();
+                }
+            }
+            this.sample(effect.position(), trailTick);
+            this.ended = true;
+            this.finishedAtImpact = true;
+            this.blockImpact = effect.kind() == StarlightArrowEffect.Kind.BLOCK_IMPACT;
+        }
     }
 }

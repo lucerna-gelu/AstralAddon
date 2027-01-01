@@ -14,6 +14,7 @@ import com.mojang.math.Axis;
 import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
 import hellfirepvp.astralsorcery.client.util.Blending;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -27,6 +28,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelManager;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
@@ -36,14 +38,16 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 import java.util.Map;
 import java.util.WeakHashMap;
 
-public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity> {
+public class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity> {
 
     public static final RenderType GLOW = RenderType.entityTranslucentEmissive(TextureAtlas.LOCATION_BLOCKS, false);
+
     private static final int OCCLUDED_WHITE_RGB = 0xF2F7FF;
     private static final double RECALL_PRESENT_DISTANCE = 1.35;
 
@@ -67,24 +71,35 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
     private static final int WHITE_RING_RGB = 0xFFE8A8;
     private static final int DARK_RING_RGB = 0x8F5BFF;
 
-    private static final RandomSource QUAD_RANDOM = RandomSource.create(0);
+    private static final RandomSource QUAD_RANDOM = RandomSource.create(0L);
     private static final Quaternionf SCRATCH_ROT = new Quaternionf();
     private static final Quaternionf IDLE_ROT = new Quaternionf();
     private static final Quaternionf STRIKE_ROT = new Quaternionf();
     private static final Quaternionf TARGET_ROT = new Quaternionf();
     private static final Quaternionf PRESENT_ROT = new Quaternionf();
     private static final Quaternionf IDENTITY_ROT = new Quaternionf();
+
     private final ModelManager models;
     private final Map<AstralBladeEntity, VisualState> stateByBlade = new WeakHashMap<>();
 
     public AstralBladeRenderer(EntityRendererProvider.Context context) {
         super(context);
-        models = context.getModelManager();
+
+        this.models = context.getModelManager();
     }
 
     public static void registerRenderBuffers(RegisterRenderBuffersEvent event) {
         event.registerRenderBuffer(PHASE_OCCLUDED);
         event.registerRenderBuffer(STAR_RING);
+    }
+
+    public static void drawAfterimage(PoseStack poses, VertexConsumer vertices, BakedModel glowModel,
+                                      float red, float green, float blue, Vec3 look, float time, float alpha) {
+        float yRot = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
+        float xRot = (float) Math.toDegrees(Math.atan2(-look.y, look.horizontalDistance()));
+        strikePose(poses, yRot, xRot, time * 9.0F);
+        swordPose(poses);
+        drawQuads(poses, vertices, glowModel, red, green, blue, alpha);
     }
 
     @Override
@@ -94,8 +109,10 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
             return;
         }
         float time = blade.tickCount + partialTick;
-        var ritual = blade.activeAttunement();
-        VisualState visual = updateVisualState(blade, ritual == null && !blade.isEcho() && !blade.isRecalled() && blade.isStriking(),
+        BladeAttunementRecipe.Active ritual = blade.activeAttunement();
+        VisualState visual = this.updateVisualState(
+                blade,
+                ritual == null && !blade.isEcho() && !blade.isRecalled() && blade.isStriking(),
                 partialTick);
         float strikeBlend = visual.strikeBlend;
         poses.pushPose();
@@ -106,9 +123,9 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
             poses.mulPose(Axis.XP.rotationDegrees(90.0F + blade.getViewXRot(partialTick)));
             poses.mulPose(Axis.YP.rotationDegrees(6.0F * Mth.sin(time * 0.3F)));
         } else if (blade.isRecalled()) {
-            applyRecallPose(poses, blade, visual, yaw, partialTick);
+            this.applyRecallPose(poses, blade, visual, yaw, partialTick);
         } else {
-            applyFlightAndOrbitPose(poses, blade, visual, partialTick, time);
+            this.applyFlightAndOrbitPose(poses, blade, visual, partialTick, time);
         }
 
         boolean echo = blade.isEcho();
@@ -119,8 +136,8 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         }
 
         swordPose(poses);
-        BakedModel glowModel = models.getModel(CustomModelsAA.ASTRAL_BLADE_GLOW);
-        if (ritual == null && isOccluded(blade, visual)) {
+        BakedModel glowModel = this.models.getModel(CustomModelsAA.ASTRAL_BLADE_GLOW);
+        if (ritual == null && this.isOccluded(blade, visual)) {
             boolean lucerna = blade.hasVisualAttunement(BladeAttunement.LUCERNA);
             int phaseColor = darkTwin ? OCCLUDED_DARK_RGB
                     : lucerna ? BladeEffects.rgb(BladeAttunement.LUCERNA) : OCCLUDED_WHITE_RGB;
@@ -133,7 +150,7 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
             return;
         }
 
-        BakedModel baseModel = models.getModel(darkTwin ? CustomModelsAA.ASTRAL_BLADE_DARK
+        BakedModel baseModel = this.models.getModel(darkTwin ? CustomModelsAA.ASTRAL_BLADE_DARK
                 : sovereignWhite ? CustomModelsAA.ASTRAL_BLADE_WHITE : CustomModelsAA.ASTRAL_BLADE);
         draw(poses, buffers, baseModel,
                 echo ? Sheets.translucentCullBlockSheet() : Sheets.cutoutBlockSheet(),
@@ -149,29 +166,34 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
                     strength, 1.055F);
         } else {
             if (darkTwin && !echo) {
-                glow(poses, buffers, models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
+                glow(poses, buffers, this.models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
                         DARK_EDGE_RGB, Mth.lerp(strikeBlend, 0.40F, 0.72F), 1.052F);
             } else if (sovereignWhite && !echo) {
-                glow(poses, buffers, models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
+                glow(poses, buffers, this.models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
                         WHITE_EDGE_RGB, Mth.lerp(strikeBlend, 0.38F, 0.54F), 1.045F);
             }
             if (blade.hasVisualAttunement(BladeAttunement.DISCIDIA)) {
                 float intensity = echo ? (blade.isStriking() ? 0.84F : 0.26F) * 0.7F
                         : Mth.lerp(strikeBlend, sovereignWhite || darkTwin ? 0.16F : 0.26F, 0.84F);
-                glow(poses, buffers, models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
+                glow(poses, buffers, this.models.getModel(CustomModelsAA.ASTRAL_BLADE_EDGE),
                         BladeEffects.rgb(BladeAttunement.DISCIDIA), intensity, 1.060F);
             }
         }
         float ward = blade.wardFlash(partialTick);
-        if (ward > 0) {
+        if (ward > 0F) {
             glow(poses, buffers, glowModel, 0xFFDC67, ward * 0.65F, 1.10F);
         }
         float leech = blade.leechFlash(partialTick);
-        if (leech > 0) {
+        if (leech > 0F) {
             glow(poses, buffers, glowModel, 0x67FF82, leech * 0.65F, 1.10F);
         }
         poses.popPose();
         super.render(blade, yaw, partialTick, poses, buffers, packedLight);
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(AstralBladeEntity blade) {
+        return TextureAtlas.LOCATION_BLOCKS;
     }
 
     private void applyRecallPose(PoseStack poses, AstralBladeEntity blade, VisualState visual,
@@ -180,7 +202,6 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         float ownerYaw = owner != null ? owner.getViewYRot(partialTick) : yaw;
         float ownerPitch = owner != null ? owner.getViewXRot(partialTick) : blade.getViewXRot(partialTick);
 
-        // Iconic upright presentation stance right in front of the player's crosshair.
         PRESENT_ROT.identity()
                 .rotateY((float) Math.toRadians(-ownerYaw))
                 .rotateX((float) Math.toRadians(ownerPitch))
@@ -197,8 +218,6 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         float presentStep = 1.0F - (float) Math.exp(-visual.dt * 16.0F);
         visual.recallPresentBlend = Mth.lerp(presentStep, visual.recallPresentBlend, presentTarget);
 
-        // Swoop tip-first along the flight path while approaching; as the blade rises under the crosshair,
-        // smoothly blend into the upright presentation stance facing the player.
         Vec3 dir = visual.smoothedMove;
         if (dir.lengthSqr() > 1.0E-4) {
             directionOrientation(STRIKE_ROT, dir, ownerYaw);
@@ -214,7 +233,6 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         visual.recallPresentBlend = 0.0F;
         float strikeBlend = visual.strikeBlend;
 
-        // Compute how strongly the blade is gliding back from combat vs settled in its owner's orbit.
         float targetReturn = 0.0F;
         if (strikeBlend < 0.99F && blade.level().getEntity(blade.visualOwner()) instanceof Player owner) {
             Vec3 orbitPos = AstralBladeEntity.orbitPoint(owner, blade.orbitBaseY(owner, partialTick),
@@ -232,7 +250,6 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         visual.returnGlideBlend = Mth.lerp(1.0F - (float) Math.exp(-visual.dt * returnRate),
                 visual.returnGlideBlend, targetReturn);
 
-        // Base non-strike orientation: seamlessly blend between upright orbit idlePose and tip-first return glide.
         idlePose(IDLE_ROT, blade, time);
         float idleWobble = (1.0F - strikeBlend) * (1.0F - visual.returnGlideBlend) * 16.0F * Mth.sin(time * 0.09F);
         if (visual.returnGlideBlend > 0.005F && visual.smoothedMove.lengthSqr() > 1.0E-4) {
@@ -251,6 +268,60 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         smoothAndApplyRotation(poses, visual, TARGET_ROT, followRate);
     }
 
+    private VisualState updateVisualState(AstralBladeEntity blade, boolean targetStriking, float partialTick) {
+        VisualState state = this.stateByBlade.computeIfAbsent(blade, b -> new VisualState(targetStriking ? 1.0F : 0.0F));
+        long now = System.nanoTime();
+        float dt = state.lastNanos == 0L ? 0.016F : Mth.clamp((now - state.lastNanos) / 1.0E9F, 0.001F, 0.1F);
+        state.lastNanos = now;
+        state.dt = dt;
+
+        float rate = targetStriking ? 18.0F : 9.0F;
+        float step = 1.0F - (float) Math.exp(-dt * rate);
+        state.strikeBlend = Mth.lerp(step, state.strikeBlend, targetStriking ? 1.0F : 0.0F);
+
+        Vec3 rawMove = blade.position().subtract(blade.getPosition(0.0F));
+        if (rawMove.lengthSqr() > 1.0E-5 && rawMove.lengthSqr() < 16.0) {
+            float moveStep = 1.0F - (float) Math.exp(-dt * 18.0F);
+            state.smoothedMove = state.smoothedMove.lengthSqr() < 1.0E-5
+                    ? rawMove
+                    : state.smoothedMove.lerp(rawMove, moveStep);
+        } else if (rawMove.lengthSqr() <= 1.0E-5) {
+            float decay = (float) Math.exp(-dt * 12.0F);
+            state.smoothedMove = state.smoothedMove.scale(decay);
+        }
+
+        if (!Minecraft.getInstance().isPaused()) {
+            float glideSpin = Mth.lerp(state.returnGlideBlend, 2.4F, 4.6F);
+            float spinRateDegPerTick = Mth.lerp(state.strikeBlend, glideSpin, 9.0F);
+            state.spinDeg = (state.spinDeg + spinRateDegPerTick * (dt * 20.0F)) % 360.0F;
+        }
+        return state;
+    }
+
+    private boolean isOccluded(AstralBladeEntity blade, VisualState state) {
+        LocalPlayer viewer = Minecraft.getInstance().player;
+        if (viewer == null || viewer.level() != blade.level()) return false;
+
+        // Sample once per tick from the camera position with 2-tick exit hysteresis to avoid grazing flicker.
+        int tick = viewer.tickCount;
+        if (state.occlusionTick == tick) return state.occluded;
+        state.occlusionTick = tick;
+
+        Vec3 camPos = this.entityRenderDispatcher.camera.getPosition();
+        boolean blocked = viewer.level().clip(new ClipContext(camPos, blade.position(),
+                ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, viewer)).getType() == HitResult.Type.BLOCK;
+        if (blocked) {
+            state.occluded = true;
+            state.clearTicks = 0;
+        } else if (state.occluded) {
+            if (++state.clearTicks >= 2) {
+                state.occluded = false;
+                state.clearTicks = 0;
+            }
+        }
+        return state.occluded;
+    }
+
     private static void smoothAndApplyRotation(PoseStack poses, VisualState visual, Quaternionf target, float rate) {
         if (!visual.hasRotation) {
             visual.currentRot.set(target);
@@ -260,15 +331,6 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
             visual.currentRot.slerp(target, step);
         }
         poses.mulPose(visual.currentRot);
-    }
-
-    public static void drawAfterimage(PoseStack poses, VertexConsumer vertices, BakedModel glowModel,
-                                      float red, float green, float blue, Vec3 look, float time, float alpha) {
-        float yRot = (float) Math.toDegrees(Math.atan2(-look.x, look.z));
-        float xRot = (float) Math.toDegrees(Math.atan2(-look.y, look.horizontalDistance()));
-        strikePose(poses, yRot, xRot, time * 9.0F);
-        swordPose(poses);
-        drawQuads(poses, vertices, glowModel, red, green, blue, alpha);
     }
 
     private static void directionOrientation(Quaternionf out, Vec3 direction, float fallbackYRot) {
@@ -305,32 +367,31 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
 
     private static void ritualPose(PoseStack poses, AstralBladeEntity blade, BladeAttunementRecipe.Active ritual,
                                    float partialTick, float time) {
-        float rt = ritual.ritualTime(partialTick);
-        var altarPos = blade.attunementAltar();
-        if (altarPos != null && rt < BladeAttunementRecipe.Active.SETTLE_END) {
-            Vec3 tangent = ritual.bladeTangent(altarPos, rt);
+        float ritualTime = ritual.ritualTime(partialTick);
+        BlockPos altarPos = blade.attunementAltar();
+        if (altarPos != null && ritualTime < BladeAttunementRecipe.Active.SETTLE_END) {
+            Vec3 tangent = ritual.bladeTangent(altarPos, ritualTime);
             Vec3 flightTip = tangent.scale(0.82).add(0.0, 0.58, 0.0).normalize();
             SCRATCH_ROT.rotationTo(0.0F, 1.0F, 0.0F,
                     (float) flightTip.x, (float) flightTip.y, (float) flightTip.z);
-            if (rt > BladeAttunementRecipe.Active.ORBIT_END) {
-                float v = (rt - BladeAttunementRecipe.Active.ORBIT_END)
+            if (ritualTime > BladeAttunementRecipe.Active.ORBIT_END) {
+                float settleProgress = (ritualTime - BladeAttunementRecipe.Active.ORBIT_END)
                         / (BladeAttunementRecipe.Active.SETTLE_END - BladeAttunementRecipe.Active.ORBIT_END);
-                float vs = v * v * (3.0F - 2.0F * v);
-                SCRATCH_ROT.slerp(IDENTITY_ROT, vs);
+                float settleSmooth = settleProgress * settleProgress * (3.0F - 2.0F * settleProgress);
+                SCRATCH_ROT.slerp(IDENTITY_ROT, settleSmooth);
             }
             poses.mulPose(SCRATCH_ROT);
             poses.mulPose(Axis.YP.rotationDegrees(time * 3.0F));
         } else {
-            float w = Math.clamp((rt - BladeAttunementRecipe.Active.SETTLE_END)
+            float spinProgress = Math.clamp((ritualTime - BladeAttunementRecipe.Active.SETTLE_END)
                     / (float) (BladeAttunementRecipe.Active.DURATION - BladeAttunementRecipe.Active.SETTLE_END), 0F, 1F);
-            poses.mulPose(Axis.YP.rotationDegrees(time * 3.0F + w * w * 240.0F));
+            poses.mulPose(Axis.YP.rotationDegrees(time * 3.0F + spinProgress * spinProgress * 240.0F));
         }
     }
 
     private static void drawSovereignRing(PoseStack poses, MultiBufferSource buffers, float time,
                                           boolean darkTwin, float strikeBlend) {
         poses.pushPose();
-        // Position the miniature celestial halo slightly below the blade center (near the hilt/guard).
         poses.translate(0.0F, -0.06F, 0.0F);
         float tilt = darkTwin ? -22.0F : 22.0F;
         poses.mulPose(Axis.XP.rotationDegrees(tilt));
@@ -338,8 +399,8 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         float rotDeg = (time * (darkTwin ? -5.5F : 5.5F)) % 360.0F;
         poses.mulPose(Axis.YP.rotationDegrees(rotDeg));
 
-        VertexConsumer verts = buffers.getBuffer(STAR_RING);
-        var matrix = poses.last().pose();
+        VertexConsumer vertices = buffers.getBuffer(STAR_RING);
+        Matrix4f matrix = poses.last().pose();
         int rgb = darkTwin ? DARK_RING_RGB : WHITE_RING_RGB;
         float r = FastColor.ARGB32.red(rgb) / 255.0F;
         float g = FastColor.ARGB32.green(rgb) / 255.0F;
@@ -350,16 +411,18 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         float innerR = 0.25F;
         float outerR = 0.285F;
         for (int i = 0; i < segments; i++) {
-            float a0 = (float) (i * Math.TAU / segments);
-            float a1 = (float) ((i + 1) * Math.TAU / segments);
-            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
-            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
-            verts.addVertex(matrix, c0 * innerR, 0.0F, s0 * innerR).setColor(r, g, b, alpha);
-            verts.addVertex(matrix, c0 * outerR, 0.0F, s0 * outerR).setColor(r, g, b, alpha * 0.55F);
-            verts.addVertex(matrix, c1 * outerR, 0.0F, s1 * outerR).setColor(r, g, b, alpha * 0.55F);
-            verts.addVertex(matrix, c1 * innerR, 0.0F, s1 * innerR).setColor(r, g, b, alpha);
+            float angle0 = (float) (i * Math.TAU / segments);
+            float angle1 = (float) ((i + 1) * Math.TAU / segments);
+            float cos0 = Mth.cos(angle0);
+            float sin0 = Mth.sin(angle0);
+            float cos1 = Mth.cos(angle1);
+            float sin1 = Mth.sin(angle1);
+            vertices.addVertex(matrix, cos0 * innerR, 0.0F, sin0 * innerR).setColor(r, g, b, alpha);
+            vertices.addVertex(matrix, cos0 * outerR, 0.0F, sin0 * outerR).setColor(r, g, b, alpha * 0.55F);
+            vertices.addVertex(matrix, cos1 * outerR, 0.0F, sin1 * outerR).setColor(r, g, b, alpha * 0.55F);
+            vertices.addVertex(matrix, cos1 * innerR, 0.0F, sin1 * innerR).setColor(r, g, b, alpha);
         }
-        // Four crisp concave 4-point stars (四角星) orbiting on the cardinal points of the ring.
+
         float pipDist = 0.272F;
         float outerStarR = 0.064F;
         float coreStarR = 0.036F;
@@ -368,61 +431,74 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         float cb = 1.0F;
         float starAlpha = Math.min(1.0F, alpha * 1.15F);
         for (int i = 0; i < 4; i++) {
-            float a = (float) (i * Math.PI * 0.5);
-            float cosA = Mth.cos(a);
-            float sinA = Mth.sin(a);
+            float angle = (float) (i * Math.PI * 0.5);
+            float cosA = Mth.cos(angle);
+            float sinA = Mth.sin(angle);
             float px = cosA * pipDist;
             float pz = sinA * pipDist;
-            // Upright 4-point star facing tangentially + crossed horizontal 4-point star so it stays sharp from every angle.
-            drawFourPointStar3D(verts, matrix, px, 0.0F, pz,
+            drawFourPointStar3D(vertices, matrix, px, 0.0F, pz,
                     -sinA, 0.0F, cosA, 0.0F, 1.0F, 0.0F, outerStarR, cr, cg, cb, starAlpha * 0.72F);
-            drawFourPointStar3D(verts, matrix, px, 0.0F, pz,
+            drawFourPointStar3D(vertices, matrix, px, 0.0F, pz,
                     -sinA, 0.0F, cosA, 0.0F, 1.0F, 0.0F, coreStarR, 1.0F, 1.0F, 1.0F, starAlpha);
-            drawFourPointStar3D(verts, matrix, px, 0.0F, pz,
+            drawFourPointStar3D(vertices, matrix, px, 0.0F, pz,
                     cosA, 0.0F, sinA, -sinA, 0.0F, cosA, outerStarR * 0.92F, cr, cg, cb, starAlpha * 0.65F);
-            drawFourPointStar3D(verts, matrix, px, 0.0F, pz,
+            drawFourPointStar3D(vertices, matrix, px, 0.0F, pz,
                     cosA, 0.0F, sinA, -sinA, 0.0F, cosA, coreStarR * 0.92F, 1.0F, 1.0F, 1.0F, starAlpha * 0.92F);
         }
         poses.popPose();
     }
 
-    /** Draws a true concave 4-point star (四角星) decomposed into 4 symmetric kite quads in the (u, v) plane. */
-    private static void drawFourPointStar3D(VertexConsumer verts, org.joml.Matrix4f matrix,
+    private static void drawFourPointStar3D(VertexConsumer vertices, Matrix4f matrix,
                                             float cx, float cy, float cz,
                                             float ux, float uy, float uz,
                                             float vx, float vy, float vz,
                                             float radius, float r, float g, float b, float alpha) {
-        float w = radius * 0.21F;
+        float waist = radius * 0.21F;
         float tipAlpha = alpha * 0.30F;
         float waistAlpha = alpha * 0.85F;
 
-        float nx = cx + vx * radius, ny = cy + vy * radius, nz = cz + vz * radius;
-        float sx = cx - vx * radius, sy = cy - vy * radius, sz = cz - vz * radius;
-        float ex = cx + ux * radius, ey = cy + uy * radius, ez = cz + uz * radius;
-        float wx = cx - ux * radius, wy = cy - uy * radius, wz = cz - uz * radius;
+        float nx = cx + vx * radius;
+        float ny = cy + vy * radius;
+        float nz = cz + vz * radius;
+        float sx = cx - vx * radius;
+        float sy = cy - vy * radius;
+        float sz = cz - vz * radius;
+        float ex = cx + ux * radius;
+        float ey = cy + uy * radius;
+        float ez = cz + uz * radius;
+        float wx = cx - ux * radius;
+        float wy = cy - uy * radius;
+        float wz = cz - uz * radius;
 
-        float nex = cx + (ux + vx) * w, ney = cy + (uy + vy) * w, nez = cz + (uz + vz) * w;
-        float nwx = cx + (-ux + vx) * w, nwy = cy + (-uy + vy) * w, nwz = cz + (-uz + vz) * w;
-        float swx = cx + (-ux - vx) * w, swy = cy + (-uy - vy) * w, swz = cz + (-uz - vz) * w;
-        float sex = cx + (ux - vx) * w, sey = cy + (uy - vy) * w, sez = cz + (uz - vz) * w;
+        float nex = cx + (ux + vx) * waist;
+        float ney = cy + (uy + vy) * waist;
+        float nez = cz + (uz + vz) * waist;
+        float nwx = cx + (-ux + vx) * waist;
+        float nwy = cy + (-uy + vy) * waist;
+        float nwz = cz + (-uz + vz) * waist;
+        float swx = cx + (-ux - vx) * waist;
+        float swy = cy + (-uy - vy) * waist;
+        float swz = cz + (-uz - vz) * waist;
+        float sex = cx + (ux - vx) * waist;
+        float sey = cy + (uy - vy) * waist;
+        float sez = cz + (uz - vz) * waist;
 
-        // 4 kite quads: center -> left-waist -> sharp needle tip -> right-waist
-        putKite(verts, matrix, cx, cy, cz, nwx, nwy, nwz, nx, ny, nz, nex, ney, nez, r, g, b, alpha, waistAlpha, tipAlpha);
-        putKite(verts, matrix, cx, cy, cz, nex, ney, nez, ex, ey, ez, sex, sey, sez, r, g, b, alpha, waistAlpha, tipAlpha);
-        putKite(verts, matrix, cx, cy, cz, sex, sey, sez, sx, sy, sz, swx, swy, swz, r, g, b, alpha, waistAlpha, tipAlpha);
-        putKite(verts, matrix, cx, cy, cz, swx, swy, swz, wx, wy, wz, nwx, nwy, nwz, r, g, b, alpha, waistAlpha, tipAlpha);
+        putKite(vertices, matrix, cx, cy, cz, nwx, nwy, nwz, nx, ny, nz, nex, ney, nez, r, g, b, alpha, waistAlpha, tipAlpha);
+        putKite(vertices, matrix, cx, cy, cz, nex, ney, nez, ex, ey, ez, sex, sey, sez, r, g, b, alpha, waistAlpha, tipAlpha);
+        putKite(vertices, matrix, cx, cy, cz, sex, sey, sez, sx, sy, sz, swx, swy, swz, r, g, b, alpha, waistAlpha, tipAlpha);
+        putKite(vertices, matrix, cx, cy, cz, swx, swy, swz, wx, wy, wz, nwx, nwy, nwz, r, g, b, alpha, waistAlpha, tipAlpha);
     }
 
-    private static void putKite(VertexConsumer verts, org.joml.Matrix4f matrix,
+    private static void putKite(VertexConsumer vertices, Matrix4f matrix,
                                 float cx, float cy, float cz,
                                 float ax, float ay, float az,
                                 float tx, float ty, float tz,
                                 float bx, float by, float bz,
-                                float r, float g, float b, float cA, float wA, float tA) {
-        verts.addVertex(matrix, cx, cy, cz).setColor(r, g, b, cA);
-        verts.addVertex(matrix, ax, ay, az).setColor(r, g, b, wA);
-        verts.addVertex(matrix, tx, ty, tz).setColor(r, g, b, tA);
-        verts.addVertex(matrix, bx, by, bz).setColor(r, g, b, wA);
+                                float r, float g, float b, float centerAlpha, float waistAlpha, float tipAlpha) {
+        vertices.addVertex(matrix, cx, cy, cz).setColor(r, g, b, centerAlpha);
+        vertices.addVertex(matrix, ax, ay, az).setColor(r, g, b, waistAlpha);
+        vertices.addVertex(matrix, tx, ty, tz).setColor(r, g, b, tipAlpha);
+        vertices.addVertex(matrix, bx, by, bz).setColor(r, g, b, waistAlpha);
     }
 
     private static void swordPose(PoseStack poses) {
@@ -430,80 +506,6 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
         poses.mulPose(Axis.ZP.rotationDegrees(45.0F));
         poses.scale(0.5F, 0.5F, 0.5F);
         poses.translate(-0.5F, -0.5F, -0.5F);
-    }
-
-    private VisualState updateVisualState(AstralBladeEntity blade, boolean targetStriking, float partialTick) {
-        VisualState state = stateByBlade.computeIfAbsent(blade, b -> new VisualState(targetStriking ? 1.0F : 0.0F));
-        long now = System.nanoTime();
-        float dt = state.lastNanos == 0L ? 0.016F : Mth.clamp((now - state.lastNanos) / 1.0E9F, 0.001F, 0.1F);
-        state.lastNanos = now;
-        state.dt = dt;
-
-        float rate = targetStriking ? 18.0F : 9.0F;
-        float step = 1.0F - (float) Math.exp(-dt * rate);
-        state.strikeBlend = Mth.lerp(step, state.strikeBlend, targetStriking ? 1.0F : 0.0F);
-
-        Vec3 rawMove = blade.position().subtract(blade.getPosition(0.0F));
-        if (rawMove.lengthSqr() > 1.0E-5 && rawMove.lengthSqr() < 16.0) {
-            float moveStep = 1.0F - (float) Math.exp(-dt * 18.0F);
-            state.smoothedMove = state.smoothedMove.lengthSqr() < 1.0E-5
-                    ? rawMove
-                    : state.smoothedMove.lerp(rawMove, moveStep);
-        } else if (rawMove.lengthSqr() <= 1.0E-5) {
-            float decay = (float) Math.exp(-dt * 12.0F);
-            state.smoothedMove = state.smoothedMove.scale(decay);
-        }
-
-        if (!Minecraft.getInstance().isPaused()) {
-            float glideSpin = Mth.lerp(state.returnGlideBlend, 2.4F, 4.6F);
-            float spinRateDegPerTick = Mth.lerp(state.strikeBlend, glideSpin, 9.0F);
-            state.spinDeg = (state.spinDeg + spinRateDegPerTick * (dt * 20.0F)) % 360.0F;
-        }
-        return state;
-    }
-
-    private boolean isOccluded(AstralBladeEntity blade, VisualState state) {
-        var viewer = Minecraft.getInstance().player;
-        if (viewer == null || viewer.level() != blade.level()) return false;
-
-        // Sample once per client tick from the active camera position (handles third-person angles accurately)
-        // with 2-tick exit hysteresis to prevent 1-tick flickering when grazing a wall face.
-        int tick = viewer.tickCount;
-        if (state.occlusionTick == tick) return state.occluded;
-        state.occlusionTick = tick;
-
-        Vec3 camPos = entityRenderDispatcher.camera.getPosition();
-        boolean blocked = viewer.level().clip(new ClipContext(camPos, blade.position(),
-                ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, viewer)).getType() == HitResult.Type.BLOCK;
-        if (blocked) {
-            state.occluded = true;
-            state.clearTicks = 0;
-        } else if (state.occluded) {
-            if (++state.clearTicks >= 2) {
-                state.occluded = false;
-                state.clearTicks = 0;
-            }
-        }
-        return state.occluded;
-    }
-
-    private static final class VisualState {
-        private float strikeBlend;
-        private float returnGlideBlend;
-        private float recallPresentBlend;
-        private float spinDeg;
-        private float dt = 0.016F;
-        private long lastNanos;
-        private Vec3 smoothedMove = Vec3.ZERO;
-        private final Quaternionf currentRot = new Quaternionf();
-        private boolean hasRotation;
-        private int occlusionTick = Integer.MIN_VALUE;
-        private boolean occluded;
-        private int clearTicks;
-
-        private VisualState(float initialBlend) {
-            this.strikeBlend = initialBlend;
-        }
     }
 
     private static void glow(PoseStack poses, MultiBufferSource buffers, BakedModel model, int rgb, float alpha, float scale) {
@@ -525,15 +527,30 @@ public final class AstralBladeRenderer extends EntityRenderer<AstralBladeEntity>
 
     private static void drawQuads(PoseStack poses, VertexConsumer vertices, BakedModel model,
                                   float red, float green, float blue, float alpha) {
-        QUAD_RANDOM.setSeed(0);
+        QUAD_RANDOM.setSeed(0L);
         for (BakedQuad quad : model.getQuads(null, null, QUAD_RANDOM)) {
             vertices.putBulkData(poses.last(), quad, red, green, blue, alpha, LightTexture.FULL_BRIGHT,
                     OverlayTexture.NO_OVERLAY);
         }
     }
 
-    @Override
-    public ResourceLocation getTextureLocation(AstralBladeEntity blade) {
-        return TextureAtlas.LOCATION_BLOCKS;
+    private static class VisualState {
+
+        private float strikeBlend;
+        private float returnGlideBlend;
+        private float recallPresentBlend;
+        private float spinDeg;
+        private float dt = 0.016F;
+        private long lastNanos;
+        private Vec3 smoothedMove = Vec3.ZERO;
+        private final Quaternionf currentRot = new Quaternionf();
+        private boolean hasRotation;
+        private int occlusionTick = Integer.MIN_VALUE;
+        private boolean occluded;
+        private int clearTicks;
+
+        private VisualState(float initialBlend) {
+            this.strikeBlend = initialBlend;
+        }
     }
 }

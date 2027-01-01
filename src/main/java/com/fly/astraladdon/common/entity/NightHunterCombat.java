@@ -10,7 +10,9 @@ import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -19,16 +21,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
 
-public final class NightHunterCombat {
+import javax.annotation.Nullable;
+
+public class NightHunterCombat {
+
     private static final int AIM_TIMEOUT = 15;
     private static final double VOLLEY_RADIUS = 4.0;
     private static final Vec3 DOWN = new Vec3(0, -1, 0);
-
-    private NightHunterCombat() {}
 
     public static double focusCost() {
         return ModConfigAA.nightHunterFocusGlimmerCost();
@@ -36,26 +39,6 @@ public final class NightHunterCombat {
 
     public static double volleyCostPerTick() {
         return ModConfigAA.nightHunterVolleyGlimmerPerTick();
-    }
-
-    public enum Mode {
-        FOCUS, VOLLEY
-    }
-
-    public static final class CastState {
-        private int targetId = -1;
-        private InteractionHand hand;
-        private ItemStack bow = ItemStack.EMPTY;
-        private ResourceKey<Level> dimension;
-        private Mode mode;
-        private long lastAimTick;
-        private double nextArrowTick;
-
-        private void clearAim() {
-            targetId = -1;
-            bow = ItemStack.EMPTY;
-            mode = null;
-        }
     }
 
     public static int drawTicks(ItemStack bow) {
@@ -66,7 +49,9 @@ public final class NightHunterCombat {
     @Nullable
     public static Mode availableMode(Player player, ItemStack weapon) {
         if (!(weapon.getItem() instanceof BowItem bow) || !player.isAlive() || player.isSpectator()
-                || !StellarMana.canUseEquipment(player)) return null;
+                || !StellarMana.canUseEquipment(player)) {
+            return null;
+        }
         ItemStack crown = NightHunterCrownItem.find(player);
         if (crown.isEmpty() || !bow.getAllSupportedProjectiles(weapon).test(ItemsAA.STARLIGHT_ARROW.toStack())
                 || !ProjectileWeaponItem.getHeldProjectile(player, bow.getSupportedHeldProjectiles(weapon)).isEmpty()) {
@@ -80,22 +65,28 @@ public final class NightHunterCombat {
     }
 
     public static void updateAim(ServerPlayer player, InteractionHand hand, Mode mode, int targetId) {
-        var cast = player.getData(AttachmentsAA.NIGHT_HUNTER);
+        CastState cast = player.getData(AttachmentsAA.NIGHT_HUNTER);
         if (targetId < 0) {
-            if (cast.mode == mode) cast.clearAim();
+            if (cast.mode == mode) {
+                cast.clearAim();
+            }
             return;
         }
         ItemStack bow = player.getItemInHand(hand);
         if (availableMode(player, bow) != mode || (mode == Mode.FOCUS
-                && (!player.isUsingItem() || player.getUseItem() != bow))) return;
-        var level = player.serverLevel();
+                && (!player.isUsingItem() || player.getUseItem() != bow))) {
+            return;
+        }
+        ServerLevel level = player.serverLevel();
         boolean sameCast = cast.mode == mode && cast.bow == bow && cast.hand == hand
                 && cast.dimension == level.dimension() && level.getGameTime() - cast.lastAimTick <= AIM_TIMEOUT;
         boolean keeping = sameCast && cast.targetId == targetId;
         if (!(level.getEntity(targetId) instanceof LivingEntity target) || !validTarget(player, target, mode, keeping)) {
             return;
         }
-        if (cast.dimension != level.dimension()) cast.nextArrowTick = level.getGameTime();
+        if (cast.dimension != level.dimension()) {
+            cast.nextArrowTick = level.getGameTime();
+        }
         cast.dimension = level.dimension();
         cast.bow = bow;
         cast.hand = hand;
@@ -113,8 +104,8 @@ public final class NightHunterCombat {
 
     @Nullable
     public static LivingEntity focusTarget(ServerPlayer player, ItemStack bow) {
-        var cast = player.getExistingDataOrNull(AttachmentsAA.NIGHT_HUNTER);
-        var level = player.serverLevel();
+        CastState cast = player.getExistingDataOrNull(AttachmentsAA.NIGHT_HUNTER);
+        ServerLevel level = player.serverLevel();
         if (cast != null && cast.mode == Mode.FOCUS && cast.bow == bow && cast.dimension == level.dimension()
                 && level.getGameTime() - cast.lastAimTick <= AIM_TIMEOUT
                 && level.getEntity(cast.targetId) instanceof LivingEntity target && validTarget(player, target, Mode.FOCUS, true)) {
@@ -124,9 +115,9 @@ public final class NightHunterCombat {
     }
 
     public static void tickVolley(ServerPlayer player) {
-        var cast = player.getExistingDataOrNull(AttachmentsAA.NIGHT_HUNTER);
+        CastState cast = player.getExistingDataOrNull(AttachmentsAA.NIGHT_HUNTER);
         if (cast == null || cast.mode != Mode.VOLLEY) return;
-        var level = player.serverLevel();
+        ServerLevel level = player.serverLevel();
         long now = level.getGameTime();
         if (cast.dimension != level.dimension() || now - cast.lastAimTick > AIM_TIMEOUT
                 || player.getItemInHand(cast.hand) != cast.bow || player.isUsingItem()
@@ -137,7 +128,7 @@ public final class NightHunterCombat {
             return;
         }
         if (rainOrigin(player, target.getBoundingBox().getCenter(), DOWN, 7) == null) return;
-        var hudStyle = now % 6 == 0 ? StellarManaSpendEffect.Style.STAR_DRIZZLE : null;
+        StellarManaSpendEffect.Style hudStyle = now % 6 == 0 ? StellarManaSpendEffect.Style.STAR_DRIZZLE : null;
         if (!StellarManaHandler.spend(player, volleyCostPerTick(), hudStyle)) {
             cast.clearAim();
             return;
@@ -149,28 +140,51 @@ public final class NightHunterCombat {
     }
 
     private static void rainOn(ServerPlayer player, ItemStack bow, LivingEntity target) {
-        var level = player.serverLevel();
-        var random = level.random;
-        boolean aimed = random.nextFloat() < 0.4F;
-        double radius = (aimed ? 0.32 : VOLLEY_RADIUS) * Math.sqrt(random.nextDouble());
-        double angle = random.nextDouble() * Math.TAU;
+        ServerLevel level = player.serverLevel();
+        RandomSource rand = level.random;
+        boolean aimed = rand.nextFloat() < 0.4F;
+        double radius = (aimed ? 0.32 : VOLLEY_RADIUS) * Math.sqrt(rand.nextDouble());
+        double angle = rand.nextDouble() * Math.TAU;
         Vec3 end = target.getBoundingBox().getCenter().add(radius * Math.cos(angle), 0, radius * Math.sin(angle));
-        double bearing = random.nextDouble() * Math.TAU;
-        double slope = aimed ? 0.04 + random.nextDouble() * 0.28 : 0.12 + random.nextDouble() * 0.64;
+        double bearing = rand.nextDouble() * Math.TAU;
+        double slope = aimed ? 0.04 + rand.nextDouble() * 0.28 : 0.12 + rand.nextDouble() * 0.64;
         Vec3 direction = new Vec3(Math.cos(bearing) * slope, -1, Math.sin(bearing) * slope).normalize();
-        Vec3 start = rainOrigin(player, end, direction, 7 + 4 * random.nextDouble());
+        Vec3 start = rainOrigin(player, end, direction, 7 + 4 * rand.nextDouble());
         if (start == null) return;
-        float speed = 1.15F + random.nextFloat() * 0.42F;
+        float speed = 1.15F + rand.nextFloat() * 0.42F;
         StarlightArrowProjectile.rain(player, bow, start, direction, speed);
     }
 
     @Nullable
     private static Vec3 rainOrigin(ServerPlayer player, Vec3 end, Vec3 direction, double height) {
-        var level = player.serverLevel();
+        ServerLevel level = player.serverLevel();
         Vec3 peak = end.subtract(direction.scale(height / -direction.y));
         if (!level.hasChunkAt(BlockPos.containing(end)) || !level.hasChunkAt(BlockPos.containing(peak))) return null;
-        var roof = level.clip(new ClipContext(end, peak, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        BlockHitResult roof = level.clip(new ClipContext(end, peak, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, player));
         Vec3 start = roof.getType() == HitResult.Type.MISS ? peak : roof.getLocation().add(direction.scale(0.14));
         return start.y - end.y >= 0.35 ? start : null;
+    }
+
+    public enum Mode {
+        FOCUS,
+        VOLLEY
+    }
+
+    public static class CastState {
+
+        private int targetId = -1;
+        private InteractionHand hand;
+        private ItemStack bow = ItemStack.EMPTY;
+        private ResourceKey<Level> dimension;
+        private Mode mode;
+        private long lastAimTick;
+        private double nextArrowTick;
+
+        private void clearAim() {
+            this.targetId = -1;
+            this.bow = ItemStack.EMPTY;
+            this.mode = null;
+        }
     }
 }

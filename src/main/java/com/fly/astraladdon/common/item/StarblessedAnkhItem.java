@@ -12,7 +12,8 @@ import net.minecraft.world.item.TooltipFlag;
 
 import java.util.List;
 
-public final class StarblessedAnkhItem extends Item {
+public class StarblessedAnkhItem extends Item {
+
     public StarblessedAnkhItem(Properties properties) {
         super(properties);
     }

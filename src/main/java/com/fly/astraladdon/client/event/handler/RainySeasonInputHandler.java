@@ -21,7 +21,8 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class RainySeasonInputHandler {
+public class RainySeasonInputHandler {
+
     private static LocalPlayer previousPlayer;
     private static boolean leftRainActive;
     private static float previousOpenBlend;
@@ -32,8 +33,6 @@ public final class RainySeasonInputHandler {
     private static int lockTicks;
     private static int cooldownUntilTick;
     private static ClientSoundsAA.TrackingSound lockChargeSound;
-
-    private RainySeasonInputHandler() {}
 
     public static boolean locking(LocalPlayer player) {
         return player != null && player.isUsingItem() && player.getUseItem().is(ItemsAA.RAINY_SEASON);
@@ -54,19 +53,19 @@ public final class RainySeasonInputHandler {
 
     @SubscribeEvent
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
-        var client = Minecraft.getInstance();
-        var player = client.player;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (event.isCanceled() || player == null || client.gameMode == null || player.isSpectator()
-                || !player.getMainHandItem().is(ItemsAA.RAINY_SEASON)) return;
+                || !player.getMainHandItem().is(ItemsAA.RAINY_SEASON)) {
+            return;
+        }
         if (event.isAttack()) {
-            // Left-click is dedicated to holding open the umbrella for surrounding Star Rain.
             event.setCanceled(true);
             event.setSwingHand(false);
             if (RainySeasonCombat.canUse(player) && !hasGlimmer(player)) {
                 ClientSoundsAA.playInsufficient();
             }
         } else if (event.isUseItem()) {
-            // Right-click is dedicated to independent Bright Star target lock & downpour.
             event.setCanceled(true);
             event.setSwingHand(false);
             if (!useHeld) {
@@ -82,22 +81,24 @@ public final class RainySeasonInputHandler {
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        var client = Minecraft.getInstance();
-        var player = client.player;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (previousPlayer != player) {
             previousPlayer = player;
             leftRainActive = false;
-            previousOpenBlend = openBlend = 0F;
+            previousOpenBlend = 0F;
+            openBlend = 0F;
             useHeld = false;
             lockedTargetId = -1;
             lockTicks = 0;
             cooldownUntilTick = 0;
             stopLockChargeSound(true);
         }
-        if (!client.options.keyUse.isDown()) useHeld = false;
+        if (!client.options.keyUse.isDown()) {
+            useHeld = false;
+        }
         if (player == null || client.isPaused() || client.level == null) return;
 
-        // 1. Independent Left-Click Hold: surrounding Star Rain (spends Glimmer).
         boolean wantRain = client.screen == null
                 && client.options.keyAttack.isDown()
                 && player.isAlive()
@@ -118,7 +119,6 @@ public final class RainySeasonInputHandler {
             openBlend = Math.max(0F, openBlend - step);
         }
 
-        // 2. Independent Right-Click Hold: Bright Star cursor target lock & Downpour Field.
         boolean canLock = locking(player)
                 && client.screen == null
                 && player.tickCount >= cooldownUntilTick
@@ -170,8 +170,8 @@ public final class RainySeasonInputHandler {
         lockChargeSound = ClientSoundsAA.startTracking(
                 SoundsAA.RAINY_SEASON_LOCK_CHARGE.get(),
                 () -> {
-                    var p = Minecraft.getInstance().player;
-                    return p == null ? null : p.getEyePosition();
+                    LocalPlayer current = Minecraft.getInstance().player;
+                    return current == null ? null : current.getEyePosition();
                 },
                 false, 0.72F, 1.0F, 2, 4,
                 () -> lockedTargetId >= 0);
@@ -179,8 +179,11 @@ public final class RainySeasonInputHandler {
 
     private static void stopLockChargeSound(boolean immediate) {
         if (lockChargeSound != null) {
-            if (immediate) lockChargeSound.stopImmediately();
-            else lockChargeSound.fadeOut();
+            if (immediate) {
+                lockChargeSound.stopImmediately();
+            } else {
+                lockChargeSound.fadeOut();
+            }
             lockChargeSound = null;
         }
     }

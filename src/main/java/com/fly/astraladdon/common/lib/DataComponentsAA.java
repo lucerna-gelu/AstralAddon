@@ -14,7 +14,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-public final class DataComponentsAA {
+public class DataComponentsAA {
+
     public static final DeferredRegister<DataComponentType<?>> COMPONENT_TYPE_REGISTER =
             DeferredRegister.create(BuiltInRegistries.DATA_COMPONENT_TYPE, AstralAddon.MODID);
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<BladeSlotsComponent>> BLADE_SLOTS =
@@ -38,6 +39,4 @@ public final class DataComponentsAA {
                     .persistent(Codec.unboundedMap(ResourceLocation.CODEC, Codec.INT))
                     .networkSynchronized(ByteBufCodecs.map(LinkedHashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.VAR_INT))
                     .build());
-
-    private DataComponentsAA() {}
 }

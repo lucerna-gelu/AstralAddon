@@ -14,10 +14,8 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-public record SpectralEffect(Kind kind, int playerId, Vec3 position, int stage, int maxStage, Vec3 direction) implements VisualEffectTypes.Effect {
-    public SpectralEffect {
-        maxStage = Math.max(1, maxStage);
-    }
+public record SpectralEffect(Kind kind, int playerId, Vec3 position, int stage, int maxStage, Vec3 direction)
+        implements VisualEffectTypes.Effect {
 
     private static final StreamCodec<RegistryFriendlyByteBuf, Vec3> POSITION = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, Vec3::x,
@@ -35,8 +33,8 @@ public record SpectralEffect(Kind kind, int playerId, Vec3 position, int stage, 
     public static final VisualEffectTypes.EffectType<SpectralEffect> TYPE =
             new VisualEffectTypes.EffectType<>(AstralAddon.key("spectral_visual"), STREAM_CODEC);
 
-    public float progress() {
-        return Mth.clamp(stage / (float) maxStage, 0.0F, 1.0F);
+    public SpectralEffect {
+        maxStage = Math.max(1, maxStage);
     }
 
     public static void send(ServerLevel level, Kind kind, int playerId, Vec3 position, int stage, int maxStage) {
@@ -46,6 +44,10 @@ public record SpectralEffect(Kind kind, int playerId, Vec3 position, int stage, 
     public static void send(ServerLevel level, Kind kind, int playerId, Vec3 position, int stage, int maxStage, Vec3 direction) {
         new SpectralEffect(kind, playerId, position, stage, maxStage, direction)
                 .sendToNearby(level, BlockPos.containing(position));
+    }
+
+    public float progress() {
+        return Mth.clamp(this.stage / (float) this.maxStage, 0.0F, 1.0F);
     }
 
     @Override
@@ -60,6 +62,7 @@ public record SpectralEffect(Kind kind, int playerId, Vec3 position, int stage, 
     }
 
     public enum Kind {
+
         GRANT,
         ADAPT_STEP,
         ADAPT_COMPLETE,

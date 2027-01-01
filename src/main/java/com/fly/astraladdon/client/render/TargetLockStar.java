@@ -1,20 +1,18 @@
 package com.fly.astraladdon.client.render;
 
-import hellfirepvp.astralsorcery.client.util.Blending;
+import com.fly.astraladdon.client.lib.RenderTypesAA;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
-public final class TargetLockStar {
+public class TargetLockStar {
+
     private static final double RADIUS_PER_BLOCK = 0.021;
-    private static final RenderType LOCK = PixelStar.renderType("target_lock_star", true,
-            StellarManaSky.FOUR_POINT_STAR, Blending.ADDITIVE_ALPHA);
-
-    private TargetLockStar() {}
 
     public static void render(MultiBufferSource.BufferSource buffers, Camera camera, LivingEntity target,
                               float partial, float pulse, int tint, float scale) {
@@ -25,19 +23,18 @@ public final class TargetLockStar {
                 (target.yOld - target.getY()) * (1.0 - partial),
                 (target.zOld - target.getZ()) * (1.0 - partial));
         Vec3 offset = center.subtract(camera.getPosition());
-        var look = camera.getLookVector();
+        Vector3f look = camera.getLookVector();
         double depth = offset.x * look.x() + offset.y * look.y() + offset.z * look.z();
         if (depth <= 0.05) return;
         double radius = depth * RADIUS_PER_BLOCK * scale;
         Vector3 relative = new Vector3(offset);
-        float uv = 2F * StellarManaSky.FOUR_POINT_STAR_ANCHOR;
-        var vertices = buffers.getBuffer(LOCK);
-        PixelStar.draw(vertices, camera, relative, radius * 1.95, (Math.round(185 * alpha) << 24) | tint, uv);
-        PixelStar.draw(vertices, camera, relative, radius * 1.15, (Math.round(255 * alpha) << 24) | tint, uv);
-        PixelStar.draw(vertices, camera, relative, radius * 0.78, (Math.round(255 * alpha) << 24) | 0xFFFFFF, uv);
+        VertexConsumer vertices = buffers.getBuffer(RenderTypesAA.PIXEL_STAR_XRAY);
+        PixelStar.draw(vertices, camera, relative, radius * 1.95, (Math.round(185 * alpha) << 24) | tint);
+        PixelStar.draw(vertices, camera, relative, radius * 1.15, (Math.round(255 * alpha) << 24) | tint);
+        PixelStar.draw(vertices, camera, relative, radius * 0.78, (Math.round(255 * alpha) << 24) | 0xFFFFFF);
         if (flare > 0.05F) {
-            PixelStar.draw(vertices, camera, relative, radius * 1.35, (Math.round(220 * flare) << 24) | 0xFFFFFF, uv);
+            PixelStar.draw(vertices, camera, relative, radius * 1.35, (Math.round(220 * flare) << 24) | 0xFFFFFF);
         }
-        buffers.endBatch(LOCK);
+        buffers.endBatch(RenderTypesAA.PIXEL_STAR_XRAY);
     }
 }

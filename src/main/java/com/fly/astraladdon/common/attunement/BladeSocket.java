@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public record BladeSocket(BladeAttunement star, boolean filled, boolean granted) {
+
     public BladeSocket(BladeAttunement star, boolean filled) {
         this(star, filled, false);
     }
@@ -20,8 +21,10 @@ public record BladeSocket(BladeAttunement star, boolean filled, boolean granted)
     public static List<BladeSocket> available(List<BladeSocket> slots, int capacity) {
         if (capacity >= slots.size()) return slots;
         List<BladeSocket> result = new ArrayList<>();
-        for (var slot : slots) {
-            if (slot.granted() || capacity-- > 0) result.add(slot);
+        for (BladeSocket slot : slots) {
+            if (slot.granted() || capacity-- > 0) {
+                result.add(slot);
+            }
         }
         return result;
     }
@@ -31,7 +34,7 @@ public record BladeSocket(BladeAttunement star, boolean filled, boolean granted)
         if (!tag.contains("blade_slots", Tag.TAG_LIST)) {
             // Earlier bindings and stowed items contained only fully attuned constellations.
             for (Tag id : tag.getList("attunements", Tag.TAG_STRING)) {
-                var star = BladeAttunement.fromId(id.getAsString());
+                BladeAttunement star = BladeAttunement.fromId(id.getAsString());
                 if (star != null) {
                     slots.add(new BladeSocket(star, true));
                 }
@@ -39,7 +42,7 @@ public record BladeSocket(BladeAttunement star, boolean filled, boolean granted)
         } else {
             for (Tag entry : tag.getList("blade_slots", Tag.TAG_COMPOUND)) {
                 CompoundTag slot = (CompoundTag) entry;
-                var star = BladeAttunement.fromId(slot.getString("star"));
+                BladeAttunement star = BladeAttunement.fromId(slot.getString("star"));
                 if (star != null) {
                     slots.add(new BladeSocket(star, slot.getBoolean("filled"), slot.getBoolean("granted")));
                 }
@@ -54,7 +57,9 @@ public record BladeSocket(BladeAttunement star, boolean filled, boolean granted)
             CompoundTag entry = new CompoundTag();
             entry.putString("star", slot.star().id().toString());
             entry.putBoolean("filled", slot.filled());
-            if (slot.granted()) entry.putBoolean("granted", true);
+            if (slot.granted()) {
+                entry.putBoolean("granted", true);
+            }
             list.add(entry);
         }
         tag.put("blade_slots", list);

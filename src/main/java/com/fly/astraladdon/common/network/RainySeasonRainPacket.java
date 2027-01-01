@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public record RainySeasonRainPacket(boolean active) implements CustomPacketPayload {
+
     private static final Type<RainySeasonRainPacket> TYPE = new Type<>(AstralAddon.key("rainy_season_rain"));
     private static final StreamCodec<RegistryFriendlyByteBuf, RainySeasonRainPacket> CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, RainySeasonRainPacket::active,

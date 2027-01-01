@@ -18,18 +18,24 @@ import net.minecraft.world.level.Level;
 
 import java.util.List;
 
-public final class NightHunterCrownItem extends Item {
+public class NightHunterCrownItem extends Item {
+
     public NightHunterCrownItem(Properties properties) {
         super(properties);
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-        lines.add(Component.translatable("item.astraladdon.night_hunter_crown.arrows").withStyle(ChatFormatting.AQUA));
-        lines.add(Component.translatable("item.astraladdon.night_hunter_crown.switch_mode").withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable(isVolley(stack)
-                ? "item.astraladdon.night_hunter_crown.volley_hint" : "item.astraladdon.night_hunter_crown.focus_hint")
-                .withStyle(ChatFormatting.LIGHT_PURPLE));
+    public static boolean isVolley(ItemStack crown) {
+        return crown.getOrDefault(DataComponentsAA.NIGHT_HUNTER_VOLLEY, false);
+    }
+
+    public static ItemStack find(Player player) {
+        ItemStack equipped = CuriosHelperAA.findEquipped(player, "head", ItemsAA.NIGHT_HUNTER_CROWN.get());
+        if (!equipped.isEmpty()) return equipped;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (stack.is(ItemsAA.NIGHT_HUNTER_CROWN)) return stack;
+        }
+        return ItemStack.EMPTY;
     }
 
     @Override
@@ -49,17 +55,12 @@ public final class NightHunterCrownItem extends Item {
         return InteractionResultHolder.sidedSuccess(crown, level.isClientSide());
     }
 
-    public static boolean isVolley(ItemStack crown) {
-        return crown.getOrDefault(DataComponentsAA.NIGHT_HUNTER_VOLLEY, false);
-    }
-
-    public static ItemStack find(Player player) {
-        ItemStack equipped = CuriosHelperAA.findEquipped(player, "head", ItemsAA.NIGHT_HUNTER_CROWN.get());
-        if (!equipped.isEmpty()) return equipped;
-        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-            ItemStack stack = player.getInventory().getItem(i);
-            if (stack.is(ItemsAA.NIGHT_HUNTER_CROWN)) return stack;
-        }
-        return ItemStack.EMPTY;
+    @Override
+    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+        lines.add(Component.translatable("item.astraladdon.night_hunter_crown.arrows").withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable("item.astraladdon.night_hunter_crown.switch_mode").withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable(isVolley(stack)
+                ? "item.astraladdon.night_hunter_crown.volley_hint" : "item.astraladdon.night_hunter_crown.focus_hint")
+                .withStyle(ChatFormatting.LIGHT_PURPLE));
     }
 }

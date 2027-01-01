@@ -12,15 +12,15 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 
-public final class AstralBladeTreasure {
-    private static final String LEGACY_GLOW_UNTIL = "astraladdon:treasure_glow_until";
+public class AstralBladeTreasure {
 
-    private AstralBladeTreasure() {}
+    private static final String LEGACY_GLOW_UNTIL = "astraladdon:treasure_glow_until";
 
     public static void drop(ServerLevel level, LivingEntity victim, BladeCombatStats stats) {
         int count = BladeCombatStats.roll(stats.caches(), level.random);
         if (count == 0 || !LootTablesAA.hasTreasure(level)) return;
-        var stack = StarlightCacheItem.create(level.dimension());
+
+        ItemStack stack = StarlightCacheItem.create(level.dimension());
         boolean droppedAny = false;
         while (count > 0) {
             int amount = Math.min(stack.getMaxStackSize(), count);
@@ -36,6 +36,14 @@ public final class AstralBladeTreasure {
         }
     }
 
+    public static void clearLegacyGlow(EntityJoinLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel && event.getEntity() instanceof ItemEntity item
+                && item.getPersistentData().contains(LEGACY_GLOW_UNTIL)) {
+            item.getPersistentData().remove(LEGACY_GLOW_UNTIL);
+            item.setGlowingTag(false);
+        }
+    }
+
     private static boolean spawn(ServerLevel level, LivingEntity victim, ItemStack stack) {
         if (stack.isEmpty()) return false;
         ItemEntity loot = victim.spawnAtLocation(stack);
@@ -44,13 +52,5 @@ public final class AstralBladeTreasure {
             return true;
         }
         return false;
-    }
-
-    public static void clearLegacyGlow(EntityJoinLevelEvent event) {
-        if (event.getLevel() instanceof ServerLevel && event.getEntity() instanceof ItemEntity item
-                && item.getPersistentData().contains(LEGACY_GLOW_UNTIL)) {
-            item.getPersistentData().remove(LEGACY_GLOW_UNTIL);
-            item.setGlowingTag(false);
-        }
     }
 }

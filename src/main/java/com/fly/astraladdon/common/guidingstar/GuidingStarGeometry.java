@@ -10,64 +10,44 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
 /**
- * Deterministic 1.0-block / 0.5-slab voxel-aligned 50-block-high winding cardinal (N/S/E/W) stairway
- * and 25x25 summit Astral Courtyard, reconstructed identically on server and client from
- * {@code (origin, startFacing, pathSeed)}.
+ * Deterministic voxel-aligned winding cardinal stairway and 25x25 summit Astral Courtyard,
+ * reconstructed identically on server and client from {@code (origin, startFacing, pathSeed)}.
  */
-public final class GuidingStarGeometry {
+public class GuidingStarGeometry {
+
     public static final int TOTAL_STEPS = 100;
     public static final double STEP_RISE = 0.50;
-    public static final double TOTAL_RISE = TOTAL_STEPS * STEP_RISE; // 50.0 blocks
+    public static final double TOTAL_RISE = TOTAL_STEPS * STEP_RISE;
     public static final double STEP_RUN = 1.00;
-    public static final double WALK_HALF_WIDTH = 1.50;  // 3 walkable blocks (-1, 0, +1)
-    public static final double TOTAL_HALF_WIDTH = 2.50; // 5 blocks including left/right balustrades (-2, +2)
-    public static final double LANDING_HALF = 2.50;     // 5x5 blocks
+    public static final double WALK_HALF_WIDTH = 1.50;
+    public static final double TOTAL_HALF_WIDTH = 2.50;
+    public static final double LANDING_HALF = 2.50;
     public static final double GUARD_WALL_HEIGHT = 5.60;
 
-    public static final double COURTYARD_HALF = 12.50;  // 25x25 blocks (-12 .. +12)
+    public static final double COURTYARD_HALF = 12.50;
     public static final double COURTYARD_THICKNESS = 1.00;
-    public static final double SANCTUARY_RADIUS = 3.50; // Central 7x7 starlight meadow
+    public static final double SANCTUARY_RADIUS = 3.50;
     public static final double PILLAR_HEIGHT = 7.00;
     public static final double DOME_RADIUS = 42.0;
-    /** Outer radius from domeCenter within which stairway steps remain intact inside the Astral Cosmos Dome. */
     public static final double DOME_STAIR_KEEP_RADIUS = DOME_RADIUS - 3.5;
-    /** Distance behind the player's farthest climb at which passed steps dissolve into starlight (matches dome wrap). */
     public static final double STAIR_DISSOLVE_TRAIL_DISTANCE = DOME_STAIR_KEEP_RADIUS - COURTYARD_HALF;
 
-    // Spacious symmetric dodecagon (radius ~9.5-9.9, 4.5-6.0 blocks between pillars) with 6-block clear entrance corridor.
     private static final int[][] PILLAR_OFFSETS = {
             {9, 3}, {7, 7}, {3, 9}, {-3, 9}, {-7, 7}, {-9, 3},
             {-9, -3}, {-7, -7}, {-3, -9}, {3, -9}, {7, -7}, {9, -3}
     };
     public static final int PILLAR_COUNT = PILLAR_OFFSETS.length;
 
-    public enum NodeKind {
-        ENTRY,
-        STEP,
-        LANDING
-    }
-
-    public record PathNode(
-            int index,
-            NodeKind kind,
-            Vec3 center,          // exact block-center X/Z and top-surface Y (0.5-aligned)
-            Direction inDir,
-            Direction outDir,
-            int stepNumber,       // 0 at entry, 1..100 along climb
-            AABB floorBox,
-            List<AABB> railBoxes) {
-        public Vec3 guidingHoverPos() {
-            return center.add(0, 1.90, 0);
-        }
-    }
+    private static final int MAX_PLAN_FLIGHTS = 12;
+    private static final int MAX_CLEAR_PATH_ATTEMPTS = 48;
 
     private final Vec3 origin;
     private final Direction startFacing;
@@ -81,11 +61,8 @@ public final class GuidingStarGeometry {
     private final List<AABB> courtyardPillarBoxes;
     private final AABB overallBounds;
 
-    private static final int MAX_PLAN_FLIGHTS = 12;
-    private static final int MAX_CLEAR_PATH_ATTEMPTS = 48;
-
     public GuidingStarGeometry(Vec3 rawOrigin, Direction startFacing, long pathSeed) {
-        // Snap origin strictly to integer block center X/Z and 0.5-block Y so EVERY voxel is integer-aligned!
+        // Snap origin to block-center X/Z and half-block Y so every step stays voxel-aligned.
         this.origin = new Vec3(
                 Math.floor(rawOrigin.x) + 0.5,
                 Math.floor(rawOrigin.y * 2.0) * 0.5,
@@ -102,18 +79,16 @@ public final class GuidingStarGeometry {
         List<AABB> occupied2D = new ArrayList<>();
 
         Direction dir = this.startFacing;
-        // Entry landing sits +0.5 blocks above ground so its top surface NEVER Z-fights with grass/stone blocks!
-        // (0.5 <= player auto-step height 0.6, so stepping onto Node 0 is effortless.)
-        double cx = origin.x + dir.getStepX() * 3.0;
-        double cz = origin.z + dir.getStepZ() * 3.0;
-        double topY = origin.y + STEP_RISE;
+        // Entry landing sits +0.5 above ground to avoid Z-fighting with terrain while remaining auto-steppable.
+        double cx = this.origin.x + dir.getStepX() * 3.0;
+        double cz = this.origin.z + dir.getStepZ() * 3.0;
+        double topY = this.origin.y + STEP_RISE;
 
-        AABB entryFloor = boxAround(cx, cz, origin.y, topY, WALK_HALF_WIDTH, 1.5, dir);
+        AABB entryFloor = boxAround(cx, cz, this.origin.y, topY, WALK_HALF_WIDTH, 1.5, dir);
         List<AABB> entryRails = sideRailsForSegment(cx, cz, topY, 1.5, dir);
         built.add(new PathNode(0, NodeKind.ENTRY, new Vec3(cx, topY, cz), dir, dir, 0, entryFloor, entryRails));
         occupied2D.add(flatBox(cx, cz, 3.0));
 
-        // Cursor sits at the exact integer far edge of the entry landing (e.g. X.0 / Z.0!)
         double curX = cx + dir.getStepX() * 1.5;
         double curZ = cz + dir.getStepZ() * 1.5;
 
@@ -127,16 +102,15 @@ public final class GuidingStarGeometry {
             } else if (remaining <= 13) {
                 flightLen = remaining;
             } else {
-                flightLen = 8 + rng.nextInt(5); // 8..12 steps per cardinal flight
+                flightLen = 8 + rng.nextInt(5);
                 if (remaining - flightLen < 7) {
                     flightLen = remaining / 2;
                 }
             }
 
-            // Build `flightLen` exact 1.0-block steps along `dir`
-            for (int s = 0; s < flightLen; s++) {
+            for (int step = 0; step < flightLen; step++) {
                 stepsDone++;
-                topY = origin.y + STEP_RISE + stepsDone * STEP_RISE;
+                topY = this.origin.y + STEP_RISE + stepsDone * STEP_RISE;
                 double stepCenterX = curX + dir.getStepX() * 0.5;
                 double stepCenterZ = curZ + dir.getStepZ() * 0.5;
 
@@ -152,7 +126,6 @@ public final class GuidingStarGeometry {
                     curZ - dir.getStepZ() * (flightLen * STEP_RUN), curX, curZ, 3.2));
 
             if (stepsDone < TOTAL_STEPS) {
-                // Exact 5x5 integer square Corner Landing + 90-degree cardinal turn (N/S/E/W)
                 double landX = curX + dir.getStepX() * LANDING_HALF;
                 double landZ = curZ + dir.getStepZ() * LANDING_HALF;
 
@@ -180,9 +153,7 @@ public final class GuidingStarGeometry {
 
         this.nodes = Collections.unmodifiableList(built);
         this.courtyardFacing = dir;
-        double summitY = origin.y + STEP_RISE + TOTAL_RISE;
-        // Courtyard begins immediately at the integer far edge of Step 100 (`curX, curZ`);
-        // center sits 8.5 blocks past `curX/Z` -> exact integer block center!
+        double summitY = this.origin.y + STEP_RISE + TOTAL_RISE;
         this.archCenter = new Vec3(curX + dir.getStepX() * 0.5, summitY, curZ + dir.getStepZ() * 0.5);
         double courtX = curX + dir.getStepX() * COURTYARD_HALF;
         double courtZ = curZ + dir.getStepZ() * COURTYARD_HALF;
@@ -193,22 +164,18 @@ public final class GuidingStarGeometry {
                 courtX + COURTYARD_HALF, summitY, courtZ + COURTYARD_HALF);
         this.courtyardRailBoxes = buildCourtyardRails(courtX, courtZ, summitY, dir);
         List<AABB> pillars = new ArrayList<>(PILLAR_OFFSETS.length);
-        for (int k = 0; k < PILLAR_OFFSETS.length; k++) {
-            Vec3 pb = pillarBase(k);
-            pillars.add(new AABB(pb.x - 0.5, summitY, pb.z - 0.5,
-                    pb.x + 0.5, summitY + PILLAR_HEIGHT, pb.z + 0.5));
+        for (int i = 0; i < PILLAR_OFFSETS.length; i++) {
+            Vec3 pillarBase = this.pillarBase(i);
+            pillars.add(new AABB(pillarBase.x - 0.5, summitY, pillarBase.z - 0.5,
+                    pillarBase.x + 0.5, summitY + PILLAR_HEIGHT, pillarBase.z + 0.5));
         }
         this.courtyardPillarBoxes = Collections.unmodifiableList(pillars);
-        this.overallBounds = computeOverallBounds();
+        this.overallBounds = this.computeOverallBounds();
     }
 
     /**
-     * Searches up to {@value #MAX_CLEAR_PATH_ATTEMPTS} obstacle-aware candidate paths on the server:
-     * at every 90-degree corner landing it scores left vs right against both self-overlap and existing
-     * world blocks/buildings, then verifies full stairway & 17x17 courtyard clearance.
-     * Encodes the winning flight sequence into a 64-bit {@code pathSeed} so Client and Server build
-     * the exact same obstacle-free path without changing packet format!
-     * Returns {@code null} if no completely unobstructed path exists around the player.
+     * Searches candidate obstacle-free paths and encodes the winning flight sequence into
+     * a 64-bit {@code pathSeed} so client and server reconstruct the identical stairway.
      */
     @Nullable
     public static GuidingStarGeometry findClearPath(Level level, Vec3 rawOrigin, Direction startFacing, RandomSource rng) {
@@ -219,7 +186,6 @@ public final class GuidingStarGeometry {
                 Math.floor(rawOrigin.z) + 0.5);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
-        // Quick reject if the entry landing directly ahead of the player is already blocked by a building/hill
         double entryCx = snapped.x + baseFacing.getStepX() * 3.0;
         double entryCz = snapped.z + baseFacing.getStepZ() * 3.0;
         if (hasWorldObstacleInRegion(level, cursor,
@@ -254,23 +220,23 @@ public final class GuidingStarGeometry {
                 } else if (flightCount == MAX_PLAN_FLIGHTS - 1) {
                     flightLen = remaining;
                 } else if (flightCount == 0 && attempt >= MAX_CLEAR_PATH_ATTEMPTS / 2) {
-                    // Fallback half of retries: try shorter first flights (5..8) to turn earlier around nearby buildings!
+                    // Fallback retries try shorter first flights to turn earlier around nearby structures.
                     flightLen = 5 + rng.nextInt(4);
                 } else {
-                    flightLen = 8 + rng.nextInt(5); // 8..12
+                    flightLen = 8 + rng.nextInt(5);
                     if (remaining - flightLen < 7) {
                         flightLen = remaining / 2;
                     }
                 }
                 lengths[flightCount] = flightLen;
 
-                // Verify this flight has zero world obstacles along its ascending corridor
                 if (countFlightWorldObstacles(level, cursor, curX, curZ, topY, dir, flightLen, true) > 0) {
                     attemptBlocked = true;
                     break;
                 }
 
-                double startX = curX, startZ = curZ;
+                double startX = curX;
+                double startZ = curZ;
                 curX += dir.getStepX() * (flightLen * STEP_RUN);
                 curZ += dir.getStepZ() * (flightLen * STEP_RUN);
                 stepsDone += flightLen;
@@ -321,7 +287,6 @@ public final class GuidingStarGeometry {
 
             if (attemptBlocked || stepsDone != TOTAL_STEPS) continue;
 
-            // Verify summit 17x17 Astral Courtyard (floor through tall pillars & archway) is completely clear!
             double summitY = snapped.y + STEP_RISE + TOTAL_RISE;
             double courtX = curX + dir.getStepX() * COURTYARD_HALF;
             double courtZ = curZ + dir.getStepZ() * COURTYARD_HALF;
@@ -338,16 +303,249 @@ public final class GuidingStarGeometry {
         return null;
     }
 
+    public Vec3 origin() {
+        return this.origin;
+    }
+
+    public Direction startFacing() {
+        return this.startFacing;
+    }
+
+    public long pathSeed() {
+        return this.pathSeed;
+    }
+
+    public List<PathNode> nodes() {
+        return this.nodes;
+    }
+
+    public int nodeCount() {
+        return this.nodes.size();
+    }
+
+    public Direction courtyardFacing() {
+        return this.courtyardFacing;
+    }
+
+    public Vec3 archCenter() {
+        return this.archCenter;
+    }
+
+    public Vec3 courtyardCenter() {
+        return this.courtyardCenter;
+    }
+
+    public Vec3 domeCenter() {
+        return this.courtyardCenter.add(0.0, 2.0, 0.0);
+    }
+
+    public double summitY() {
+        return this.origin.y + STEP_RISE + TOTAL_RISE;
+    }
+
+    public AABB courtyardFloorBox() {
+        return this.courtyardFloorBox;
+    }
+
+    public AABB overallBounds() {
+        return this.overallBounds;
+    }
+
+    /** Signed distance past the courtyard archway along {@link #courtyardFacing}. */
+    public double pastArch(Vec3 pos) {
+        return (pos.x - this.archCenter.x) * this.courtyardFacing.getStepX()
+                + (pos.z - this.archCenter.z) * this.courtyardFacing.getStepZ();
+    }
+
+    public int computeMinActiveNode(int farthestPlayerNode, boolean clipToCourtyardDome) {
+        int minActive = 0;
+        if (farthestPlayerNode >= 0) {
+            int clamped = Math.min(farthestPlayerNode, this.nodes.size() - 1);
+            Vec3 anchor = this.nodes.get(clamped).center();
+            double maxTrailSqr = STAIR_DISSOLVE_TRAIL_DISTANCE * STAIR_DISSOLVE_TRAIL_DISTANCE;
+            for (int i = clamped - 3; i >= 0; i--) {
+                if (this.nodes.get(i).center().distanceToSqr(anchor) > maxTrailSqr) {
+                    minActive = i + 1;
+                    break;
+                }
+            }
+        }
+        if (clipToCourtyardDome) {
+            Vec3 dome = this.domeCenter();
+            double domeKeepSqr = DOME_STAIR_KEEP_RADIUS * DOME_STAIR_KEEP_RADIUS;
+            for (int i = this.nodes.size() - 1; i >= minActive; i--) {
+                if (this.nodes.get(i).center().distanceToSqr(dome) > domeKeepSqr) {
+                    minActive = i + 1;
+                    break;
+                }
+            }
+        }
+        return Math.min(minActive, Math.max(0, this.nodes.size() - 1));
+    }
+
+    public Vec3 pillarBase(int index) {
+        int[] offset = PILLAR_OFFSETS[Math.floorMod(index, PILLAR_OFFSETS.length)];
+        double fx = this.courtyardFacing.getStepX();
+        double fz = this.courtyardFacing.getStepZ();
+        double rx = -fz;
+        double rz = fx;
+        return new Vec3(
+                this.courtyardCenter.x + fx * offset[0] + rx * offset[1],
+                this.summitY(),
+                this.courtyardCenter.z + fz * offset[0] + rz * offset[1]);
+    }
+
+    public int nearestUnlockedNode(Vec3 pos, int minActiveNode, int maxUnlockedNode) {
+        int start = Math.max(0, minActiveNode);
+        int limit = Math.min(maxUnlockedNode, this.nodes.size() - 1);
+        int bestIdx = -1;
+        double bestDistSq = 18.0;
+        for (int i = start; i <= limit; i++) {
+            PathNode node = this.nodes.get(i);
+            double dx = pos.x - node.center.x;
+            double dy = (pos.y - node.center.y) * 1.4;
+            double dz = pos.z - node.center.z;
+            double distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    public boolean isInCourtyard(Vec3 pos) {
+        return Math.abs(pos.x - this.courtyardCenter.x) <= COURTYARD_HALF + 0.5
+                && Math.abs(pos.z - this.courtyardCenter.z) <= COURTYARD_HALF + 0.5
+                && pos.y >= this.summitY() - 1.4 && pos.y <= this.summitY() + 10.0;
+    }
+
+    public boolean isCleanlyInsideCourtyard(Vec3 pos) {
+        return this.isInCourtyard(pos) && this.pastArch(pos) >= 1.20;
+    }
+
+    public AABB frontFrontierBox(int nodeIdx) {
+        PathNode node = this.nodes.get(Mth.clamp(nodeIdx, 0, this.nodes.size() - 1));
+        AABB floor = node.floorBox;
+        double y0 = floor.maxY - 0.25;
+        double y1 = floor.maxY + GUARD_WALL_HEIGHT;
+        double thick = 0.36;
+        return switch (node.outDir) {
+            case EAST -> new AABB(floor.maxX, y0, floor.minZ - 0.5, floor.maxX + thick, y1, floor.maxZ + 0.5);
+            case WEST -> new AABB(floor.minX - thick, y0, floor.minZ - 0.5, floor.minX, y1, floor.maxZ + 0.5);
+            case SOUTH -> new AABB(floor.minX - 0.5, y0, floor.maxZ, floor.maxX + 0.5, y1, floor.maxZ + thick);
+            default -> new AABB(floor.minX - 0.5, y0, floor.minZ - thick, floor.maxX + 0.5, y1, floor.minZ);
+        };
+    }
+
+    public AABB courtyardEntranceSealBox() {
+        double y0 = this.summitY() - 0.25;
+        double y1 = this.summitY() + GUARD_WALL_HEIGHT + 0.4;
+        double span = WALK_HALF_WIDTH + 0.3;
+        double thick = 0.22;
+        if (this.courtyardFacing.getStepX() != 0) {
+            return new AABB(this.archCenter.x - thick, y0, this.archCenter.z - span,
+                    this.archCenter.x + thick, y1, this.archCenter.z + span);
+        }
+        return new AABB(this.archCenter.x - span, y0, this.archCenter.z - thick,
+                this.archCenter.x + span, y1, this.archCenter.z + thick);
+    }
+
+    public boolean isNearUnlockedPath(Vec3 pos, int minActiveNode, int maxUnlockedNode, double margin) {
+        if (this.isInCourtyard(pos)) return true;
+        int start = Math.max(0, minActiveNode);
+        int limit = Math.min(maxUnlockedNode, this.nodes.size() - 1);
+        double maxSq = margin * margin;
+        for (int i = start; i <= limit; i++) {
+            if (this.nodes.get(i).center.distanceToSqr(pos) <= maxSq) {
+                return true;
+            }
+        }
+        return start == 0 && this.origin.distanceToSqr(pos) <= maxSq;
+    }
+
+    public float climbProgress(Vec3 pos) {
+        return (float) Mth.clamp((pos.y - this.origin.y) / TOTAL_RISE, 0.0, 1.0);
+    }
+
+    public void collectColliders(AABB query, int minActiveNode, int maxUnlockedNode,
+                                 boolean courtyardUnlocked, boolean sealCourtyardEntrance,
+                                 List<VoxelShape> out) {
+        if (!this.overallBounds.intersects(query)) return;
+
+        int start = Math.max(0, minActiveNode);
+        int limit = Math.min(maxUnlockedNode, this.nodes.size() - 1);
+        for (int i = start; i <= limit; i++) {
+            PathNode node = this.nodes.get(i);
+            if (node.floorBox.intersects(query)) {
+                out.add(Shapes.create(node.floorBox));
+            }
+            for (AABB rail : node.railBoxes) {
+                // Keep 1-block balustrades to prevent slips while allowing players to jump over and exit.
+                if (rail.intersects(query)) {
+                    out.add(Shapes.create(rail));
+                }
+            }
+        }
+
+        if (!courtyardUnlocked && limit >= start) {
+            AABB frontGuard = this.frontFrontierBox(limit);
+            if (frontGuard.intersects(query)) {
+                out.add(Shapes.create(frontGuard));
+            }
+        }
+
+        if (courtyardUnlocked) {
+            if (this.courtyardFloorBox.intersects(query)) {
+                out.add(Shapes.create(this.courtyardFloorBox));
+            }
+            for (AABB rail : this.courtyardRailBoxes) {
+                AABB tallGuard = new AABB(rail.minX, rail.minY, rail.minZ,
+                        rail.maxX, rail.minY + GUARD_WALL_HEIGHT, rail.maxZ);
+                if (tallGuard.intersects(query)) {
+                    out.add(Shapes.create(tallGuard));
+                }
+            }
+            for (AABB pillar : this.courtyardPillarBoxes) {
+                if (pillar.intersects(query)) {
+                    out.add(Shapes.create(pillar));
+                }
+            }
+            if (sealCourtyardEntrance) {
+                AABB archSeal = this.courtyardEntranceSealBox();
+                if (archSeal.intersects(query)) {
+                    out.add(Shapes.create(archSeal));
+                }
+            }
+        }
+    }
+
+    private AABB computeOverallBounds() {
+        double minX = this.courtyardFloorBox.minX - 2.0;
+        double minY = this.origin.y - 3.0;
+        double minZ = this.courtyardFloorBox.minZ - 2.0;
+        double maxX = this.courtyardFloorBox.maxX + 2.0;
+        double maxY = this.origin.y + TOTAL_RISE + PILLAR_HEIGHT + 4.0;
+        double maxZ = this.courtyardFloorBox.maxZ + 2.0;
+        for (PathNode node : this.nodes) {
+            minX = Math.min(minX, node.floorBox.minX - 2.0);
+            minZ = Math.min(minZ, node.floorBox.minZ - 2.0);
+            maxX = Math.max(maxX, node.floorBox.maxX + 2.0);
+            maxZ = Math.max(maxZ, node.floorBox.maxZ + 2.0);
+        }
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
     private static int countFlightWorldObstacles(Level level, BlockPos.MutableBlockPos cursor,
                                                  double startX, double startZ, double baseY,
                                                  Direction dir, int steps, boolean stopAtFirst) {
         int hits = 0;
         double rx = -dir.getStepZ();
         double rz = dir.getStepX();
-        for (int s = 1; s <= steps; s++) {
-            double scx = startX + dir.getStepX() * (s - 0.5);
-            double scz = startZ + dir.getStepZ() * (s - 0.5);
-            double stepTopY = baseY + s * STEP_RISE;
+        for (int step = 1; step <= steps; step++) {
+            double scx = startX + dir.getStepX() * (step - 0.5);
+            double scz = startZ + dir.getStepZ() * (step - 0.5);
+            double stepTopY = baseY + step * STEP_RISE;
             int minY = Mth.floor(stepTopY - 0.5);
             int maxY = Mth.floor(stepTopY + 3.0);
             for (int side = -2; side <= 2; side++) {
@@ -385,7 +583,6 @@ public final class GuidingStarGeometry {
         return false;
     }
 
-    /** Treats solid/collidable world blocks & fluids as obstacles while ignoring air, tall grass, flowers, and snow layers. */
     private static boolean isWorldObstacle(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         if (state.isAir() || state.canBeReplaced()) {
@@ -395,9 +592,9 @@ public final class GuidingStarGeometry {
     }
 
     private static long encodePlan(int flightCount, int[] lengths, boolean[] turns) {
-        long bits = (long) (flightCount & 0xF);
+        long bits = flightCount & 0xFL;
         for (int i = 0; i < flightCount; i++) {
-            long entry = ((long) (lengths[i] & 0xF)) | (turns[i] ? 16L : 0L);
+            long entry = (lengths[i] & 0xFL) | (turns[i] ? 16L : 0L);
             bits |= (entry << (4 + i * 5));
         }
         return bits;
@@ -458,7 +655,6 @@ public final class GuidingStarGeometry {
         return new AABB(cx - hx, y0, cz - hz, cx + hx, y1, cz + hz);
     }
 
-    /** Exact 1.0-block-wide balustrade walls at side = -2 and side = +2 (centers at ±2.0 blocks from stair axis!). */
     private static List<AABB> sideRailsForSegment(double cx, double cz, double topY, double halfLength, Direction dir) {
         double rx = -dir.getStepZ();
         double rz = dir.getStepX();
@@ -477,13 +673,11 @@ public final class GuidingStarGeometry {
         List<AABB> rails = new ArrayList<>(3);
         for (Direction side : Direction.Plane.HORIZONTAL) {
             if (side == openEntry || side == openExit) continue;
-            // Exact outer 1-block rim of the 5x5 landing (center offset = 2.0 blocks)
             double px = lx + side.getStepX() * 2.0;
             double pz = lz + side.getStepZ() * 2.0;
             Direction along = side.getClockWise();
             rails.add(boxAround(px, pz, topY, topY + 1.0, 0.5, LANDING_HALF, along));
         }
-        // Solid 1x1 inner-corner pillar block joining the incoming & outgoing inner balustrades cleanly!
         double innerX = lx + (openEntry.getStepX() + openExit.getStepX()) * 2.0;
         double innerZ = lz + (openEntry.getStepZ() + openExit.getStepZ()) * 2.0;
         rails.add(new AABB(innerX - 0.5, topY, innerZ - 0.5, innerX + 0.5, topY + 2.0, innerZ + 0.5));
@@ -494,20 +688,18 @@ public final class GuidingStarGeometry {
         Direction entranceSide = entranceDir.getOpposite();
         List<AABB> rails = new ArrayList<>(5);
         for (Direction side : Direction.Plane.HORIZONTAL) {
-            // Exact outer 1-block perimeter ring (`|gx| == 8` or `|gz| == 8`, center offset = 8.0)
-            double edgeOff = COURTYARD_HALF - 0.5; // 8.0
+            double edgeOffset = COURTYARD_HALF - 0.5;
             Direction along = side.getClockWise();
             if (side != entranceSide) {
-                double px = cx + side.getStepX() * edgeOff;
-                double pz = cz + side.getStepZ() * edgeOff;
+                double px = cx + side.getStepX() * edgeOffset;
+                double pz = cz + side.getStepZ() * edgeOffset;
                 rails.add(boxAround(px, pz, topY, topY + 1.5, 0.5, COURTYARD_HALF, along));
             } else {
-                // Entrance wall with exact 3-block open central doorway (-1, 0, +1 -> ±1.5)
-                double wingLen = (COURTYARD_HALF - WALK_HALF_WIDTH) * 0.5; // 3.5 blocks (7 blocks on each wing? 8.5-1.5=7 -> half=3.5)
-                double wingCenterOff = WALK_HALF_WIDTH + wingLen;         // 5.0
+                double wingLen = (COURTYARD_HALF - WALK_HALF_WIDTH) * 0.5;
+                double wingCenterOffset = WALK_HALF_WIDTH + wingLen;
                 for (int sign : new int[]{-1, 1}) {
-                    double px = cx + side.getStepX() * edgeOff + along.getStepX() * (sign * wingCenterOff);
-                    double pz = cz + side.getStepZ() * edgeOff + along.getStepZ() * (sign * wingCenterOff);
+                    double px = cx + side.getStepX() * edgeOffset + along.getStepX() * (sign * wingCenterOffset);
+                    double pz = cz + side.getStepZ() * edgeOffset + along.getStepZ() * (sign * wingCenterOffset);
                     rails.add(boxAround(px, pz, topY, topY + 1.5, 0.5, wingLen, along));
                 }
             }
@@ -515,215 +707,35 @@ public final class GuidingStarGeometry {
         return rails;
     }
 
-    private AABB computeOverallBounds() {
-        double minX = courtyardFloorBox.minX - 2, minY = origin.y - 3, minZ = courtyardFloorBox.minZ - 2;
-        double maxX = courtyardFloorBox.maxX + 2, maxY = origin.y + TOTAL_RISE + PILLAR_HEIGHT + 4, maxZ = courtyardFloorBox.maxZ + 2;
-        for (PathNode n : nodes) {
-            minX = Math.min(minX, n.floorBox.minX - 2.0);
-            minZ = Math.min(minZ, n.floorBox.minZ - 2.0);
-            maxX = Math.max(maxX, n.floorBox.maxX + 2.0);
-            maxZ = Math.max(maxZ, n.floorBox.maxZ + 2.0);
-        }
-        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
-    }
-
     private static AABB flatBox(double x, double z, double half) {
-        return new AABB(x - half, 0, z - half, x + half, 1, z + half);
+        return new AABB(x - half, 0.0, z - half, x + half, 1.0, z + half);
     }
 
     private static AABB flatFlightBox(double x0, double z0, double x1, double z1, double pad) {
         return new AABB(
-                Math.min(x0, x1) - pad, 0, Math.min(z0, z1) - pad,
-                Math.max(x0, x1) + pad, 1, Math.max(z0, z1) + pad);
+                Math.min(x0, x1) - pad, 0.0, Math.min(z0, z1) - pad,
+                Math.max(x0, x1) + pad, 1.0, Math.max(z0, z1) + pad);
     }
 
-    public Vec3 origin() { return origin; }
-    public Direction startFacing() { return startFacing; }
-    public long pathSeed() { return pathSeed; }
-    public List<PathNode> nodes() { return nodes; }
-    public int nodeCount() { return nodes.size(); }
-    public Direction courtyardFacing() { return courtyardFacing; }
-    public Vec3 archCenter() { return archCenter; }
-    public Vec3 courtyardCenter() { return courtyardCenter; }
-    public Vec3 domeCenter() { return courtyardCenter.add(0, 2.0, 0); }
-    public double summitY() { return origin.y + STEP_RISE + TOTAL_RISE; }
-    public AABB courtyardFloorBox() { return courtyardFloorBox; }
-    public AABB overallBounds() { return overallBounds; }
+    public enum NodeKind {
 
-    /** Signed distance past the courtyard archway along {@link #courtyardFacing} (&gt; 0 inside courtyard, &lt; 0 on stairs). */
-    public double pastArch(Vec3 pos) {
-        return (pos.x - archCenter.x) * courtyardFacing.getStepX()
-                + (pos.z - archCenter.z) * courtyardFacing.getStepZ();
+        ENTRY,
+        STEP,
+        LANDING
     }
 
-    /**
-     * Computes the first stairway node index that should remain intact behind {@code farthestPlayerNode}.
-     * Trailing nodes beyond {@link #STAIR_DISSOLVE_TRAIL_DISTANCE} dissolve into starlight, and once the
-     * courtyard is unlocked/entered every node outside {@link #DOME_STAIR_KEEP_RADIUS} of the dome center
-     * is also guaranteed dissolved so zero steps remain outside the black cosmos sphere.
-     */
-    public int computeMinActiveNode(int farthestPlayerNode, boolean clipToCourtyardDome) {
-        int minActive = 0;
-        if (farthestPlayerNode >= 0) {
-            int clamped = Math.min(farthestPlayerNode, nodes.size() - 1);
-            Vec3 anchor = nodes.get(clamped).center();
-            double maxTrailSqr = STAIR_DISSOLVE_TRAIL_DISTANCE * STAIR_DISSOLVE_TRAIL_DISTANCE;
-            for (int i = clamped - 3; i >= 0; i--) {
-                if (nodes.get(i).center().distanceToSqr(anchor) > maxTrailSqr) {
-                    minActive = i + 1;
-                    break;
-                }
-            }
-        }
-        if (clipToCourtyardDome) {
-            Vec3 dome = domeCenter();
-            double domeKeepSqr = DOME_STAIR_KEEP_RADIUS * DOME_STAIR_KEEP_RADIUS;
-            for (int i = nodes.size() - 1; i >= minActive; i--) {
-                if (nodes.get(i).center().distanceToSqr(dome) > domeKeepSqr) {
-                    minActive = i + 1;
-                    break;
-                }
-            }
-        }
-        return Math.min(minActive, Math.max(0, nodes.size() - 1));
-    }
+    public record PathNode(
+            int index,
+            NodeKind kind,
+            Vec3 center,
+            Direction inDir,
+            Direction outDir,
+            int stepNumber,
+            AABB floorBox,
+            List<AABB> railBoxes) {
 
-    /** Exact integer block center for each of the twelve Courtyard Relic Colonade Pillars. */
-    public Vec3 pillarBase(int index) {
-        int[] off = PILLAR_OFFSETS[Math.floorMod(index, PILLAR_OFFSETS.length)];
-        double fx = courtyardFacing.getStepX();
-        double fz = courtyardFacing.getStepZ();
-        double rx = -fz;
-        double rz = fx;
-        return new Vec3(
-                courtyardCenter.x + fx * off[0] + rx * off[1],
-                summitY(),
-                courtyardCenter.z + fz * off[0] + rz * off[1]);
-    }
-
-    public int nearestUnlockedNode(Vec3 pos, int minActiveNode, int maxUnlockedNode) {
-        int start = Math.max(0, minActiveNode);
-        int limit = Math.min(maxUnlockedNode, nodes.size() - 1);
-        int bestIdx = -1;
-        double bestDistSq = 18.0;
-        for (int i = start; i <= limit; i++) {
-            PathNode n = nodes.get(i);
-            double dx = pos.x - n.center.x;
-            double dy = (pos.y - n.center.y) * 1.4;
-            double dz = pos.z - n.center.z;
-            double dSq = dx * dx + dy * dy + dz * dz;
-            if (dSq < bestDistSq) {
-                bestDistSq = dSq;
-                bestIdx = i;
-            }
-        }
-        return bestIdx;
-    }
-
-    public boolean isInCourtyard(Vec3 pos) {
-        return Math.abs(pos.x - courtyardCenter.x) <= COURTYARD_HALF + 0.5
-                && Math.abs(pos.z - courtyardCenter.z) <= COURTYARD_HALF + 0.5
-                && pos.y >= summitY() - 1.4 && pos.y <= summitY() + 10.0;
-    }
-
-    public boolean isCleanlyInsideCourtyard(Vec3 pos) {
-        return isInCourtyard(pos) && pastArch(pos) >= 1.20;
-    }
-
-    public AABB frontFrontierBox(int nodeIdx) {
-        PathNode node = nodes.get(Mth.clamp(nodeIdx, 0, nodes.size() - 1));
-        AABB f = node.floorBox;
-        double y0 = f.maxY - 0.25;
-        double y1 = f.maxY + GUARD_WALL_HEIGHT;
-        double thick = 0.36;
-        return switch (node.outDir) {
-            case EAST -> new AABB(f.maxX, y0, f.minZ - 0.5, f.maxX + thick, y1, f.maxZ + 0.5);
-            case WEST -> new AABB(f.minX - thick, y0, f.minZ - 0.5, f.minX, y1, f.maxZ + 0.5);
-            case SOUTH -> new AABB(f.minX - 0.5, y0, f.maxZ, f.maxX + 0.5, y1, f.maxZ + thick);
-            default -> new AABB(f.minX - 0.5, y0, f.minZ - thick, f.maxX + 0.5, y1, f.minZ);
-        };
-    }
-
-    public AABB courtyardEntranceSealBox() {
-        double y0 = summitY() - 0.25;
-        double y1 = summitY() + GUARD_WALL_HEIGHT + 0.4;
-        double span = WALK_HALF_WIDTH + 0.3;
-        double thick = 0.22;
-        if (courtyardFacing.getStepX() != 0) {
-            return new AABB(archCenter.x - thick, y0, archCenter.z - span,
-                    archCenter.x + thick, y1, archCenter.z + span);
-        }
-        return new AABB(archCenter.x - span, y0, archCenter.z - thick,
-                archCenter.x + span, y1, archCenter.z + thick);
-    }
-
-    public boolean isNearUnlockedPath(Vec3 pos, int minActiveNode, int maxUnlockedNode, double margin) {
-        if (isInCourtyard(pos)) return true;
-        int start = Math.max(0, minActiveNode);
-        int limit = Math.min(maxUnlockedNode, nodes.size() - 1);
-        double maxSq = margin * margin;
-        for (int i = start; i <= limit; i++) {
-            if (nodes.get(i).center.distanceToSqr(pos) <= maxSq) {
-                return true;
-            }
-        }
-        return start == 0 && origin.distanceToSqr(pos) <= maxSq;
-    }
-
-    public float climbProgress(Vec3 pos) {
-        return (float) Mth.clamp((pos.y - origin.y) / TOTAL_RISE, 0.0, 1.0);
-    }
-
-    public void collectColliders(AABB query, int minActiveNode, int maxUnlockedNode,
-                                 boolean courtyardUnlocked, boolean sealCourtyardEntrance,
-                                 List<VoxelShape> out) {
-        if (!overallBounds.intersects(query)) return;
-
-        int start = Math.max(0, minActiveNode);
-        int limit = Math.min(maxUnlockedNode, nodes.size() - 1);
-        for (int i = start; i <= limit; i++) {
-            PathNode node = nodes.get(i);
-            if (node.floorBox.intersects(query)) {
-                out.add(Shapes.create(node.floorBox));
-            }
-            for (AABB rail : node.railBoxes) {
-                // Keep the solid 1-block marble balustrade to prevent accidental slips, while allowing
-                // players to intentionally jump over the railing to dissolve the stairway and exit.
-                if (rail.intersects(query)) {
-                    out.add(Shapes.create(rail));
-                }
-            }
-        }
-
-        if (!courtyardUnlocked && limit >= start) {
-            AABB frontGuard = frontFrontierBox(limit);
-            if (frontGuard.intersects(query)) {
-                out.add(Shapes.create(frontGuard));
-            }
-        }
-
-        if (courtyardUnlocked) {
-            if (courtyardFloorBox.intersects(query)) {
-                out.add(Shapes.create(courtyardFloorBox));
-            }
-            for (AABB rail : courtyardRailBoxes) {
-                AABB tallGuard = new AABB(rail.minX, rail.minY, rail.minZ,
-                        rail.maxX, rail.minY + GUARD_WALL_HEIGHT, rail.maxZ);
-                if (tallGuard.intersects(query)) {
-                    out.add(Shapes.create(tallGuard));
-                }
-            }
-            for (AABB pillar : courtyardPillarBoxes) {
-                if (pillar.intersects(query)) {
-                    out.add(Shapes.create(pillar));
-                }
-            }
-            if (sealCourtyardEntrance) {
-                AABB archSeal = courtyardEntranceSealBox();
-                if (archSeal.intersects(query)) {
-                    out.add(Shapes.create(archSeal));
-                }
-            }
+        public Vec3 guidingHoverPos() {
+            return this.center.add(0.0, 1.90, 0.0);
         }
     }
 }

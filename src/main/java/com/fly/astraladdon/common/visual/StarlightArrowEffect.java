@@ -13,11 +13,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 
 public record StarlightArrowEffect(int arrowId, Vec3 position, Vec3 direction, Vec3 start, boolean falling, Kind kind)
         implements VisualEffectTypes.Effect {
+
     private static final StreamCodec<RegistryFriendlyByteBuf, StarlightArrowEffect> CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, StarlightArrowEffect::arrowId,
             BladeVisualEffect.POSITION, StarlightArrowEffect::position,
@@ -29,12 +30,8 @@ public record StarlightArrowEffect(int arrowId, Vec3 position, Vec3 direction, V
     public static final VisualEffectTypes.EffectType<StarlightArrowEffect> TYPE =
             new VisualEffectTypes.EffectType<>(AstralAddon.key("starlight_arrow"), CODEC);
 
-    public enum Kind {
-        IMPACT, FINAL_IMPACT, BLOCK_IMPACT, DISSOLVE
-    }
-
     public static StarlightArrowEffect impact(int arrowId, Vec3 start, Vec3 motion, AABB target,
-                                             boolean falling, boolean terminal) {
+                                              boolean falling, boolean terminal) {
         Vec3 end = start.add(motion);
         Vec3 direction = motion.lengthSqr() > 1.0E-8 ? motion.normalize() : new Vec3(0, -1, 0);
         // The default arrow hit result only supplies the entity's base position.
@@ -55,8 +52,8 @@ public record StarlightArrowEffect(int arrowId, Vec3 position, Vec3 direction, V
     }
 
     public void send(ServerLevel level) {
-        PacketDistributor.sendToPlayersNear(level, null, position.x, position.y, position.z, kind == Kind.DISSOLVE ? 48 : 192,
-                PktPlayVisualEffect.playEffect(this));
+        PacketDistributor.sendToPlayersNear(level, null, this.position.x, this.position.y, this.position.z,
+                this.kind == Kind.DISSOLVE ? 48 : 192, PktPlayVisualEffect.playEffect(this));
     }
 
     @Override
@@ -68,5 +65,10 @@ public record StarlightArrowEffect(int arrowId, Vec3 position, Vec3 direction, V
     @Override
     public VisualEffectTypes.EffectType<?> getType() {
         return TYPE;
+    }
+
+    public enum Kind {
+
+        IMPACT, FINAL_IMPACT, BLOCK_IMPACT, DISSOLVE
     }
 }

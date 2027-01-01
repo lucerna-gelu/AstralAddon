@@ -22,16 +22,16 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class NightHunterCrownInputHandler {
+public class NightHunterCrownInputHandler {
+
     private static final int LOCK_TINT = 0xB49AFF;
+
     private static LocalPlayer previousPlayer;
     private static InteractionHand volleyHand;
     private static InteractionHand aimingHand;
     private static NightHunterCombat.Mode aimingMode;
     private static int targetId = -1;
     private static ClientSoundsAA.TrackingSound volleyLoop;
-
-    private NightHunterCrownInputHandler() {}
 
     public static void clear() {
         previousPlayer = null;
@@ -45,15 +45,17 @@ public final class NightHunterCrownInputHandler {
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onUse(InputEvent.InteractionKeyMappingTriggered event) {
         if (!event.isUseItem()) return;
-        var player = Minecraft.getInstance().player;
+        LocalPlayer player = Minecraft.getInstance().player;
         if (player == null || player.isUsingItem()) return;
         InteractionHand hand = event.getHand();
-        if (NightHunterCombat.availableMode(player, player.getItemInHand(hand)) != NightHunterCombat.Mode.VOLLEY) return;
+        if (NightHunterCombat.availableMode(player, player.getItemInHand(hand)) != NightHunterCombat.Mode.VOLLEY) {
+            return;
+        }
         if (!NightHunterCombat.hasGlimmer(player, NightHunterCombat.Mode.VOLLEY)) {
             ClientSoundsAA.playInsufficient();
             return;
         }
-        // The channel owns this use action while the bow stays in its normal idle pose.
+        // Volley owns the use action so the bow remains in its idle pose rather than drawing.
         event.setCanceled(true);
         event.setSwingHand(false);
         volleyHand = hand;
@@ -61,8 +63,8 @@ public final class NightHunterCrownInputHandler {
 
     @SubscribeEvent
     public static void onTick(ClientTickEvent.Post event) {
-        var client = Minecraft.getInstance();
-        var player = client.player;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (previousPlayer != player) {
             previousPlayer = player;
             aimingMode = null;
@@ -74,7 +76,9 @@ public final class NightHunterCrownInputHandler {
         if (player == null || client.isPaused() || client.level == null) return;
         if (client.screen != null || !client.options.keyUse.isDown()
                 || (volleyHand != null && NightHunterCombat.availableMode(player, player.getItemInHand(volleyHand))
-                != NightHunterCombat.Mode.VOLLEY)) volleyHand = null;
+                != NightHunterCombat.Mode.VOLLEY)) {
+            volleyHand = null;
+        }
 
         if (volleyHand != null && !player.isUsingItem()
                 && NightHunterCombat.hasGlimmer(player, NightHunterCombat.Mode.VOLLEY)) {
@@ -88,8 +92,28 @@ public final class NightHunterCrownInputHandler {
         }
     }
 
+    @SubscribeEvent
+    public static void onRenderLevel(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || aimingMode == null) return;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
+        if (player == null || client.level == null
+                || !(client.level.getEntity(targetId) instanceof LivingEntity target) || !target.isAlive()) {
+            return;
+        }
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        boolean focus = aimingMode == NightHunterCombat.Mode.FOCUS;
+        float draw = focus ? Mth.clamp((player.getTicksUsingItem() + partial)
+                / NightHunterCombat.drawTicks(player.getUseItem()), 0F, 1F) : 0F;
+        float pulse = focus ? draw : (float) Math.pow(
+                0.5F + 0.5F * Mth.cos((player.tickCount + partial) * 0.65F), 1.2);
+        TargetLockStar.render(client.renderBuffers().bufferSource(), event.getCamera(), target, partial, pulse, LOCK_TINT, 1F);
+    }
+
     private static void aim(LocalPlayer player, InteractionHand hand, NightHunterCombat.Mode mode) {
-        if (mode != aimingMode || hand != aimingHand) clearAim();
+        if (mode != aimingMode || hand != aimingHand) {
+            clearAim();
+        }
         LivingEntity target = player.level().getEntity(targetId) instanceof LivingEntity locked
                 && NightHunterCombat.validTarget(player, locked, mode, true) ? locked
                 : RainySeasonCombat.findCursorTarget(player, mode == NightHunterCombat.Mode.FOCUS);
@@ -112,8 +136,8 @@ public final class NightHunterCrownInputHandler {
                 volleyLoop = ClientSoundsAA.startTracking(
                         SoundsAA.NIGHT_HUNTER_CROWN_VOLLEY_LOOP.get(),
                         () -> {
-                            var p = Minecraft.getInstance().player;
-                            return p == null ? null : p.getEyePosition();
+                            LocalPlayer current = Minecraft.getInstance().player;
+                            return current == null ? null : current.getEyePosition();
                         },
                         true, 0.56F, 1.0F, 4, 6,
                         () -> aimingMode == NightHunterCombat.Mode.VOLLEY && targetId >= 0);
@@ -134,25 +158,12 @@ public final class NightHunterCrownInputHandler {
 
     private static void stopVolleyLoop(boolean immediate) {
         if (volleyLoop != null) {
-            if (immediate) volleyLoop.stopImmediately();
-            else volleyLoop.fadeOut();
+            if (immediate) {
+                volleyLoop.stopImmediately();
+            } else {
+                volleyLoop.fadeOut();
+            }
             volleyLoop = null;
         }
-    }
-
-    @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || aimingMode == null) return;
-        var client = Minecraft.getInstance();
-        var player = client.player;
-        if (player == null || client.level == null
-                || !(client.level.getEntity(targetId) instanceof LivingEntity target) || !target.isAlive()) return;
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        boolean focus = aimingMode == NightHunterCombat.Mode.FOCUS;
-        float draw = focus ? Mth.clamp((player.getTicksUsingItem() + partial)
-                / NightHunterCombat.drawTicks(player.getUseItem()), 0F, 1F) : 0F;
-        float pulse = focus ? draw : (float) Math.pow(
-                0.5F + 0.5F * Mth.cos((player.tickCount + partial) * 0.65F), 1.2);
-        TargetLockStar.render(client.renderBuffers().bufferSource(), event.getCamera(), target, partial, pulse, LOCK_TINT, 1F);
     }
 }

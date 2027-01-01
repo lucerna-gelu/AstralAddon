@@ -8,9 +8,11 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
 
-public final class DamageTypesAA {
+import javax.annotation.Nullable;
+
+public class DamageTypesAA {
+
     public static final ResourceKey<DamageType> BLADE =
             ResourceKey.create(Registries.DAMAGE_TYPE, AstralAddon.key("blade"));
     public static final ResourceKey<DamageType> BLADE_ECHO =
@@ -29,8 +31,6 @@ public final class DamageTypesAA {
             ResourceKey.create(Registries.DAMAGE_TYPE, AstralAddon.key("volley_arrow"));
     public static final ResourceKey<DamageType> LIBRA_FATE =
             ResourceKey.create(Registries.DAMAGE_TYPE, AstralAddon.key("libra_fate"));
-
-    private DamageTypesAA() {}
 
     public static Holder<DamageType> holder(Level level, ResourceKey<DamageType> key) {
         return level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(key);

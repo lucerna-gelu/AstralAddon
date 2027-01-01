@@ -28,10 +28,39 @@ public record DeathConstellationEffect(
         int flightTicks,
         boolean absorbMainStar)
         implements VisualEffectTypes.Effect {
+
     private static final StreamCodec<RegistryFriendlyByteBuf, DeathConstellationEffect> CODEC = StreamCodec.of(
             DeathConstellationEffect::write, DeathConstellationEffect::read);
     public static final VisualEffectTypes.EffectType<DeathConstellationEffect> TYPE =
             new VisualEffectTypes.EffectType<>(AstralAddon.key("death_constellation"), CODEC);
+
+    public static void send(LivingEntity victim, int glowColor) {
+        DeathConstellationEffect effect = new DeathConstellationEffect(victim.getId(), victim.getUUID(),
+                victim.getBoundingBox().getCenter(), victim.getBbWidth(), victim.getBbHeight(),
+                glowColor, -1, 0, false);
+        PacketDistributor.sendToPlayersTrackingEntity(victim, PktPlayVisualEffect.playEffect(effect));
+    }
+
+    // Sends to the absorber explicitly so returning stars still render beyond entity tracking range.
+    public static void send(LivingEntity victim, int glowColor, ServerPlayer absorber, int flightTicks, boolean absorbMainStar) {
+        DeathConstellationEffect effect = new DeathConstellationEffect(victim.getId(), victim.getUUID(),
+                victim.getBoundingBox().getCenter(), victim.getBbWidth(), victim.getBbHeight(),
+                glowColor, absorber.getId(), flightTicks, absorbMainStar);
+        PktPlayVisualEffect.Request packet = PktPlayVisualEffect.playEffect(effect);
+        PacketDistributor.sendToPlayersTrackingEntity(victim, packet);
+        PacketDistributor.sendToPlayer(absorber, packet);
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void playEffect(RandomSource random) {
+        DeathConstellationEffects.play(this);
+    }
+
+    @Override
+    public VisualEffectTypes.EffectType<?> getType() {
+        return TYPE;
+    }
 
     private static void write(RegistryFriendlyByteBuf buf, DeathConstellationEffect effect) {
         buf.writeVarInt(effect.entityId);
@@ -56,32 +85,5 @@ public record DeathConstellationEffect(
                 buf.readVarInt(),
                 buf.readVarInt(),
                 buf.readBoolean());
-    }
-
-    /** Replaces the death visuals for a confirmed kill. Call on the logical server. */
-    public static void send(LivingEntity victim, int glowColor) {
-        var effect = new DeathConstellationEffect(victim.getId(), victim.getUUID(), victim.getBoundingBox().getCenter(),
-                victim.getBbWidth(), victim.getBbHeight(), glowColor, -1, 0, false);
-        PacketDistributor.sendToPlayersTrackingEntity(victim, PktPlayVisualEffect.playEffect(effect));
-    }
-
-    /** Sends a death constellation that returns its stars to an equipped absorber, even beyond entity tracking range. */
-    public static void send(LivingEntity victim, int glowColor, ServerPlayer absorber, int flightTicks, boolean absorbMainStar) {
-        var effect = new DeathConstellationEffect(victim.getId(), victim.getUUID(), victim.getBoundingBox().getCenter(),
-                victim.getBbWidth(), victim.getBbHeight(), glowColor, absorber.getId(), flightTicks, absorbMainStar);
-        var packet = PktPlayVisualEffect.playEffect(effect);
-        PacketDistributor.sendToPlayersTrackingEntity(victim, packet);
-        PacketDistributor.sendToPlayer(absorber, packet);
-    }
-
-    @Override
-    @OnlyIn(Dist.CLIENT)
-    public void playEffect(RandomSource random) {
-        DeathConstellationEffects.play(this);
-    }
-
-    @Override
-    public VisualEffectTypes.EffectType<?> getType() {
-        return TYPE;
     }
 }

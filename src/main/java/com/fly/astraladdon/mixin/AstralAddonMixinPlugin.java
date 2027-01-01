@@ -8,12 +8,10 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Gates optional third-party mod compatibility mixins cleanly before Mixin attempts to load target classes.
- */
-public final class AstralAddonMixinPlugin implements IMixinConfigPlugin {
+public class AstralAddonMixinPlugin implements IMixinConfigPlugin {
+
     private static final String OVERFLOWING_BARS_MIXIN =
-            "com.fly.astraladdon.mixin.client.OverflowingBarsShieldHudMixin";
+            "com.fly.astraladdon.mixin.client.MixinBarOverlayRenderer";
 
     @Override
     public void onLoad(String mixinPackage) {}

@@ -12,32 +12,35 @@ import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-public final class RadiancePrismCombat {
+public class RadiancePrismCombat {
+
     public static final int SHOT_INTERVAL = 7;
     public static final int BEAM_COST_INTERVAL = 10;
+
     private static final double LOCK_ANGLE = Math.toRadians(8);
     private static final double LOCK_CONE_COS = Math.cos(LOCK_ANGLE);
     private static final double FOCUSED_HIT_MARGIN = 0.65;
     private static final double TURN_ANGLE = Math.toRadians(4);
     private static final double TURN_COS = Math.cos(TURN_ANGLE);
     private static final double TURN_SIN = Math.sin(TURN_ANGLE);
-
-    private RadiancePrismCombat() {}
 
     public static double boltCost() {
         return ModConfigAA.radiancePrismBoltGlimmerCost();
@@ -51,30 +54,16 @@ public final class RadiancePrismCombat {
         return StellarMana.canUseEquipment(player);
     }
 
-    public static final class CastState {
-        private long nextShot;
-        private Vec3 guide = Vec3.ZERO;
-        private Vec2 restSide = Vec2.ZERO;
-        private float distance;
-        private float offsetProgress;
-        private boolean tracking;
-        @Nullable
-        private ServerLevel channelLevel;
-        @Nullable
-        private UUID lockedTarget;
-        @Nullable
-        private UUID lastSelectedTarget;
-        private Vec3 origin = Vec3.ZERO;
-    }
-
     public static boolean shoot(ServerPlayer player) {
         if (!player.isAlive() || player.isSpectator() || player.isUsingItem()
-                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !canUse(player)) return false;
-        var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
+                || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !canUse(player)) {
+            return false;
+        }
+        CastState cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
         long now = player.serverLevel().getGameTime();
         double cost = boltCost();
         if (now < cast.nextShot || StellarManaHandler.availableGlimmer(player) + 1.0E-6 < cost) return false;
-        var bolt = RadianceBoltProjectile.launch(player);
+        RadianceBoltProjectile bolt = RadianceBoltProjectile.launch(player);
         if (bolt == null) return false;
         if (!StellarManaHandler.spend(player, cost, StellarManaSpendEffect.Style.SPARK_SCATTER)) {
             bolt.discard();
@@ -92,7 +81,7 @@ public final class RadiancePrismCombat {
             SoundsAA.playInsufficient(player);
             return false;
         }
-        var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
+        CastState cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
         cast.channelLevel = player.serverLevel();
         cast.lockedTarget = null;
         cast.lastSelectedTarget = null;
@@ -106,8 +95,8 @@ public final class RadiancePrismCombat {
     }
 
     public static void endChannel(ServerPlayer player) {
-        var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
-        var level = cast.channelLevel;
+        CastState cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
+        ServerLevel level = cast.channelLevel;
         if (level == null) return;
         cast.channelLevel = null;
         cast.lockedTarget = null;
@@ -121,8 +110,8 @@ public final class RadiancePrismCombat {
     }
 
     public static void channel(ServerPlayer player, int age) {
-        var cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
-        var level = player.serverLevel();
+        CastState cast = player.getData(AttachmentsAA.RADIANCE_PRISM);
+        ServerLevel level = player.serverLevel();
         if (!player.isAlive() || player.isSpectator() || player.getUsedItemHand() != InteractionHand.MAIN_HAND
                 || !player.getMainHandItem().is(ItemsAA.RADIANCE_PRISM) || !canUse(player) || cast.channelLevel != level) {
             player.stopUsingItem();
@@ -136,12 +125,14 @@ public final class RadiancePrismCombat {
         LivingEntity target = age >= RadianceBeamPath.CHARGE_TICKS ? focusTarget(player, cast, eye) : null;
         Vec3 guide = steer(player, cast, eye, target);
         cast.offsetProgress = Mth.approach(cast.offsetProgress, target == null ? 0F : 1F, 0.14F);
-        var beam = RadianceBeamPath.directed(player, eye, guide, cast.distance, age, cast.offsetProgress,
+        RadianceBeamPath beam = RadianceBeamPath.directed(player, eye, guide, cast.distance, age, cast.offsetProgress,
                 cast.restSide, target == null);
         Vec3 origin = beam.origin();
         cast.origin = origin;
         if (target != null && !target.getUUID().equals(cast.lastSelectedTarget)) {
-            var cue = cast.lastSelectedTarget == null ? SoundsAA.RADIANCE_TARGET_ACQUIRE : SoundsAA.RADIANCE_TARGET_SWITCH;
+            DeferredHolder<SoundEvent, SoundEvent> cue = cast.lastSelectedTarget == null
+                    ? SoundsAA.RADIANCE_TARGET_ACQUIRE
+                    : SoundsAA.RADIANCE_TARGET_SWITCH;
             cast.lastSelectedTarget = target.getUUID();
             SoundsAA.play(level, origin.x, origin.y, origin.z, cue, SoundSource.PLAYERS, 0.82F, 1.0F);
         }
@@ -149,20 +140,25 @@ public final class RadiancePrismCombat {
             SoundsAA.play(level, origin.x, origin.y, origin.z,
                     SoundsAA.RADIANCE_BEAM_FOCUS, SoundSource.PLAYERS, 0.92F, 1.0F);
         }
-        var reach = new ArrayList<Float>(beam.rays());
-        var illuminated = new ArrayList<Integer>();
+        List<Float> reach = new ArrayList<>(beam.rays());
+        List<Integer> illuminated = new ArrayList<>();
         for (int ray = 0; ray < beam.rays(); ray++) {
-            var end = beam.traceEnd(player, ray, cast.tracking);
+            RadianceBeamPath.RayEnd end = beam.traceEnd(player, ray, cast.tracking);
             reach.add(end.reach());
             if (cast.tracking && target != null) {
                 damageBeam(player, origin, end.end(), target, illuminated);
             }
         }
-        var trace = new RadianceBeamEffect.Trace(reach, illuminated, target == null ? -1 : target.getId(),
+        RadianceBeamEffect.Trace trace = new RadianceBeamEffect.Trace(reach, illuminated, target == null ? -1 : target.getId(),
                 cast.tracking, cast.distance, beam.limit());
-        var hover = new RadianceBeamEffect.Hover(cast.offsetProgress, cast.restSide.x, cast.restSide.y);
+        RadianceBeamEffect.Hover hover = new RadianceBeamEffect.Hover(cast.offsetProgress, cast.restSide.x, cast.restSide.y);
         new RadianceBeamEffect(player.getId(), age, origin, guide, hover, trace)
                 .sendToNearby(level, BlockPos.containing(origin));
+    }
+
+    static boolean canHit(ServerPlayer player, LivingEntity target) {
+        return target != player && target.isAlive() && !target.isSpectator() && !player.isAlliedTo(target)
+                && !target.isAlliedTo(player) && (!(target instanceof Player victim) || player.canHarmPlayer(victim));
     }
 
     @Nullable
@@ -174,7 +170,7 @@ public final class RadiancePrismCombat {
                 && eye.distanceToSqr(locked.getBoundingBox().getCenter()) <= lockRangeSqr) {
             return locked;
         }
-        var target = findFocusTarget(player, eye, player.getLookAngle());
+        LivingEntity target = findFocusTarget(player, eye, player.getLookAngle());
         if (target == null && cast.lockedTarget != null) {
             cast.restSide = sideInView(player, cast.origin.subtract(eye), cast.restSide);
         }
@@ -224,16 +220,16 @@ public final class RadiancePrismCombat {
         double lockRangeSqr = maxRange * maxRange;
         Vec3 end = eye.add(aim.scale(maxRange));
         double padding = maxRange * Math.sin(LOCK_ANGLE) + 1;
-        var candidates = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, end).inflate(padding),
+        List<LivingEntity> candidates = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, end).inflate(padding),
                 entity -> RainySeasonCombat.canHit(player, entity));
         LivingEntity best = null;
         double bestScore = Double.MAX_VALUE;
-        for (var candidate : candidates) {
+        for (LivingEntity candidate : candidates) {
             Vec3 center = candidate.getBoundingBox().getCenter();
             Vec3 offset = center.subtract(eye);
             if (offset.lengthSqr() > lockRangeSqr) continue;
-            var box = candidate.getBoundingBox().inflate(0.35);
-            var direct = box.contains(eye) ? eye : box.clip(eye, end).orElse(null);
+            AABB box = candidate.getBoundingBox().inflate(0.35);
+            Vec3 direct = box.contains(eye) ? eye : box.clip(eye, end).orElse(null);
             double alignment = aim.dot(offset.normalize());
             if (direct == null && alignment < LOCK_CONE_COS) continue;
             // A direct crosshair hit wins over the cone, and the nearest direct hit wins ties.
@@ -248,14 +244,14 @@ public final class RadiancePrismCombat {
     }
 
     private static void damageBeam(ServerPlayer player, Vec3 from, Vec3 end, LivingEntity locked, List<Integer> illuminated) {
-        var candidates = player.level().getEntitiesOfClass(LivingEntity.class,
+        List<LivingEntity> candidates = player.level().getEntitiesOfClass(LivingEntity.class,
                 new AABB(from, end).inflate(FOCUSED_HIT_MARGIN), entity -> RainySeasonCombat.canHit(player, entity));
         if (candidates.isEmpty()) return;
-        var source = DamageTypesAA.source(player.serverLevel(), DamageTypesAA.PRISM_BEAM, player);
+        DamageSource source = DamageTypesAA.source(player.serverLevel(), DamageTypesAA.PRISM_BEAM, player);
         float damage = ModConfigAA.radiancePrismBeamDamagePerTick();
-        for (var target : candidates) {
-            var box = target.getBoundingBox().inflate(FOCUSED_HIT_MARGIN);
-            var touch = box.contains(from) ? from : box.clip(from, end).orElse(null);
+        for (LivingEntity target : candidates) {
+            AABB box = target.getBoundingBox().inflate(FOCUSED_HIT_MARGIN);
+            Vec3 touch = box.contains(from) ? from : box.clip(from, end).orElse(null);
             if (touch != null && (target == locked || !RadianceBeamPath.blocked(player, touch, target.getBoundingBox().getCenter()))) {
                 AstralBladeCombat.hurtIndependently(target, source, damage);
                 illuminated.add(target.getId());
@@ -263,8 +259,20 @@ public final class RadiancePrismCombat {
         }
     }
 
-    static boolean canHit(ServerPlayer player, LivingEntity target) {
-        return target != player && target.isAlive() && !target.isSpectator() && !player.isAlliedTo(target)
-                && !target.isAlliedTo(player) && (!(target instanceof Player victim) || player.canHarmPlayer(victim));
+    public static class CastState {
+
+        private long nextShot;
+        private Vec3 guide = Vec3.ZERO;
+        private Vec2 restSide = Vec2.ZERO;
+        private float distance;
+        private float offsetProgress;
+        private boolean tracking;
+        @Nullable
+        private ServerLevel channelLevel;
+        @Nullable
+        private UUID lockedTarget;
+        @Nullable
+        private UUID lastSelectedTarget;
+        private Vec3 origin = Vec3.ZERO;
     }
 }

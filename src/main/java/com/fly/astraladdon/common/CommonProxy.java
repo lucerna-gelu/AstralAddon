@@ -49,12 +49,7 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
-/**
- * Common initialization proxy mirroring Astral Sorcery's {@code CommonProxy} structure:
- * wires registries, packets, data maps, visual effect types, and game-bus event handlers.
- */
-public final class CommonProxy {
-    private CommonProxy() {}
+public class CommonProxy {
 
     public static void initialize(IEventBus modBus) {
         RegistryBootstrap.register(modBus);

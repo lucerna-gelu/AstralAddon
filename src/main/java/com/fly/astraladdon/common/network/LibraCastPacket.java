@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public record LibraCastPacket(int targetId) implements CustomPacketPayload {
+
     private static final Type<LibraCastPacket> TYPE = new Type<>(AstralAddon.key("libra_cast"));
     private static final StreamCodec<RegistryFriendlyByteBuf, LibraCastPacket> CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, LibraCastPacket::targetId,

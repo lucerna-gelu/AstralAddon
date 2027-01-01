@@ -10,9 +10,11 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-public final class RadianceBoltImpact extends VectorPosEffect {
+public class RadianceBoltImpact extends VectorPosEffect {
+
     public static final VisualEffectTypes.EffectType<RadianceBoltImpact> TYPE =
-            new VisualEffectTypes.EffectType<>(AstralAddon.key("radiance_bolt_impact"), VectorPosEffect.createCodec(RadianceBoltImpact::new));
+            new VisualEffectTypes.EffectType<>(AstralAddon.key("radiance_bolt_impact"),
+                    VectorPosEffect.createCodec(RadianceBoltImpact::new));
 
     private RadianceBoltImpact(Vector3 point) {
         super(point);
@@ -25,7 +27,7 @@ public final class RadianceBoltImpact extends VectorPosEffect {
     @Override
     @OnlyIn(Dist.CLIENT)
     public void playEffect(RandomSource random) {
-        RadiancePrismEffects.boltImpact(getPos().toVector3d(), random);
+        RadiancePrismEffects.boltImpact(this.getPos().toVector3d(), random);
     }
 
     @Override

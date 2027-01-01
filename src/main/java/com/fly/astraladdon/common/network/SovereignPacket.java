@@ -14,12 +14,15 @@ import java.util.UUID;
 
 public record SovereignPacket(ResourceLocation dimension, boolean crowned, int rise, Set<UUID> crownedPlayers)
         implements CustomPacketPayload {
+
     private static final Type<SovereignPacket> TYPE = new Type<>(AstralAddon.key("sovereign"));
     private static final StreamCodec<RegistryFriendlyByteBuf, SovereignPacket> CODEC = StreamCodec.of(
-            (buf, p) -> {
-                buf.writeResourceLocation(p.dimension).writeBoolean(p.crowned).writeInt(p.rise);
-                buf.writeVarInt(p.crownedPlayers.size());
-                for (UUID id : p.crownedPlayers) buf.writeUUID(id);
+            (buf, packet) -> {
+                buf.writeResourceLocation(packet.dimension).writeBoolean(packet.crowned).writeInt(packet.rise);
+                buf.writeVarInt(packet.crownedPlayers.size());
+                for (UUID id : packet.crownedPlayers) {
+                    buf.writeUUID(id);
+                }
             },
             buf -> {
                 ResourceLocation dim = buf.readResourceLocation();
@@ -27,14 +30,19 @@ public record SovereignPacket(ResourceLocation dimension, boolean crowned, int r
                 int rise = buf.readInt();
                 int count = buf.readVarInt();
                 Set<UUID> all = new HashSet<>(count);
-                for (int i = 0; i < count; i++) all.add(buf.readUUID());
+                for (int i = 0; i < count; i++) {
+                    all.add(buf.readUUID());
+                }
                 return new SovereignPacket(dim, selfCrowned, rise, Set.copyOf(all));
             });
-
-    @Override public Type<SovereignPacket> type() { return TYPE; }
 
     public static void register(RegisterPayloadHandlersEvent event) {
         event.registrar("1").playToClient(TYPE, CODEC, (packet, ctx) ->
                 ctx.enqueueWork(() -> Sovereign.receive(ctx.player(), packet)));
+    }
+
+    @Override
+    public Type<SovereignPacket> type() {
+        return TYPE;
     }
 }

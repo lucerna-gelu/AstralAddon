@@ -17,8 +17,8 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -28,7 +28,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-public final class WhereStarsReturnHandler {
+public class WhereStarsReturnHandler {
+
     public static final double ABSORB_RADIUS = 32.0;
     public static final int DETACH_TICKS = 27;
     public static final int COMPANION_COUNT = 5;
@@ -36,12 +37,9 @@ public final class WhereStarsReturnHandler {
     public static final int MAIN_STAR_DELAY = 8;
     public static final int ORBIT_HOLD_TICKS = 90;
     public static final int MAX_ORBITING = 6;
-    private static final double ABSORB_RADIUS_SQR = ABSORB_RADIUS * ABSORB_RADIUS;
+
     private static final float[] CHIME_PITCHES = {0.95F, 1.05F, 1.18F, 1.32F, 1.42F};
-
     private static final Map<UUID, PlayerReturnState> PLAYER_STATES = new HashMap<>();
-
-    private WhereStarsReturnHandler() {}
 
     public static boolean hasCharm(Player player) {
         return !player.isSpectator() && player.isAlive()
@@ -73,7 +71,7 @@ public final class WhereStarsReturnHandler {
         long now = level.getGameTime();
         long baseArrival = now + DETACH_TICKS + flightTicks;
 
-        var state = PLAYER_STATES.computeIfAbsent(absorber.getUUID(), ignored -> new PlayerReturnState());
+        PlayerReturnState state = PLAYER_STATES.computeIfAbsent(absorber.getUUID(), ignored -> new PlayerReturnState());
         if (glimmerTotal > 1.0E-6) {
             double glimmerPerStar = glimmerTotal / COMPANION_COUNT;
             for (int i = 0; i < COMPANION_COUNT; i++) {
@@ -86,27 +84,9 @@ public final class WhereStarsReturnHandler {
         return new Claim(absorber, flightTicks, starAmount > 1.0E-6);
     }
 
-    @Nullable
-    private static ServerPlayer findAbsorber(ServerLevel level, LivingEntity victim, DamageSource source) {
-        if (source.getEntity() instanceof ServerPlayer killer && killer.serverLevel() == level && hasCharm(killer)) {
-            return killer;
-        }
-        ServerPlayer nearest = null;
-        double radius = ModConfigAA.whereStarsReturnAbsorbRadius();
-        double bestDist = radius * radius;
-        for (ServerPlayer candidate : level.players()) {
-            double dist = candidate.distanceToSqr(victim);
-            if (dist <= bestDist && hasCharm(candidate)) {
-                bestDist = dist;
-                nearest = candidate;
-            }
-        }
-        return nearest;
-    }
-
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        var state = PLAYER_STATES.get(player.getUUID());
+        PlayerReturnState state = PLAYER_STATES.get(player.getUUID());
         if (state == null) return;
         if (!hasCharm(player)) {
             PLAYER_STATES.remove(player.getUUID());
@@ -138,7 +118,7 @@ public final class WhereStarsReturnHandler {
         }
 
         if (!state.orbiting.isEmpty()) {
-            var mana = StellarManaHandler.currentState(player);
+            StellarMana mana = StellarManaHandler.currentState(player);
             boolean needsGlimmer = mana.mana() + 1.0E-6 < mana.capacity();
             boolean needsStars = mana.stars() + 1.0E-6 < mana.starCapacity();
             Iterator<OrbitingStar> orbitIt = state.orbiting.iterator();
@@ -184,13 +164,6 @@ public final class WhereStarsReturnHandler {
         }
     }
 
-    private static void enqueueOrbiting(PlayerReturnState state, OrbitingStar star) {
-        while (state.orbiting.size() >= MAX_ORBITING) {
-            state.orbiting.pollFirst();
-        }
-        state.orbiting.addLast(star);
-    }
-
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         PLAYER_STATES.remove(event.getEntity().getUUID());
     }
@@ -207,17 +180,43 @@ public final class WhereStarsReturnHandler {
         PLAYER_STATES.clear();
     }
 
+    @Nullable
+    private static ServerPlayer findAbsorber(ServerLevel level, LivingEntity victim, DamageSource source) {
+        if (source.getEntity() instanceof ServerPlayer killer && killer.serverLevel() == level && hasCharm(killer)) {
+            return killer;
+        }
+        ServerPlayer nearest = null;
+        double radius = ModConfigAA.whereStarsReturnAbsorbRadius();
+        double bestDist = radius * radius;
+        for (ServerPlayer candidate : level.players()) {
+            double dist = candidate.distanceToSqr(victim);
+            if (dist <= bestDist && hasCharm(candidate)) {
+                bestDist = dist;
+                nearest = candidate;
+            }
+        }
+        return nearest;
+    }
+
+    private static void enqueueOrbiting(PlayerReturnState state, OrbitingStar star) {
+        while (state.orbiting.size() >= MAX_ORBITING) {
+            state.orbiting.pollFirst();
+        }
+        state.orbiting.addLast(star);
+    }
+
     public record Claim(ServerPlayer absorber, int flightTicks, boolean absorbMainStar) {}
 
     private record PendingStar(long arriveAt, double glimmer, double stars) {}
 
     private record OrbitingStar(long expiresAt, double glimmer, double stars) {}
 
-    private static final class PlayerReturnState {
+    private static class PlayerReturnState {
+
         private final List<PendingStar> pending = new ArrayList<>();
         private final Deque<OrbitingStar> orbiting = new ArrayDeque<>();
-        private long lastGlimmerChime = Long.MIN_VALUE;
-        private long lastStarChime = Long.MIN_VALUE;
+        private long lastGlimmerChime = CooldownTracker.UNSET;
+        private long lastStarChime = CooldownTracker.UNSET;
         private int chimeStep;
     }
 }

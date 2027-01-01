@@ -27,30 +27,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Single evolving star item spanning four awakening stages via {@link DataComponentsAA#GUIDING_STAR_STAGE}:
- * <ul>
- *   <li>0 — 黯淡 (Dim), named 「黯淡之星」: carry in inventory while stabilizing any Artifact.</li>
- *   <li>1 — 微光 (Glimmer), named 「黯淡之星」: drop near a Lumen Network to draw all 14 Lumens (500 mB each).</li>
- *   <li>2 — 清辉 (Lustre), named 「黯淡之星」: drop beneath simultaneous Focus Crystal beams of all 5 Bright Constellations.</li>
- *   <li>3 — 明耀 (Radiant, default), named 「引导之星」: opens the midnight Astral Stairway ritual (never consumed).</li>
- * </ul>
- */
-public final class GuidingStarItem extends Item {
+public class GuidingStarItem extends Item {
+
     public static final ResourceLocation STAGE_PROPERTY = AstralAddon.key("star_stage");
     public static final int STAGE_DIM = 0;
     public static final int STAGE_GLIMMER = 1;
     public static final int STAGE_LUSTRE = 2;
     public static final int STAGE_RADIANT = 3;
 
-    /** All 14 Astral Sorcery 2.0.3 Lumens (5 elementary + 8 advanced + prismatic). */
     public static final List<LumenAS.DeferredLumen<?>> REQUIRED_LUMENS = List.of(
             LumenAS.AEVITAS,
             LumenAS.ARMARA,
@@ -69,23 +60,14 @@ public final class GuidingStarItem extends Item {
     );
 
     private static final int[] STAGE_COLORS = {
-            0x8A95A8, // 黯淡
-            0x8BB8EB, // 微光
-            0xB2E2FF, // 清辉
-            0xF7E19C  // 明耀
+            0x8A95A8,
+            0x8BB8EB,
+            0xB2E2FF,
+            0xF7E19C
     };
 
     public GuidingStarItem(Properties properties) {
         super(properties);
-    }
-
-    public static int getStage(ItemStack stack) {
-        Integer value = stack.get(DataComponentsAA.GUIDING_STAR_STAGE);
-        return value == null ? STAGE_RADIANT : Mth.clamp(value, STAGE_DIM, STAGE_RADIANT);
-    }
-
-    public static boolean isAwakened(ItemStack stack) {
-        return getStage(stack) >= STAGE_RADIANT;
     }
 
     public static ItemStack createStageStack(int stage) {
@@ -104,6 +86,15 @@ public final class GuidingStarItem extends Item {
             stack.remove(DataComponentsAA.GUIDING_STAR_LUMENS);
         }
         return stack;
+    }
+
+    public static int getStage(ItemStack stack) {
+        Integer value = stack.get(DataComponentsAA.GUIDING_STAR_STAGE);
+        return value == null ? STAGE_RADIANT : Mth.clamp(value, STAGE_DIM, STAGE_RADIANT);
+    }
+
+    public static boolean isAwakened(ItemStack stack) {
+        return getStage(stack) >= STAGE_RADIANT;
     }
 
     public static Map<ResourceLocation, Integer> getAbsorbedLumens(ItemStack stack) {
@@ -135,18 +126,17 @@ public final class GuidingStarItem extends Item {
         return completed;
     }
 
-    /** Called by ArtifactStabilizeMixin when any Artifact becomes STABLE in the world. */
     public static void onArtifactStabilized(ServerLevel level, ItemEntityArtifact artifact) {
         ServerPlayer target = null;
         if (artifact.getOwner() instanceof ServerPlayer owner && hasDimStageStar(owner)) {
             target = owner;
         }
         if (target == null) {
-            double bestDistSq = 32.0 * 32.0;
+            double bestDistSq = 32.0D * 32.0D;
             for (ServerPlayer candidate : level.players()) {
-                double dSq = candidate.distanceToSqr(artifact);
-                if (dSq <= bestDistSq && hasDimStageStar(candidate)) {
-                    bestDistSq = dSq;
+                double distSq = candidate.distanceToSqr(artifact);
+                if (distSq <= bestDistSq && hasDimStageStar(candidate)) {
+                    bestDistSq = distSq;
                     target = candidate;
                 }
             }
@@ -155,26 +145,15 @@ public final class GuidingStarItem extends Item {
         awakenDimmedStarInInventory(level, target);
     }
 
-    /** Upgrades one Stage-0 Dimmed Star in the player's inventory to Stage-1 (微光) with particles & chimes. */
     public static boolean awakenDimmedStarInInventory(ServerLevel level, ServerPlayer target) {
         for (int i = 0; i < target.getInventory().getContainerSize(); i++) {
             ItemStack slot = target.getInventory().getItem(i);
             if (slot.is(ItemsAA.GUIDING_STAR) && getStage(slot) == STAGE_DIM) {
                 target.getInventory().setItem(i, withStage(slot, STAGE_GLIMMER));
                 SoundsAA.playPersonal(target, SoundsAA.DIMMED_STAR_AWAKEN, SoundSource.PLAYERS, 0.85F, 1.0F);
-                PacketDistributor.sendToPlayersNear(level, target, target.getX(), target.getY(), target.getZ(), 48.0,
+                PacketDistributor.sendToPlayersNear(level, target, target.getX(), target.getY(), target.getZ(), 48.0D,
                         DimmedStarEffectPacket.artifactAwaken(target.position()));
                 PacketDistributor.sendToPlayer(target, DimmedStarEffectPacket.artifactAwaken(target.position()));
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean hasDimStageStar(ServerPlayer player) {
-        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-            ItemStack slot = player.getInventory().getItem(i);
-            if (slot.is(ItemsAA.GUIDING_STAR) && getStage(slot) == STAGE_DIM) {
                 return true;
             }
         }
@@ -248,5 +227,15 @@ public final class GuidingStarItem extends Item {
         int stage = getStage(stack);
         lines.add(Component.translatable("item.astraladdon.guiding_star.stage." + stage)
                 .withColor(STAGE_COLORS[stage]));
+    }
+
+    private static boolean hasDimStageStar(ServerPlayer player) {
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack slot = player.getInventory().getItem(i);
+            if (slot.is(ItemsAA.GUIDING_STAR) && getStage(slot) == STAGE_DIM) {
+                return true;
+            }
+        }
+        return false;
     }
 }

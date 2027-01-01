@@ -9,8 +9,10 @@ import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.libra.LibraDebt;
 import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.LibraEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
+import com.fly.astraladdon.mixin.AccessorLivingEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -18,17 +20,20 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -42,8 +47,8 @@ import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -54,26 +59,27 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-public final class LibraCombat {
+public class LibraCombat {
+
     public static final int SINGLE_COOLDOWN_TICKS = 10;
     public static final double SINGLE_MAX_ANGLE_RAD = Math.toRadians(12.0);
     public static final int SINGLE_IMPACT_DELAY = 10;
 
     public static final int GRAND_CHARGE_TICKS = 20;
     public static final int GRAND_COOLDOWN_TICKS = 20;
+    public static final int AFTERLIFE_IMPACT_DELAY = 8;
+
     private static final int GRAND_BASE_DELAY = 6;
     private static final int GRAND_STAGGER_TICKS = 3;
-
-    public static final int AFTERLIFE_IMPACT_DELAY = 8;
     private static final int AFTERLIFE_STAGGER_TICKS = 6;
     private static final int AFTERLIFE_SCAN_INTERVAL = 4;
 
     private static final double DEBT_EPSILON = 1.0E-5;
+    private static final int PHASE_RECORD_COOLDOWN_TICKS = 10;
     private static final ResourceLocation FATE_MAX_HEALTH_PENALTY = AstralAddon.key("libra_fate_max_health");
 
     private static final Map<ServerLevel, List<PendingJudgment>> PENDING = new HashMap<>();
-
-    private LibraCombat() {}
+    private static final CooldownTracker PHASE_RECORD_COOLDOWNS = new CooldownTracker();
 
     public static double singleGlimmerCost() {
         return ModConfigAA.libraSingleGlimmerCost();
@@ -99,22 +105,13 @@ public final class LibraCombat {
         if (player.getMainHandItem().is(ItemsAA.LIBRA) || player.getOffhandItem().is(ItemsAA.LIBRA)) {
             return true;
         }
-        var inv = player.getInventory();
+        Inventory inv = player.getInventory();
         for (int i = 0; i < inv.items.size(); i++) {
             if (inv.items.get(i).is(ItemsAA.LIBRA)) {
                 return true;
             }
         }
         return false;
-    }
-
-    public static final class CastState {
-        private long nextSingleTick = Long.MIN_VALUE;
-        private long nextGrandTick = Long.MIN_VALUE;
-        private long nextAfterlifeTick = Long.MIN_VALUE;
-        private int grandTicks;
-        private boolean grandActive;
-        private boolean grandCompleted;
     }
 
     @Nullable
@@ -154,6 +151,25 @@ public final class LibraCombat {
                 0.38F, Mth.clamp(0.88F + (float) ratio * 0.28F, 0.85F, 1.35F));
         LibraEffect.weigh(player.getId(), attacker.getId(), attacker.getBoundingBox().getCenter(), (float) ratio)
                 .sendEffect(player);
+    }
+
+    public static void recordPhaseImmuneDamage(ServerPlayer player, DamageSource source, float rawDamage) {
+        if (!player.isAlive() || player.isSpectator() || rawDamage <= 0F || !Float.isFinite(rawDamage)) return;
+        if (!hasLibraInInventory(player) || !canUse(player)) return;
+        LivingEntity attacker = resolveAttacker(source);
+        if (attacker == null || attacker == player || !attacker.isAlive()) return;
+        if (!source.is(DamageTypeTags.BYPASSES_COOLDOWN)) {
+            if (player.invulnerableTime > 10 && rawDamage <= ((AccessorLivingEntity) player).astraladdon$getLastHurt()) {
+                return;
+            }
+            UUID pairKey = new UUID(
+                    player.getUUID().getMostSignificantBits() ^ attacker.getUUID().getMostSignificantBits(),
+                    player.getUUID().getLeastSignificantBits() ^ attacker.getUUID().getLeastSignificantBits());
+            if (!PHASE_RECORD_COOLDOWNS.tryAcquire(pairKey, player.serverLevel().getGameTime(), PHASE_RECORD_COOLDOWN_TICKS)) {
+                return;
+            }
+        }
+        recordRawDamage(player, source, rawDamage);
     }
 
     public static void castSingle(ServerPlayer player, int targetId) {
@@ -277,7 +293,7 @@ public final class LibraCombat {
             long now = level.getGameTime();
             cast.nextGrandTick = now + GRAND_COOLDOWN_TICKS;
             LibraDebt state = player.getData(AttachmentsAA.LIBRA_DEBT);
-            debtors.sort(Comparator.comparingDouble(e -> e.distanceToSqr(player)));
+            debtors.sort(Comparator.comparingDouble(entity -> entity.distanceToSqr(player)));
 
             List<Integer> verdictIds = new ArrayList<>(debtors.size());
             int index = 0;
@@ -349,6 +365,126 @@ public final class LibraCombat {
         scanAfterlifeTargets(level, player, state);
     }
 
+    public static void onLevelTick(LevelTickEvent.Post event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        List<PendingJudgment> queue = PENDING.get(level);
+        if (queue == null || queue.isEmpty()) return;
+
+        long now = level.getGameTime();
+        List<PendingJudgment> ready = null;
+        Iterator<PendingJudgment> it = queue.iterator();
+        while (it.hasNext()) {
+            PendingJudgment job = it.next();
+            if (now < job.executeAt) continue;
+            it.remove();
+            if (ready == null) {
+                ready = new ArrayList<>();
+            }
+            ready.add(job);
+        }
+        if (queue.isEmpty()) {
+            PENDING.remove(level);
+        }
+        if (ready != null) {
+            for (PendingJudgment job : ready) {
+                executeJudgment(level, job);
+            }
+        }
+    }
+
+    public static void onLivingDeath(LivingDeathEvent event) {
+        LivingEntity dead = event.getEntity();
+        if (!(dead.level() instanceof ServerLevel level)) return;
+        UUID deadId = dead.getUUID();
+        // Unjudged individual debts dissipate when the debtor dies by other means.
+        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+            LibraDebt state = player.getData(AttachmentsAA.LIBRA_DEBT);
+            if (state.entityDebt(deadId) > DEBT_EPSILON) {
+                player.setData(AttachmentsAA.LIBRA_DEBT, state.removeEntityDebt(deadId));
+            }
+        }
+    }
+
+    @Nullable
+    public static LivingEntity findCursorTarget(Player player, boolean preferDebtors) {
+        Level level = player.level();
+        double range = castRange();
+        Vec3 eye = player.getEyePosition(1F);
+        Vec3 look = player.getViewVector(1F).normalize();
+        Vec3 rayEnd = eye.add(look.scale(range));
+        double pad = range * Math.sin(SINGLE_MAX_ANGLE_RAD) + 4.0;
+        AABB searchBounds = new AABB(eye, rayEnd).inflate(pad);
+        LibraDebt debtState = player.getExistingDataOrNull(AttachmentsAA.LIBRA_DEBT);
+
+        LivingEntity bestDebtor = null;
+        double bestDebtorScore = Double.MAX_VALUE;
+        LivingEntity bestAny = null;
+        double bestAnyScore = Double.MAX_VALUE;
+
+        Set<UUID> seen = new HashSet<>();
+        for (Entity raw : level.getEntities(player, searchBounds, entity -> true)) {
+            LivingEntity candidate = unwrapLiving(raw);
+            if (candidate == null || !seen.add(candidate.getUUID()) || !RainySeasonCombat.canHit(player, candidate)) {
+                continue;
+            }
+            double score = cursorScore(level, player, eye, look, rayEnd, range, candidate);
+            if (score >= Double.MAX_VALUE) continue;
+
+            if (score < bestAnyScore) {
+                bestAnyScore = score;
+                bestAny = candidate;
+            }
+            if (preferDebtors && debtState != null && debtState.entityDebt(candidate.getUUID()) > DEBT_EPSILON
+                    && score < bestDebtorScore) {
+                bestDebtorScore = score;
+                bestDebtor = candidate;
+            }
+        }
+        return bestDebtor != null ? bestDebtor : bestAny;
+    }
+
+    public static boolean isValidSingleTarget(Player player, LivingEntity target) {
+        if (!RainySeasonCombat.canHit(player, target)) return false;
+        double range = castRange();
+        Vec3 eye = player.getEyePosition(1F);
+        Vec3 look = player.getViewVector(1F).normalize();
+        Vec3 rayEnd = eye.add(look.scale(range));
+        return cursorScore(player.level(), player, eye, look, rayEnd, range, target) < Double.MAX_VALUE;
+    }
+
+    public static void clearPlayerState(ServerPlayer player) {
+        endGrandChannel(player);
+    }
+
+    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            clearPlayerState(player);
+        }
+    }
+
+    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            clearPlayerState(player);
+        }
+    }
+
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            clearPlayerState(player);
+        }
+    }
+
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            PENDING.remove(level);
+        }
+    }
+
+    public static void onServerStopping(ServerStoppingEvent event) {
+        PENDING.clear();
+        PHASE_RECORD_COOLDOWNS.clear();
+    }
+
     private static void scanAfterlifeTargets(ServerLevel level, ServerPlayer player, LibraDebt state) {
         double closeRadius = afterlifeRange();
         double closeSqr = closeRadius * closeRadius;
@@ -380,10 +516,10 @@ public final class LibraCombat {
     }
 
     private static boolean hasAggroOn(LivingEntity entity, ServerPlayer player) {
-        if (entity instanceof Mob mob) {
-            if (mob.getTarget() == player) return true;
+        if (entity instanceof Mob mob && mob.getTarget() == player) {
+            return true;
         }
-        var brain = entity.getBrain();
+        Brain<?> brain = entity.getBrain();
         if (brain.hasMemoryValue(MemoryModuleType.ATTACK_TARGET)) {
             return brain.getMemory(MemoryModuleType.ATTACK_TARGET).map(target -> target == player).orElse(false);
         }
@@ -419,31 +555,6 @@ public final class LibraCombat {
                 .sendToNearby(level, target.blockPosition());
     }
 
-    public static void onLevelTick(LevelTickEvent.Post event) {
-        if (!(event.getLevel() instanceof ServerLevel level)) return;
-        List<PendingJudgment> queue = PENDING.get(level);
-        if (queue == null || queue.isEmpty()) return;
-
-        long now = level.getGameTime();
-        List<PendingJudgment> ready = null;
-        Iterator<PendingJudgment> it = queue.iterator();
-        while (it.hasNext()) {
-            PendingJudgment job = it.next();
-            if (now < job.executeAt) continue;
-            it.remove();
-            if (ready == null) ready = new ArrayList<>();
-            ready.add(job);
-        }
-        if (queue.isEmpty()) {
-            PENDING.remove(level);
-        }
-        if (ready != null) {
-            for (PendingJudgment job : ready) {
-                executeJudgment(level, job);
-            }
-        }
-    }
-
     private static void executeJudgment(ServerLevel level, PendingJudgment job) {
         ServerPlayer owner = level.getServer().getPlayerList().getPlayer(job.ownerId);
         Entity rawTarget = level.getEntity(job.targetId);
@@ -452,7 +563,7 @@ public final class LibraCombat {
         if (target == null || !target.isAlive()) {
             if (owner != null) {
                 if (job.isAfterlife) {
-                    // Refund unpaid afterlife karma if the target vanished before the blade of fate fell.
+                    // Refund unpaid afterlife karma if the target vanished before impact.
                     LibraDebt state = owner.getData(AttachmentsAA.LIBRA_DEBT);
                     owner.setData(AttachmentsAA.LIBRA_DEBT, state.addSpeciesDebt(job.species, job.payRatio));
                 } else if (job.overflow > DEBT_EPSILON) {
@@ -495,7 +606,7 @@ public final class LibraCombat {
         if (target instanceof Player victim) {
             if (victim.isCreative() || victim.isSpectator() || victim.isInvulnerableTo(fateSource)) return;
             if (owner != null && !owner.canHarmPlayer(victim)) return;
-            // Strictly NEVER reduce another player's max health; settle unmitigable current health damage only.
+            // Players never lose max health; apply unmitigable current health damage only.
             float amount = (float) Math.max(0.01D, victim.getMaxHealth() * payRatio);
             float healthBefore = victim.getHealth();
             AstralBladeCombat.hurtIndependently(victim, fateSource, amount);
@@ -511,7 +622,7 @@ public final class LibraCombat {
             return;
         }
 
-        // Non-player entities: directly sever max health permanently AND deduct equal fate damage.
+        // Non-player entities lose max health permanently alongside equal fate damage.
         AttributeInstance maxAttr = target.getAttribute(Attributes.MAX_HEALTH);
         double prevPenalty = Mth.clamp(target.getData(AttachmentsAA.LIBRA_FATE_LOSS), 0.0, 1.0);
         if (maxAttr != null && maxAttr.hasModifier(FATE_MAX_HEALTH_PENALTY)) {
@@ -568,19 +679,6 @@ public final class LibraCombat {
         AstralBladeCombat.hurtIndependently(target, source, amount);
     }
 
-    public static void onLivingDeath(LivingDeathEvent event) {
-        LivingEntity dead = event.getEntity();
-        if (!(dead.level() instanceof ServerLevel level)) return;
-        UUID deadId = dead.getUUID();
-        // Option A: unjudged individual debts dissipate when the debtor dies by other means.
-        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
-            LibraDebt state = player.getData(AttachmentsAA.LIBRA_DEBT);
-            if (state.entityDebt(deadId) > DEBT_EPSILON) {
-                player.setData(AttachmentsAA.LIBRA_DEBT, state.removeEntityDebt(deadId));
-            }
-        }
-    }
-
     private static List<LivingEntity> findNearbyDebtors(ServerLevel level, ServerPlayer player, double radius) {
         LibraDebt state = player.getData(AttachmentsAA.LIBRA_DEBT);
         if (!state.hasEntityDebts()) return List.of();
@@ -602,57 +700,10 @@ public final class LibraCombat {
     private static List<Integer> debtorIds(List<LivingEntity> debtors) {
         if (debtors.isEmpty()) return List.of();
         List<Integer> ids = new ArrayList<>(debtors.size());
-        for (LivingEntity e : debtors) {
-            ids.add(e.getId());
+        for (LivingEntity entity : debtors) {
+            ids.add(entity.getId());
         }
         return ids;
-    }
-
-    @Nullable
-    public static LivingEntity findCursorTarget(Player player, boolean preferDebtors) {
-        Level level = player.level();
-        double range = castRange();
-        Vec3 eye = player.getEyePosition(1F);
-        Vec3 look = player.getViewVector(1F).normalize();
-        Vec3 rayEnd = eye.add(look.scale(range));
-        double pad = range * Math.sin(SINGLE_MAX_ANGLE_RAD) + 4.0;
-        AABB searchBounds = new AABB(eye, rayEnd).inflate(pad);
-        LibraDebt debtState = player.getExistingDataOrNull(AttachmentsAA.LIBRA_DEBT);
-
-        LivingEntity bestDebtor = null;
-        double bestDebtorScore = Double.MAX_VALUE;
-        LivingEntity bestAny = null;
-        double bestAnyScore = Double.MAX_VALUE;
-
-        Set<UUID> seen = new HashSet<>();
-        for (Entity raw : level.getEntities(player, searchBounds, e -> true)) {
-            LivingEntity candidate = unwrapLiving(raw);
-            if (candidate == null || !seen.add(candidate.getUUID()) || !RainySeasonCombat.canHit(player, candidate)) {
-                continue;
-            }
-            double score = cursorScore(level, player, eye, look, rayEnd, range, candidate);
-            if (score >= Double.MAX_VALUE) continue;
-
-            if (score < bestAnyScore) {
-                bestAnyScore = score;
-                bestAny = candidate;
-            }
-            if (preferDebtors && debtState != null && debtState.entityDebt(candidate.getUUID()) > DEBT_EPSILON
-                    && score < bestDebtorScore) {
-                bestDebtorScore = score;
-                bestDebtor = candidate;
-            }
-        }
-        return bestDebtor != null ? bestDebtor : bestAny;
-    }
-
-    public static boolean isValidSingleTarget(Player player, LivingEntity target) {
-        if (!RainySeasonCombat.canHit(player, target)) return false;
-        double range = castRange();
-        Vec3 eye = player.getEyePosition(1F);
-        Vec3 look = player.getViewVector(1F).normalize();
-        Vec3 rayEnd = eye.add(look.scale(range));
-        return cursorScore(player.level(), player, eye, look, rayEnd, range, target) < Double.MAX_VALUE;
     }
 
     private static double cursorScore(Level level, Player player, Vec3 eye, Vec3 look, Vec3 rayEnd,
@@ -662,7 +713,7 @@ public final class LibraCombat {
         double dist = offset.length();
         if (dist > maxRange || dist < 1.0E-4) return Double.MAX_VALUE;
 
-        var box = candidate.getBoundingBox().inflate(0.35);
+        AABB box = candidate.getBoundingBox().inflate(0.35);
         boolean directClip = box.contains(eye) || box.clip(eye, rayEnd).isPresent();
         double effectiveAngle = 0.0;
         if (!directClip) {
@@ -695,30 +746,14 @@ public final class LibraCombat {
         return false;
     }
 
-    public static void clearPlayerState(ServerPlayer player) {
-        endGrandChannel(player);
-    }
+    public static class CastState {
 
-    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) clearPlayerState(player);
-    }
-
-    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) clearPlayerState(player);
-    }
-
-    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) clearPlayerState(player);
-    }
-
-    public static void onLevelUnload(LevelEvent.Unload event) {
-        if (event.getLevel() instanceof ServerLevel level) {
-            PENDING.remove(level);
-        }
-    }
-
-    public static void onServerStopping(ServerStoppingEvent event) {
-        PENDING.clear();
+        private long nextSingleTick = Long.MIN_VALUE;
+        private long nextGrandTick = Long.MIN_VALUE;
+        private long nextAfterlifeTick = Long.MIN_VALUE;
+        private int grandTicks;
+        private boolean grandActive;
+        private boolean grandCompleted;
     }
 
     private record PendingJudgment(

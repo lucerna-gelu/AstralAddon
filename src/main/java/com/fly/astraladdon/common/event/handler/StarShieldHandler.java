@@ -15,18 +15,19 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
-public final class StarShieldHandler {
-    private StarShieldHandler() {}
+public class StarShieldHandler {
 
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !player.isAlive()) return;
         float missing = player.getMaxHealth() - StarShield.amount(player);
-        if (missing < 0) {
+        if (missing < 0F) {
             StarShield.clampToMaxHealth(player);
             return;
         }
-        if (missing == 0 || player.isSpectator() || player.tickCount % 20 != 0
-                || !hasActiveMantle(player)) return;
+        if (missing == 0F || player.isSpectator() || player.tickCount % 20 != 0
+                || !hasActiveMantle(player)) {
+            return;
+        }
 
         float perSec = ModConfigAA.celestialMantleShieldChargePerSecond();
         if (perSec <= 0F) return;
@@ -48,24 +49,30 @@ public final class StarShieldHandler {
     public static void onDamage(LivingDamageEvent.Pre event) {
         if (!(event.getEntity() instanceof ServerPlayer player)
                 || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)
-                || event.getSource().is(DamageTypesAA.LIBRA_FATE)) return;
+                || event.getSource().is(DamageTypesAA.LIBRA_FATE)) {
+            return;
+        }
 
-        // NeoForge applies vanilla absorption after this event. Leave that part of the damage intact.
+        // NeoForge applies vanilla absorption after this event; leave that portion intact.
         float damage = event.getNewDamage();
         float remaining = damage - player.getAbsorptionAmount();
-        if (remaining <= 0) return;
+        if (remaining <= 0F) return;
 
         boolean mantle = hasActiveMantle(player);
-        if (mantle) StarShield.clampToMaxHealth(player);
+        if (mantle) {
+            StarShield.clampToMaxHealth(player);
+        }
         Vec3 center = player.getBoundingBox().getCenter();
         Vec3 source = event.getSource().getSourcePosition();
         Vec3 direction = source == null ? player.getLookAngle() : source.subtract(center).normalize();
-        if (direction.lengthSqr() < 1E-6) direction = player.getLookAngle();
+        if (direction.lengthSqr() < 1.0E-6) {
+            direction = player.getLookAngle();
+        }
 
         float shielded = StarShield.absorb(player, remaining, direction);
         remaining -= shielded;
-        float guarded = 0;
-        if (remaining > 0 && mantle) {
+        float guarded = 0F;
+        if (remaining > 0F && mantle) {
             float maxGuard = remaining * ModConfigAA.celestialMantleDamageReductionRatio();
             if (maxGuard > 0F) {
                 double costPerPoint = ModConfigAA.celestialMantleDamageGuardGlimmerPerPoint();
@@ -77,7 +84,7 @@ public final class StarShieldHandler {
                     guarded = (float) Math.min(maxGuard, spent / costPerPoint);
                 }
             }
-            if (guarded > 0) {
+            if (guarded > 0F) {
                 new CelestialMantleGuard(player.getId(), direction, player.getHealth() - remaining, guarded)
                         .sendToNearby(player.serverLevel(), player.blockPosition());
                 SoundsAA.play(player.serverLevel(), player.getX(), player.getY() + 0.9, player.getZ(),
@@ -85,7 +92,9 @@ public final class StarShieldHandler {
                         0.78F, 0.95F + player.getRandom().nextFloat() * 0.12F);
             }
         }
-        if (shielded > 0 || guarded > 0) event.setNewDamage(Math.max(0, damage - shielded - guarded));
+        if (shielded > 0F || guarded > 0F) {
+            event.setNewDamage(Math.max(0F, damage - shielded - guarded));
+        }
     }
 
     private static boolean hasActiveMantle(ServerPlayer player) {

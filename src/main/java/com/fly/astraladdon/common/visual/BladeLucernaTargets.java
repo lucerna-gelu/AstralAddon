@@ -5,6 +5,7 @@ import com.fly.astraladdon.client.effect.BladeHighlightEffects;
 import hellfirepvp.astralsorcery.common.network.play.PktPlayVisualEffect;
 import hellfirepvp.astralsorcery.common.visual.VisualEffectTypes;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -19,11 +20,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 public record BladeLucernaTargets(List<Integer> targets) implements VisualEffectTypes.Effect {
+
     public static final StreamCodec<RegistryFriendlyByteBuf, BladeLucernaTargets> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.collection(ArrayList::new, ByteBufCodecs.VAR_INT, 4096), BladeLucernaTargets::targets,
             BladeLucernaTargets::new);
     public static final VisualEffectTypes.EffectType<BladeLucernaTargets> TYPE =
             new VisualEffectTypes.EffectType<>(AstralAddon.key("blade_lucerna_targets"), STREAM_CODEC);
+
     private static final ResourceLocation CHANNEL =
             PktPlayVisualEffect.playEffect(new BladeLucernaTargets(List.of())).type().id();
 
@@ -35,9 +38,9 @@ public record BladeLucernaTargets(List<Integer> targets) implements VisualEffect
     @Override
     @OnlyIn(Dist.CLIENT)
     public void playEffect(RandomSource random) {
-        var level = Minecraft.getInstance().level;
+        ClientLevel level = Minecraft.getInstance().level;
         if (level != null) {
-            BladeHighlightEffects.setLucernaTargets(level, targets);
+            BladeHighlightEffects.setLucernaTargets(level, this.targets);
         }
     }
 

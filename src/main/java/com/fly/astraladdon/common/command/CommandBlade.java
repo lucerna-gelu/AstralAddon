@@ -1,6 +1,7 @@
 package com.fly.astraladdon.common.command;
 
 import com.fly.astraladdon.common.attunement.BladeAttunement;
+import com.fly.astraladdon.common.attunement.BladeSocket;
 import com.fly.astraladdon.common.entity.AstralBladeBindings;
 import com.fly.astraladdon.common.entity.AstralBladeEntity;
 import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
@@ -10,6 +11,7 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import hellfirepvp.astralsorcery.AstralSorcery;
+import hellfirepvp.astralsorcery.common.component.CrystalAttributesComponent;
 import hellfirepvp.astralsorcery.common.crystal.CrystalProperty;
 import hellfirepvp.astralsorcery.common.lib.CrystalPropertiesAS;
 import net.minecraft.commands.CommandSourceStack;
@@ -20,16 +22,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.UUID;
 
-final class CommandBlade {
-
-    private CommandBlade() {}
+class CommandBlade {
 
     static void register(LiteralArgumentBuilder<CommandSourceStack> blade) {
         blade.then(Commands.literal("summon").executes(CommandBlade::summonBlade))
@@ -60,13 +61,13 @@ final class CommandBlade {
                         .then(Commands.literal("clear").executes(ctx -> updateCrystal(ctx.getSource(), null, 0))));
     }
 
-    // Test values may exceed a crafted sword's tiers. Specific focus grows exponentially with each level.
+    // Test values may exceed crafted tiers; constellation focus scales exponentially per level.
     private static RequiredArgumentBuilder<CommandSourceStack, Integer> tier(int max) {
         return Commands.argument("level", IntegerArgumentType.integer(0, max));
     }
 
     private static int setConstellationFocus(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var star = readConstellation(context);
+        BladeAttunement star = readConstellation(context);
         if (star == null) return 0;
         return setCrystal(context, CrystalPropertiesAS.getProperty(star.constellation()).orElseThrow().get());
     }
@@ -78,11 +79,11 @@ final class CommandBlade {
 
     private static int updateCrystal(CommandSourceStack source, @Nullable CrystalProperty property, int level)
             throws CommandSyntaxException {
-        var player = source.getPlayerOrException();
-        var bindings = AstralBladeBindings.get(source.getServer());
-        var id = bindings.getBlade(player.getUUID());
+        ServerPlayer player = source.getPlayerOrException();
+        AstralBladeBindings bindings = AstralBladeBindings.get(source.getServer());
+        UUID id = bindings.getBlade(player.getUUID());
         if (id == null) return failure(source, "no_blade");
-        var before = bindings.getAttributes(player.getUUID(), id);
+        CrystalAttributesComponent before = bindings.getAttributes(player.getUUID(), id);
         if (!bindings.changeCrystal(player, property, level)) return failure(source, "unavailable");
         if (property == null) {
             source.sendSuccess(() -> Component.translatable("command.astraladdon.blade_crystal.cleared"), false);
@@ -94,16 +95,18 @@ final class CommandBlade {
     }
 
     private static int listCrystal(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var bindings = AstralBladeBindings.get(source.getServer());
-        var id = bindings.getBlade(player.getUUID());
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        AstralBladeBindings bindings = AstralBladeBindings.get(source.getServer());
+        UUID id = bindings.getBlade(player.getUUID());
         if (id == null) return failure(source, "no_blade");
-        var attributes = bindings.getAttributes(player.getUUID(), id);
+        CrystalAttributesComponent attributes = bindings.getAttributes(player.getUUID(), id);
         List<Component> lines = new ArrayList<>();
-        for (var property : BladeAttunement.crystalProperties()) {
+        for (CrystalProperty property : BladeAttunement.crystalProperties()) {
             int value = attributes.getAttributeTier(property);
-            if (value > 0) lines.add(property.getName(value, player.tickCount).append(" " + value));
+            if (value > 0) {
+                lines.add(property.getName(value, player.tickCount).append(" " + value));
+            }
         }
         source.sendSuccess(() -> lines.isEmpty() ? Component.translatable("command.astraladdon.blade_crystal.empty")
                 : Component.translatable("command.astraladdon.blade_crystal.current",
@@ -122,9 +125,9 @@ final class CommandBlade {
     }
 
     private static int dismissBlade(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var id = AstralBladeBindings.get(source.getServer()).getBlade(player.getUUID());
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        UUID id = AstralBladeBindings.get(source.getServer()).getBlade(player.getUUID());
         if (id == null) return failure(source, "no_blade");
         if (!(player.serverLevel().getEntity(id) instanceof AstralBladeEntity blade)
                 || !AstralBladeHandler.stowBlade(player, blade)) {
@@ -135,7 +138,7 @@ final class CommandBlade {
     }
 
     private static int unbindBlade(CommandSourceStack source, boolean confirmed) throws CommandSyntaxException {
-        var player = source.getPlayerOrException();
+        ServerPlayer player = source.getPlayerOrException();
         if (!confirmed) {
             if (AstralBladeBindings.get(source.getServer()).getBlade(player.getUUID()) == null) {
                 return failure(source, "no_blade");
@@ -173,12 +176,12 @@ final class CommandBlade {
     }
 
     private static int openSlots(CommandContext<CommandSourceStack> context, int count) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var star = readConstellation(context);
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        BladeAttunement star = readConstellation(context);
         if (star == null) return 0;
-        var bindings = AstralBladeBindings.get(source.getServer());
-        var id = bindings.getBlade(player.getUUID());
+        AstralBladeBindings bindings = AstralBladeBindings.get(source.getServer());
+        UUID id = bindings.getBlade(player.getUUID());
         if (id == null) return failure(source, "no_blade");
         if (!(player.serverLevel().getEntity(id) instanceof AstralBladeEntity blade)
                 || blade.isAttuning() || !bindings.grantEmptySlots(player, star, count)) {
@@ -191,9 +194,9 @@ final class CommandBlade {
 
     private static int update(CommandSourceStack source, @Nullable BladeAttunement star, boolean replace)
             throws CommandSyntaxException {
-        var player = source.getPlayerOrException();
-        var bindings = AstralBladeBindings.get(source.getServer());
-        var id = bindings.getBlade(player.getUUID());
+        ServerPlayer player = source.getPlayerOrException();
+        AstralBladeBindings bindings = AstralBladeBindings.get(source.getServer());
+        UUID id = bindings.getBlade(player.getUUID());
         if (id == null) return failure(source, "no_blade");
         if (!(player.serverLevel().getEntity(id) instanceof AstralBladeEntity blade)
                 || blade.isAttuning() || !bindings.changeAttunements(player, star, replace)) {
@@ -203,17 +206,17 @@ final class CommandBlade {
     }
 
     private static int listAttunements(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        var source = context.getSource();
-        var player = source.getPlayerOrException();
-        var bindings = AstralBladeBindings.get(source.getServer());
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        AstralBladeBindings bindings = AstralBladeBindings.get(source.getServer());
         return bindings.getBlade(player.getUUID()) == null ? failure(source, "no_blade")
                 : displayAttunements(source, bindings, player);
     }
 
     private static int displayAttunements(CommandSourceStack source, AstralBladeBindings bindings, ServerPlayer player) {
-        var filled = new EnumMap<BladeAttunement, Integer>(BladeAttunement.class);
-        var empty = new EnumMap<BladeAttunement, Integer>(BladeAttunement.class);
-        for (var slot : bindings.availableSlots(player)) {
+        EnumMap<BladeAttunement, Integer> filled = new EnumMap<>(BladeAttunement.class);
+        EnumMap<BladeAttunement, Integer> empty = new EnumMap<>(BladeAttunement.class);
+        for (BladeSocket slot : bindings.availableSlots(player)) {
             (slot.filled() ? filled : empty).merge(slot.star(), 1, Integer::sum);
         }
         if (filled.isEmpty() && empty.isEmpty()) {

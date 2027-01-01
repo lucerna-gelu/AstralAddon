@@ -13,6 +13,7 @@ import net.neoforged.api.distmarker.OnlyIn;
 
 public record StarShieldImpact(int playerId, Vec3 direction, float before, float after)
         implements VisualEffectTypes.Effect {
+
     static final StreamCodec<RegistryFriendlyByteBuf, Vec3> DIRECTION = StreamCodec.composite(
             ByteBufCodecs.FLOAT, direction -> (float) direction.x,
             ByteBufCodecs.FLOAT, direction -> (float) direction.y,
@@ -27,8 +28,8 @@ public record StarShieldImpact(int playerId, Vec3 direction, float before, float
     public static final VisualEffectTypes.EffectType<StarShieldImpact> TYPE =
             new VisualEffectTypes.EffectType<>(AstralAddon.key("star_shield_impact"), STREAM_CODEC);
 
-    @OnlyIn(Dist.CLIENT)
     @Override
+    @OnlyIn(Dist.CLIENT)
     public void playEffect(RandomSource random) {
         StarShieldEffects.shatter(this, random);
     }

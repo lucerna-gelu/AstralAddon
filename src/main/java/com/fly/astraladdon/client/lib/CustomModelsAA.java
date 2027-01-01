@@ -4,7 +4,7 @@ import com.fly.astraladdon.AstralAddon;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.neoforged.neoforge.client.event.ModelEvent;
 
-public final class CustomModelsAA {
+public class CustomModelsAA {
 
     public static final ModelResourceLocation ASTRAL_BLADE =
             ModelResourceLocation.standalone(AstralAddon.key("item/astral_blade"));
@@ -16,8 +16,6 @@ public final class CustomModelsAA {
             ModelResourceLocation.standalone(AstralAddon.key("item/astral_blade_glow"));
     public static final ModelResourceLocation ASTRAL_BLADE_EDGE =
             ModelResourceLocation.standalone(AstralAddon.key("item/astral_blade_edge"));
-
-    private CustomModelsAA() {}
 
     public static void registerCustomModels(ModelEvent.RegisterAdditional event) {
         event.register(ASTRAL_BLADE);

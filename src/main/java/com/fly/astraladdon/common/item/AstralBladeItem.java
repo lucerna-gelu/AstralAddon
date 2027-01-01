@@ -1,7 +1,7 @@
 package com.fly.astraladdon.common.item;
 
-import com.fly.astraladdon.common.attunement.BladeSocket;
 import com.fly.astraladdon.common.attunement.BladeCombatStats;
+import com.fly.astraladdon.common.attunement.BladeSocket;
 import com.fly.astraladdon.common.entity.AstralBladeBindings;
 import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
 import com.fly.astraladdon.common.lib.ItemsAA;
@@ -15,6 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -31,64 +32,16 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public final class AstralBladeItem extends Item {
+public class AstralBladeItem extends Item {
 
     public AstralBladeItem(Properties properties) {
         super(properties);
-    }
-
-    public static boolean crowned(ItemStack stack) {
-        return stack.is(ItemsAA.ASTRAL_BLADE) && stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
-                .copyTag().contains("crown_mask");
-    }
-
-    public static void markCrowned(ItemStack stack, int mask) {
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
-            if (mask == 0) tag.remove("crown_mask");
-            else tag.putInt("crown_mask", mask);
-        });
-    }
-
-    @Override
-    public Component getName(ItemStack stack) {
-        return crowned(stack) ? Component.translatable("item.astraladdon.sovereign") : super.getName(stack);
-    }
-
-    @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        ItemStack stack = player.getItemInHand(hand);
-        if (level.isClientSide) return InteractionResultHolder.success(stack);
-        if (!(player instanceof ServerPlayer owner)
-                || !AstralBladeHandler.throwBlade(owner, stack, owner.getEyePosition().add(0, -0.3, 0))) {
-            return InteractionResultHolder.fail(stack);
-        }
-        // A stow token is single-use even in creative. Only consume it after the server accepts it.
-        stack.shrink(1);
-        return InteractionResultHolder.consume(stack);
-    }
-
-    // Also cover direct interactions initiated by other mods outside the normal client input path.
-    @Override
-    public boolean onLeftClickEntity(ItemStack stack, Player player, Entity target) {
-        use(player.level(), player, InteractionHand.MAIN_HAND);
-        return true;
-    }
-
-    @Override
-    public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
-        Player player = context.getPlayer();
-        return player == null ? InteractionResult.FAIL : use(context.getLevel(), player, context.getHand()).getResult();
-    }
-
-    @Override
-    public boolean canAttackBlock(BlockState state, Level level, BlockPos pos, Player player) {
-        return false;
     }
 
     public static ItemStack create(UUID ownerId, String ownerName, UUID itemId, List<BladeSocket> slots,
@@ -106,13 +59,82 @@ public final class AstralBladeItem extends Item {
         return stack;
     }
 
+    public static boolean crowned(ItemStack stack) {
+        return stack.is(ItemsAA.ASTRAL_BLADE) && stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
+                .copyTag().contains("crown_mask");
+    }
+
+    public static void markCrowned(ItemStack stack, int mask) {
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
+            if (mask == 0) {
+                tag.remove("crown_mask");
+            } else {
+                tag.putInt("crown_mask", mask);
+            }
+        });
+    }
+
+    public static boolean isBoundTo(ItemStack stack, ServerLevel level, UUID ownerId) {
+        StoredBlade blade = currentBlade(stack, level);
+        return blade != null && ownerId.equals(blade.owner());
+    }
+
+    public static boolean release(ItemStack stack, ServerPlayer player) {
+        StoredBlade blade = readStowedBlade(stack);
+        return blade != null && player.getUUID().equals(blade.owner())
+                && AstralBladeBindings.get(player.serverLevel().getServer()).release(blade.owner(), blade.token());
+    }
+
+    public static boolean isUnbound(ItemStack stack) {
+        return stack.is(ItemsAA.ASTRAL_BLADE) && !stack.has(DataComponents.CUSTOM_DATA)
+                && !stack.has(DataComponentsAS.CRYSTAL_ATTRIBUTES);
+    }
+
+    @Override
+    public Component getName(ItemStack stack) {
+        return crowned(stack) ? Component.translatable("item.astraladdon.sovereign") : super.getName(stack);
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (level.isClientSide) return InteractionResultHolder.success(stack);
+        if (!(player instanceof ServerPlayer owner)
+                || !AstralBladeHandler.throwBlade(owner, stack, owner.getEyePosition().add(0.0D, -0.3D, 0.0D))) {
+            return InteractionResultHolder.fail(stack);
+        }
+        // A stow token is single-use even in creative. Only consume it after the server accepts it.
+        stack.shrink(1);
+        return InteractionResultHolder.consume(stack);
+    }
+
+    // Also cover direct interactions initiated by other mods outside the normal client input path.
+    @Override
+    public boolean onLeftClickEntity(ItemStack stack, Player player, Entity target) {
+        this.use(player.level(), player, InteractionHand.MAIN_HAND);
+        return true;
+    }
+
+    @Override
+    public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
+        Player player = context.getPlayer();
+        return player == null ? InteractionResult.FAIL : this.use(context.getLevel(), player, context.getHand()).getResult();
+    }
+
+    @Override
+    public boolean canAttackBlock(BlockState state, Level level, BlockPos pos, Player player) {
+        return false;
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        var tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        // Astral Sorcery inserts the crystal's property lines directly after the name.
-        var attributes = stack.get(DataComponentsAS.CRYSTAL_ATTRIBUTES);
-        if (attributes != null && !attributes.isEmpty()) tooltip.add(Component.empty());
-        var details = bladeTooltip(stack, tag);
+        CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        // Crystal property lines are inserted directly after the item name.
+        CrystalAttributesComponent attributes = stack.get(DataComponentsAS.CRYSTAL_ATTRIBUTES);
+        if (attributes != null && !attributes.isEmpty()) {
+            tooltip.add(Component.empty());
+        }
+        BladeAttunementsTooltip details = bladeTooltip(stack, tag);
         details.appendStats(tooltip);
         tooltip.add(Component.empty());
         if (tag.contains("capacity")) {
@@ -125,7 +147,8 @@ public final class AstralBladeItem extends Item {
             tooltip.add(Component.translatable("item.astraladdon.astral_blade.unbound").withStyle(ChatFormatting.GRAY));
         } else {
             String name = tag.getString("owner_name");
-            var line = name.isBlank() ? Component.translatable("item.astraladdon.astral_blade.soulbound")
+            MutableComponent line = name.isBlank()
+                    ? Component.translatable("item.astraladdon.astral_blade.soulbound")
                     : Component.translatable("item.astraladdon.astral_blade.owner", name);
             tooltip.add(line.withStyle(ChatFormatting.AQUA));
         }
@@ -141,26 +164,8 @@ public final class AstralBladeItem extends Item {
     public Optional<TooltipComponent> getTooltipImage(ItemStack stack) {
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null) return Optional.empty();
-        var tooltip = bladeTooltip(stack, data.copyTag());
+        BladeAttunementsTooltip tooltip = bladeTooltip(stack, data.copyTag());
         return tooltip.slots().isEmpty() && tooltip.stats().mask() == 0 ? Optional.empty() : Optional.of(tooltip);
-    }
-
-    private static BladeAttunementsTooltip bladeTooltip(ItemStack stack, CompoundTag tag) {
-        List<BladeSocket> stored = BladeSocket.read(tag);
-        var attributes = stack.getOrDefault(DataComponentsAS.CRYSTAL_ATTRIBUTES, CrystalAttributesComponent.defaultEmpty());
-        var available = tag.contains("capacity") ? BladeSocket.available(stored, tag.getInt("capacity")) : stored;
-        return new BladeAttunementsTooltip(stored, new BladeCombatStats(attributes, available, BladePlayerBonuses.readTooltip(tag), tag.getInt("crown_mask")));
-    }
-
-    public static boolean isBoundTo(ItemStack stack, ServerLevel level, UUID ownerId) {
-        StoredBlade blade = currentBlade(stack, level);
-        return blade != null && ownerId.equals(blade.owner());
-    }
-
-    public static boolean release(ItemStack stack, ServerPlayer player) {
-        StoredBlade blade = readStowedBlade(stack);
-        return blade != null && player.getUUID().equals(blade.owner())
-                && AstralBladeBindings.get(player.serverLevel().getServer()).release(blade.owner(), blade.token());
     }
 
     @Override
@@ -176,11 +181,12 @@ public final class AstralBladeItem extends Item {
             @SuppressWarnings("deprecation")
             CompoundTag unsafe = data.getUnsafe();
             int capacity = BladeAttunementPerks.capacity(player);
-            var bonuses = BladePlayerBonuses.capture(player);
-            var bindings = AstralBladeBindings.get(serverLevel.getServer());
+            BladePlayerBonuses bonuses = BladePlayerBonuses.capture(player);
+            AstralBladeBindings bindings = AstralBladeBindings.get(serverLevel.getServer());
             if (bindings.isCrowned(blade.owner()) != unsafe.contains("crown_mask")
-                    || unsafe.getInt("crown_mask") != bindings.bonus(blade.owner()))
+                    || unsafe.getInt("crown_mask") != bindings.bonus(blade.owner())) {
                 markCrowned(stack, bindings.bonus(blade.owner()));
+            }
             if (!unsafe.contains("capacity") || unsafe.getInt("capacity") != capacity
                     || !bonuses.equals(BladePlayerBonuses.readTooltip(unsafe))) {
                 CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
@@ -204,16 +210,21 @@ public final class AstralBladeItem extends Item {
         return false;
     }
 
+    private static BladeAttunementsTooltip bladeTooltip(ItemStack stack, CompoundTag tag) {
+        List<BladeSocket> stored = BladeSocket.read(tag);
+        CrystalAttributesComponent attributes = stack.getOrDefault(DataComponentsAS.CRYSTAL_ATTRIBUTES,
+                CrystalAttributesComponent.defaultEmpty());
+        List<BladeSocket> available = tag.contains("capacity")
+                ? BladeSocket.available(stored, tag.getInt("capacity")) : stored;
+        return new BladeAttunementsTooltip(stored,
+                new BladeCombatStats(attributes, available, BladePlayerBonuses.readTooltip(tag), tag.getInt("crown_mask")));
+    }
+
     @Nullable
     private static StoredBlade currentBlade(ItemStack stack, ServerLevel level) {
         StoredBlade blade = readStowedBlade(stack);
         return blade != null && AstralBladeBindings.get(level.getServer()).isCurrentItem(blade.owner(), blade.token())
                 ? blade : null;
-    }
-
-    public static boolean isUnbound(ItemStack stack) {
-        return stack.is(ItemsAA.ASTRAL_BLADE) && !stack.has(DataComponents.CUSTOM_DATA)
-                && !stack.has(DataComponentsAS.CRYSTAL_ATTRIBUTES);
     }
 
     @Nullable

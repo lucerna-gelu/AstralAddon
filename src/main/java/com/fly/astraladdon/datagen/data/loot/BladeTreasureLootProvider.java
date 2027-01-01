@@ -14,7 +14,8 @@ import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 
 import java.util.concurrent.CompletableFuture;
 
-public final class BladeTreasureLootProvider implements DataProvider {
+public class BladeTreasureLootProvider implements DataProvider {
+
     private final PackOutput.PathProvider output;
     private final CompletableFuture<HolderLookup.Provider> registries;
 
@@ -25,12 +26,12 @@ public final class BladeTreasureLootProvider implements DataProvider {
 
     @Override
     public CompletableFuture<?> run(CachedOutput cache) {
-        return registries.thenCompose(lookup -> CompletableFuture.allOf(LootTablesAA.CHESTS.entrySet().stream().map(entry -> {
-            var pool = LootPool.lootPool().setRolls(ConstantValue.exactly(1));
+        return this.registries.thenCompose(lookup -> CompletableFuture.allOf(LootTablesAA.CHESTS.entrySet().stream().map(entry -> {
+            LootPool.Builder pool = LootPool.lootPool().setRolls(ConstantValue.exactly(1F));
             entry.getValue().forEach(chest -> pool.add(NestedLootTable.lootTableReference(chest)));
-            var table = LootTable.lootTable().setParamSet(LootContextParamSets.CHEST).withPool(pool).build();
+            LootTable table = LootTable.lootTable().setParamSet(LootContextParamSets.CHEST).withPool(pool).build();
             return DataProvider.saveStable(cache, lookup, LootTable.DIRECT_CODEC, table,
-                    output.json(LootTablesAA.bladeTreasure(entry.getKey()).location()));
+                    this.output.json(LootTablesAA.bladeTreasure(entry.getKey()).location()));
         }).toArray(CompletableFuture[]::new)));
     }
 

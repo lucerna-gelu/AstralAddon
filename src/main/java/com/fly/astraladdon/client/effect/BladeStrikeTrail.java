@@ -1,24 +1,18 @@
 package com.fly.astraladdon.client.effect;
 
-import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.lib.RenderTypesAA;
 import com.fly.astraladdon.client.render.TrailCurve;
 import com.fly.astraladdon.common.attunement.BladeAttunement;
 import com.fly.astraladdon.common.entity.AstralBladeEntity;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
-import hellfirepvp.astralsorcery.client.util.Blending;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderStateShard;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.ArrayDeque;
@@ -26,11 +20,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-@EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class BladeStrikeTrail {
+public class BladeStrikeTrail {
+
     private static final int MAX_POINTS = 18;
     private static final int FADE_TICKS = 12;
     private static final int ECHO_FADE_TICKS = 6;
@@ -50,8 +45,7 @@ public final class BladeStrikeTrail {
     private static final long PULSE_TOTAL_TICKS = (long) (PULSE_HOLD_TICKS + PULSE_FADE_TICKS);
     private static final int MAX_VISIBLE_BANDS = 3;
 
-    // Visual priority when multiple constellations proc simultaneously (highest priority sits closest to the hilt;
-    // DISCIDIA sits at the tail end so special procs shine clearly instead of being drowned by every-hit crimson).
+    // Priority order closest to hilt; Discidia sits last so rarer procs stay visible over every-hit crimson.
     private static final BladeAttunement[] BAND_PRIORITY = {
             BladeAttunement.LUCERNA,
             BladeAttunement.BOOTES,
@@ -69,6 +63,16 @@ public final class BladeStrikeTrail {
     private static final int[] CORE_PALETTE = new int[BladeAttunement.values().length];
     private static final boolean[] ENABLED_ATTUNEMENT = new boolean[BladeAttunement.values().length];
 
+    private static final RenderType RIBBON_DEPTH = RenderTypesAA.QUADS_DEPTH;
+    private static final RenderType RIBBON_XRAY = RenderTypesAA.QUADS_XRAY;
+
+    private static final Map<Integer, Ribbon> RIBBONS = new HashMap<>();
+    private static final List<Ribbon> FADING_RIBBONS = new ArrayList<>();
+    private static final Map<Integer, TrailPulse> PULSES = new HashMap<>();
+
+    private static ClientLevel trailLevel;
+    private static long trailTick;
+
     static {
         registerPalette(BladeAttunement.DISCIDIA, 0xF02218, 0xFFA39C);
         registerPalette(BladeAttunement.EVORSIO, 0xFF4D1A, 0xFFB38A);
@@ -80,33 +84,6 @@ public final class BladeStrikeTrail {
         registerPalette(BladeAttunement.OCTANS, 0x24BEFF, 0xB3ECFF);
         registerPalette(BladeAttunement.HOROLOGIUM, 0xB04CFF, 0xE6BDFF);
         registerPalette(BladeAttunement.PELOTRIO, 0xFF4EB8, 0xFFC4EA);
-    }
-
-    private static final RenderType RIBBON_DEPTH = RenderType.create("astraladdon:blade_strike_ribbon",
-            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 16384, false, false,
-            RenderTypeBuilder.builder().shader(RenderStateShard.POSITION_COLOR_SHADER)
-                    .disableTexture().disableDepthMask().disableCull()
-                    .blend(Blending.ADDITIVE_ALPHA).particleShaderTarget().build());
-
-    private static final RenderType RIBBON_XRAY = RenderType.create("astraladdon:blade_strike_ribbon_xray",
-            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 16384, false, false,
-            RenderTypeBuilder.builder().shader(RenderStateShard.POSITION_COLOR_SHADER)
-                    .disableTexture().disableDepth().disableDepthMask().disableCull()
-                    .blend(Blending.ADDITIVE_ALPHA).particleShaderTarget().build());
-
-    private static final Map<Integer, Ribbon> RIBBONS = new HashMap<>();
-    private static final List<Ribbon> FADING_RIBBONS = new ArrayList<>();
-    private static final Map<Integer, TrailPulse> PULSES = new HashMap<>();
-    private static ClientLevel trailLevel;
-    private static long trailTick;
-
-    private BladeStrikeTrail() {}
-
-    private static void registerPalette(BladeAttunement star, int outerRgb, int coreRgb) {
-        int idx = star.ordinal();
-        OUTER_PALETTE[idx] = outerRgb;
-        CORE_PALETTE[idx] = coreRgb;
-        ENABLED_ATTUNEMENT[idx] = true;
     }
 
     public static void clear() {
@@ -223,12 +200,47 @@ public final class BladeStrikeTrail {
         ribbon.active = true;
         ribbon.echo = blade.isEcho();
         ribbon.darkTwin = blade.isDarkTwin();
-        // Only append trail geometry when the blade center actually moved so in-place turns don't knot around the hilt.
+        // Skip appending samples during stationary turns so the ribbon does not knot around the hilt.
         if (previous.distanceToSqr(current) > 0.0025) {
             ribbon.sample(previous.subtract(currLook.scale(HILT_BACK_OFFSET)), currHilt, trailTick);
         } else {
             ribbon.lastStrikeTick = trailTick;
         }
+    }
+
+    public static void render(MultiBufferSource.BufferSource buffers, RenderLevelStageEvent event,
+                              ClientLevel activeLevel, float partial, long gameTime) {
+        if ((RIBBONS.isEmpty() && FADING_RIBBONS.isEmpty()) || activeLevel != trailLevel || trailLevel == null) {
+            return;
+        }
+        Camera camera = event.getCamera();
+        Vec3 cameraPos = camera.getPosition();
+        Vec3 right = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
+
+        VertexConsumer depthVerts = buffers.getBuffer(RIBBON_DEPTH);
+        for (Ribbon ribbon : RIBBONS.values()) {
+            renderRibbon(depthVerts, ribbon, cameraPos, right, partial, 0.44F, 0.58F);
+        }
+        for (Ribbon ribbon : FADING_RIBBONS) {
+            renderRibbon(depthVerts, ribbon, cameraPos, right, partial, 0.44F, 0.58F);
+        }
+        buffers.endBatch(RIBBON_DEPTH);
+
+        VertexConsumer xrayVerts = buffers.getBuffer(RIBBON_XRAY);
+        for (Ribbon ribbon : RIBBONS.values()) {
+            renderRibbon(xrayVerts, ribbon, cameraPos, right, partial, 0.28F, 0.38F);
+        }
+        for (Ribbon ribbon : FADING_RIBBONS) {
+            renderRibbon(xrayVerts, ribbon, cameraPos, right, partial, 0.28F, 0.38F);
+        }
+        buffers.endBatch(RIBBON_XRAY);
+    }
+
+    private static void registerPalette(BladeAttunement star, int outerRgb, int coreRgb) {
+        int idx = star.ordinal();
+        OUTER_PALETTE[idx] = outerRgb;
+        CORE_PALETTE[idx] = coreRgb;
+        ENABLED_ATTUNEMENT[idx] = true;
     }
 
     private static void useLevel(ClientLevel level) {
@@ -239,43 +251,6 @@ public final class BladeStrikeTrail {
             trailLevel = level;
             trailTick = 0;
         }
-    }
-
-    @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES
-                || (RIBBONS.isEmpty() && FADING_RIBBONS.isEmpty())) {
-            return;
-        }
-        Minecraft client = Minecraft.getInstance();
-        if (client.level != trailLevel || trailLevel == null) {
-            return;
-        }
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
-        var camera = event.getCamera();
-        Vec3 cameraPos = camera.getPosition();
-        Vec3 right = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
-        var buffers = client.renderBuffers().bufferSource();
-
-        // Pass 1: Depth-tested crisp luminous ribbon in open air.
-        VertexConsumer depthVerts = buffers.getBuffer(RIBBON_DEPTH);
-        for (Ribbon ribbon : RIBBONS.values()) {
-            renderRibbon(depthVerts, ribbon, cameraPos, right, partial, 0.44F, 0.58F);
-        }
-        for (Ribbon ribbon : FADING_RIBBONS) {
-            renderRibbon(depthVerts, ribbon, cameraPos, right, partial, 0.44F, 0.58F);
-        }
-        buffers.endBatch(RIBBON_DEPTH);
-
-        // Pass 2: Depth-disabled translucent see-through ribbon visible through walls and targets.
-        VertexConsumer xrayVerts = buffers.getBuffer(RIBBON_XRAY);
-        for (Ribbon ribbon : RIBBONS.values()) {
-            renderRibbon(xrayVerts, ribbon, cameraPos, right, partial, 0.28F, 0.38F);
-        }
-        for (Ribbon ribbon : FADING_RIBBONS) {
-            renderRibbon(xrayVerts, ribbon, cameraPos, right, partial, 0.28F, 0.38F);
-        }
-        buffers.endBatch(RIBBON_XRAY);
     }
 
     private static void renderRibbon(VertexConsumer vertices, Ribbon ribbon, Vec3 camera, Vec3 right,
@@ -300,7 +275,7 @@ public final class BladeStrikeTrail {
 
         List<Vec3> path = new ArrayList<>(ribbon.points.size() + 1);
         path.add(head.subtract(camera));
-        var it = ribbon.points.descendingIterator();
+        Iterator<Vec3> it = ribbon.points.descendingIterator();
         if (striking && it.hasNext()) {
             it.next();
         }
@@ -356,8 +331,9 @@ public final class BladeStrikeTrail {
             }
         }
 
-        // Order bands so band 0 sits toward the tail and the highest-priority proc sits near the hilt (t = 1).
-        for (int a = 0, b = bandCount - 1; a < b; a++, b--) {
+        // Reverse so band 0 sits toward the tail and the highest-priority proc sits near the hilt.
+        for (int a = 0; a < bandCount / 2; a++) {
+            int b = bandCount - 1 - a;
             int tmpOuter = bandOuter[a];
             bandOuter[a] = bandOuter[b];
             bandOuter[b] = tmpOuter;
@@ -372,7 +348,7 @@ public final class BladeStrikeTrail {
         double widthScale = ribbon.echo ? 0.72 : (1.0 + 0.22 * maxWeight);
         float alphaScale = ribbon.echo ? 0.82F : (1.0F + 0.18F * maxWeight);
         if (ribbon.darkTwin && !ribbon.echo && bandCount == 0) {
-            // Keep Dark Sword's un-pulsed default ribbon moody instead of additive-blooming back to white.
+            // Keep the dark twin's default ribbon muted instead of additive-blooming to white.
             alphaScale *= 0.82F;
         }
         int baseOuterRgb = ribbon.darkTwin ? DARK_DEFAULT_TINT : DEFAULT_TINT;
@@ -452,7 +428,6 @@ public final class BladeStrikeTrail {
         if (count == 1) {
             return lerpRgb(baseRgb, palette[0], weights[0] * sweep);
         }
-        // Smoothly distribute 2-3 simultaneous procs as consecutive aurora bands along the ribbon length.
         float scaled = Mth.clamp(t, 0.0F, 1.0F) * (count - 1);
         int low = Math.min(count - 2, (int) Math.floor(scaled));
         float frac = scaled - low;
@@ -507,23 +482,25 @@ public final class BladeStrikeTrail {
         return fallback.lengthSqr() > 1.0E-6 ? fallback.normalize() : right;
     }
 
-    private static final class TrailPulse {
+    private static class TrailPulse {
+
         private final long[] ticks = new long[BladeAttunement.values().length];
         private long latestTick = -1L;
 
         private TrailPulse() {
-            Arrays.fill(ticks, -1L);
+            Arrays.fill(this.ticks, -1L);
         }
 
         private void trigger(int ordinal, long tick) {
-            ticks[ordinal] = tick;
-            if (tick > latestTick) {
-                latestTick = tick;
+            this.ticks[ordinal] = tick;
+            if (tick > this.latestTick) {
+                this.latestTick = tick;
             }
         }
     }
 
-    private static final class Ribbon {
+    private static class Ribbon {
+
         private AstralBladeEntity blade;
         private final Deque<Vec3> points = new ArrayDeque<>(MAX_POINTS);
         private long lastStrikeTick;
@@ -540,43 +517,43 @@ public final class BladeStrikeTrail {
         }
 
         private void finishAtImpact(Vec3 impactPos, long tick) {
-            // Trim any client-predicted last sample that overshot past the server's exact impact point.
-            if (points.size() >= 2) {
-                Vec3 last = points.removeLast();
-                Vec3 prev = points.getLast();
+            // Trim a client-predicted sample that overshot past the server's impact point.
+            if (this.points.size() >= 2) {
+                Vec3 last = this.points.removeLast();
+                Vec3 prev = this.points.getLast();
                 Vec3 toImpact = impactPos.subtract(prev);
                 Vec3 toLast = last.subtract(prev);
                 if (toImpact.lengthSqr() > 1.0E-4 && toLast.dot(toImpact) < toImpact.lengthSqr() - 0.02) {
-                    points.addLast(last);
+                    this.points.addLast(last);
                 }
             }
-            if (points.isEmpty() || points.peekLast().distanceToSqr(impactPos) > 1.0E-4) {
-                if (points.size() == MAX_POINTS) {
-                    points.removeFirst();
+            if (this.points.isEmpty() || this.points.peekLast().distanceToSqr(impactPos) > 1.0E-4) {
+                if (this.points.size() == MAX_POINTS) {
+                    this.points.removeFirst();
                 }
-                points.addLast(impactPos);
+                this.points.addLast(impactPos);
             }
-            lastStrikeTick = tick;
-            active = false;
-            finishedAtImpact = true;
+            this.lastStrikeTick = tick;
+            this.active = false;
+            this.finishedAtImpact = true;
         }
 
         private int fadeTicks() {
-            return echo ? ECHO_FADE_TICKS : FADE_TICKS;
+            return this.echo ? ECHO_FADE_TICKS : FADE_TICKS;
         }
 
         private void sample(Vec3 previous, Vec3 current, long tick) {
-            if (!points.isEmpty() && points.peekLast().distanceToSqr(current) > MAX_JUMP_SQUARED) {
-                points.clear();
-                points.addLast(previous);
+            if (!this.points.isEmpty() && this.points.peekLast().distanceToSqr(current) > MAX_JUMP_SQUARED) {
+                this.points.clear();
+                this.points.addLast(previous);
             }
-            if (points.isEmpty() || points.peekLast().distanceToSqr(current) > MIN_SAMPLE_DIST_SQR) {
-                if (points.size() == MAX_POINTS) {
-                    points.removeFirst();
+            if (this.points.isEmpty() || this.points.peekLast().distanceToSqr(current) > MIN_SAMPLE_DIST_SQR) {
+                if (this.points.size() == MAX_POINTS) {
+                    this.points.removeFirst();
                 }
-                points.addLast(current);
+                this.points.addLast(current);
             }
-            lastStrikeTick = tick;
+            this.lastStrikeTick = tick;
         }
     }
 }

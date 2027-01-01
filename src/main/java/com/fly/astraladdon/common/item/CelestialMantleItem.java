@@ -11,7 +11,8 @@ import net.minecraft.world.item.TooltipFlag;
 
 import java.util.List;
 
-public final class CelestialMantleItem extends Item {
+public class CelestialMantleItem extends Item {
+
     public CelestialMantleItem(Properties properties) {
         super(properties);
     }

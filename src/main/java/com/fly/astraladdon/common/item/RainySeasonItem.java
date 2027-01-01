@@ -17,18 +17,19 @@ import net.minecraft.world.level.Level;
 
 import java.util.List;
 
-public final class RainySeasonItem extends Item {
+public class RainySeasonItem extends Item {
+
     public RainySeasonItem(Properties properties) {
         super(properties);
     }
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        var stack = player.getItemInHand(hand);
+        ItemStack stack = player.getItemInHand(hand);
         if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || !RainySeasonCombat.canUse(player)) {
             return InteractionResultHolder.fail(stack);
         }
-        // Right-click is exclusively the Bright Star target-lock & downpour mode (independent of left-click rain).
+        // Right-click triggers only the Bright Star target-lock and downpour mode.
         if (player instanceof ServerPlayer serverPlayer) {
             if (!RainySeasonCombat.beginLockChannel(serverPlayer)) {
                 return InteractionResultHolder.fail(stack);

@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileDeflection;
@@ -16,8 +17,7 @@ import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
-public final class AstralVeilHandler {
-    private AstralVeilHandler() {}
+public class AstralVeilHandler {
 
     public static void apply(ServerPlayer player, int duration) {
         long until = player.level().getGameTime() + duration;
@@ -36,7 +36,7 @@ public final class AstralVeilHandler {
 
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !veiled(player)) return;
-        var source = event.getSource();
+        DamageSource source = event.getSource();
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
         if (source.is(DamageTypes.PLAYER_ATTACK) || source.is(DamageTypes.MOB_ATTACK)
                 || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO) || source.is(DamageTypes.STING)
@@ -45,7 +45,9 @@ public final class AstralVeilHandler {
             Vec3 center = player.getBoundingBox().getCenter();
             Vec3 sourcePos = source.getSourcePosition();
             Vec3 normal = sourcePos == null ? player.getLookAngle() : sourcePos.subtract(center).normalize();
-            if (normal.lengthSqr() < 1E-6) normal = player.getLookAngle();
+            if (normal.lengthSqr() < 1.0E-6) {
+                normal = player.getLookAngle();
+            }
             Vec3 hitPoint = center.add(normal.scale(0.85));
             veilFlash(player, hitPoint, normal);
             SoundsAA.play(player.serverLevel(), hitPoint.x, hitPoint.y, hitPoint.z,
@@ -56,18 +58,22 @@ public final class AstralVeilHandler {
 
     public static void onProjectileImpact(ProjectileImpactEvent event) {
         if (!(event.getRayTraceResult() instanceof EntityHitResult hit)
-                || !(hit.getEntity() instanceof ServerPlayer player) || !veiled(player)) return;
+                || !(hit.getEntity() instanceof ServerPlayer player) || !veiled(player)) {
+            return;
+        }
         Projectile projectile = event.getProjectile();
         if (projectile.getOwner() == player) return;
         Vec3 center = player.getBoundingBox().getCenter();
         Vec3 normal = hit.getLocation().subtract(center).multiply(1, 0, 1).normalize();
         Vec3 velocity = projectile.getDeltaMovement();
-        if (normal.lengthSqr() < 1E-6 || velocity.dot(normal) >= 0) {
+        if (normal.lengthSqr() < 1.0E-6 || velocity.dot(normal) >= 0) {
             normal = velocity.scale(-1).normalize();
         }
-        if (normal.lengthSqr() < 1E-6) {
+        if (normal.lengthSqr() < 1.0E-6) {
             normal = player.getLookAngle().multiply(1, 0, 1).normalize();
-            if (normal.lengthSqr() < 1E-6) normal = new Vec3(0, 0, 1);
+            if (normal.lengthSqr() < 1.0E-6) {
+                normal = new Vec3(0, 0, 1);
+            }
         }
         Vec3 reflected = velocity.subtract(normal.scale(2 * velocity.dot(normal)));
         if (reflected.lengthSqr() < 0.25) {
@@ -91,7 +97,7 @@ public final class AstralVeilHandler {
     }
 
     private static boolean veiled(ServerPlayer player) {
-        var until = player.getExistingDataOrNull(AttachmentsAA.ASTRAL_VEIL);
+        Long until = player.getExistingDataOrNull(AttachmentsAA.ASTRAL_VEIL);
         if (until == null) return false;
         if (until <= player.level().getGameTime()) {
             player.removeData(AttachmentsAA.ASTRAL_VEIL);

@@ -9,25 +9,22 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * Client -> Server packet sent when the player right-clicks the floating 3D Guiding Star
- * inside the summit Astral Courtyard to dissolve the courtyard and exit cleanly.
- */
 public record GuidingStarActionPacket(int action) implements CustomPacketPayload {
+
     public static final int ACTION_EXIT_COURTYARD = 1;
 
     public static final Type<GuidingStarActionPacket> TYPE = new Type<>(AstralAddon.key("guiding_star_action"));
     public static final StreamCodec<RegistryFriendlyByteBuf, GuidingStarActionPacket> CODEC = StreamCodec.of(
-            (buf, p) -> buf.writeVarInt(p.action),
+            (buf, packet) -> buf.writeVarInt(packet.action),
             buf -> new GuidingStarActionPacket(buf.readVarInt()));
+
+    public static void register(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToServer(TYPE, CODEC, GuidingStarActionPacket::handle);
+    }
 
     @Override
     public Type<GuidingStarActionPacket> type() {
         return TYPE;
-    }
-
-    public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToServer(TYPE, CODEC, GuidingStarActionPacket::handle);
     }
 
     private static void handle(GuidingStarActionPacket packet, IPayloadContext context) {

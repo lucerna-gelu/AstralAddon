@@ -8,6 +8,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -19,16 +21,18 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 
-public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRenderer {
+public class RainySeasonItemRenderer extends BlockEntityWithoutLevelRenderer {
+
     public static final IClientItemExtensions EXTENSIONS = new IClientItemExtensions() {
+
         private RainySeasonItemRenderer renderer;
 
         @Override
         public BlockEntityWithoutLevelRenderer getCustomRenderer() {
-            if (renderer == null) {
-                renderer = new RainySeasonItemRenderer(Minecraft.getInstance());
+            if (this.renderer == null) {
+                this.renderer = new RainySeasonItemRenderer(Minecraft.getInstance());
             }
-            return renderer;
+            return this.renderer;
         }
     };
 
@@ -60,7 +64,7 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
     @Override
     public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack poses,
                              MultiBufferSource buffers, int light, int overlay) {
-        var client = Minecraft.getInstance();
+        Minecraft client = Minecraft.getInstance();
         float partial = client.getTimer().getGameTimeDeltaPartialTick(true);
         float open = resolveOpenProgress(stack, partial);
         long gameTime = client.level != null ? client.level.getGameTime() : 0L;
@@ -68,8 +72,6 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
 
         poses.pushPose();
         if (context == ItemDisplayContext.GROUND) {
-            // Dropped on ground: slant the 3D furled parasol gracefully around its midpoint so it spins
-            // cleanly centered inside DroppedEquipmentRenderer's starlight arcs.
             poses.translate(0.5F, 0.50F, 0.5F);
             poses.mulPose(Axis.ZP.rotationDegrees(-36F));
             poses.mulPose(Axis.XP.rotationDegrees(10F));
@@ -82,20 +84,13 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
         }
 
         PoseStack.Pose pose = poses.last();
+        VertexConsumer parts = buffers.getBuffer(PARTS_RENDER_TYPE);
 
-        // === 1. Hardware parts (vanilla-style square cuboids at uniform 16 px/block texel density) ===
-        var parts = buffers.getBuffer(PARTS_RENDER_TYPE);
-
-        // Bottom gold pommel cap (y: 0.00 .. 0.0625)
         drawBox(parts, pose, 0.052F, 0.000F, 0.0625F, 17F / 32F, 0F, 21F / 32F, 2F / 32F, light, overlay);
-        // Wrapped deep-sapphire straight grip (y: 0.0625 .. 0.3125)
         drawBox(parts, pose, 0.040F, 0.0625F, 0.3125F, 9F / 32F, 0F, 13F / 32F, 8F / 32F, light, overlay);
-        // Thin gold grip collar (y: 0.3125 .. 0.34375)
         drawBox(parts, pose, 0.046F, 0.3125F, 0.34375F, 17F / 32F, 2F / 32F, 21F / 32F, 4F / 32F, light, overlay);
-        // Crisp 1px-wide square star-steel straight shaft (y: 0.34375 .. 1.24)
         drawBox(parts, pose, 0.026F, 0.34375F, 1.240F, 1F / 32F, 0F, 3F / 32F, 18F / 32F, light, overlay);
 
-        // Sliding gold runner ring & 8 straight stretcher ribs when opened
         float canopyTopY = 1.250F;
         float rimRadius = Mth.lerp(open, 0.145F, 0.66F);
         float rimY = Mth.lerp(open, 0.50F, 0.95F);
@@ -114,21 +109,16 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
             }
         }
 
-        // Gold crown collar capping the shaft & canopy apex (y: 1.24 .. 1.31)
         drawBox(parts, pose, 0.056F, 1.240F, 1.310F, 17F / 32F, 0F, 22F / 32F, 3F / 32F, light, overlay);
-
-        // Aquamarine crystal tip seated cleanly ABOVE the gold crown (y: 1.31 .. 1.48, zero clipping!)
         drawCrystalTip(parts, pose, 1.310F, 1.480F, 0.044F, 25F / 32F, 0F, 31F / 32F, 15F / 32F, overlay);
 
-        // === 2. Animated 12-frame outer & inner octagonal cone canopy ===
-        var canopy = buffers.getBuffer(CANOPY_RENDER_TYPE);
+        VertexConsumer canopy = buffers.getBuffer(CANOPY_RENDER_TYPE);
         float v0 = frame / (float) CANOPY_FRAMES;
         float v1 = (frame + 1) / (float) CANOPY_FRAMES;
 
-        // Outer sapphire starry canopy with gold skirt rim (world-lit)
         drawAnimatedCanopy(canopy, pose, canopyTopY, 0.048F, rimY, rimRadius, v0, v1, false, light, overlay);
 
-        // Inner full-bright starry night sky canopy (offset slightly inward/downward so zero z-fighting)
+        // Offset the full-bright inner lining slightly inward and downward to avoid z-fighting.
         drawAnimatedCanopy(canopy, pose, canopyTopY - 0.009F, 0.044F, rimY - 0.005F,
                 Math.max(0.05F, rimRadius - 0.006F), v0, v1, true, LightTexture.FULL_BRIGHT, overlay);
 
@@ -136,10 +126,10 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
     }
 
     private static float resolveOpenProgress(ItemStack stack, float partialTick) {
-        var client = Minecraft.getInstance();
-        var level = client.level;
+        Minecraft client = Minecraft.getInstance();
+        ClientLevel level = client.level;
         if (level == null) return 0F;
-        var local = client.player;
+        LocalPlayer local = client.player;
         if (local != null && local.getMainHandItem() == stack) {
             return RainySeasonInputHandler.localOpenProgress(partialTick);
         }
@@ -156,10 +146,9 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
     }
 
     /**
-     * Renders the 8 octagonal cone facets as true non-degenerate trapezoids (capping cleanly into the gold crown)
-     * to prevent GPU degenerate-quad UV shearing and preserve crisp Minecraft pixel art across all 12 frames.
+     * Emits octagonal cone facets as non-degenerate trapezoids to prevent quad UV shearing at the apex.
      */
-    private static void drawAnimatedCanopy(VertexConsumer vc, PoseStack.Pose pose,
+    private static void drawAnimatedCanopy(VertexConsumer vertices, PoseStack.Pose pose,
                                            float topY, float topR, float rimY, float rimR,
                                            float v0, float v1, boolean inward, int light, int overlay) {
         float dy = topY - rimY;
@@ -176,7 +165,7 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
             float bx1 = COS[next] * rimR;
             float bz1 = SIN[next] * rimR;
 
-            // Alternate between panel A/B and horizontal mirror so adjacent facets show non-repeating stars.
+            // Alternate panels and horizontal flips so adjacent facets do not repeat stars.
             float panelU0 = baseUOffset + ((i & 1) == 0 ? 0.0F : 0.25F);
             float panelU1 = panelU0 + 0.25F;
             boolean flip = ((i >> 1) & 1) == 1;
@@ -200,55 +189,53 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
                 nx = -nx;
                 ny = -ny;
                 nz = -nz;
-                putVertex(vc, pose, tx1, topY, tz1, uTop1, v0, nx, ny, nz, light, overlay);
-                putVertex(vc, pose, tx0, topY, tz0, uTop0, v0, nx, ny, nz, light, overlay);
-                putVertex(vc, pose, bx0, rimY, bz0, uBot0, v1, nx, ny, nz, light, overlay);
-                putVertex(vc, pose, bx1, rimY, bz1, uBot1, v1, nx, ny, nz, light, overlay);
+                putVertex(vertices, pose, tx1, topY, tz1, uTop1, v0, nx, ny, nz, light, overlay);
+                putVertex(vertices, pose, tx0, topY, tz0, uTop0, v0, nx, ny, nz, light, overlay);
+                putVertex(vertices, pose, bx0, rimY, bz0, uBot0, v1, nx, ny, nz, light, overlay);
+                putVertex(vertices, pose, bx1, rimY, bz1, uBot1, v1, nx, ny, nz, light, overlay);
             } else {
-                putVertex(vc, pose, tx0, topY, tz0, uTop0, v0, nx, ny, nz, light, overlay);
-                putVertex(vc, pose, tx1, topY, tz1, uTop1, v0, nx, ny, nz, light, overlay);
-                putVertex(vc, pose, bx1, rimY, bz1, uBot1, v1, nx, ny, nz, light, overlay);
-                putVertex(vc, pose, bx0, rimY, bz0, uBot0, v1, nx, ny, nz, light, overlay);
+                putVertex(vertices, pose, tx0, topY, tz0, uTop0, v0, nx, ny, nz, light, overlay);
+                putVertex(vertices, pose, tx1, topY, tz1, uTop1, v0, nx, ny, nz, light, overlay);
+                putVertex(vertices, pose, bx1, rimY, bz1, uBot1, v1, nx, ny, nz, light, overlay);
+                putVertex(vertices, pose, bx0, rimY, bz0, uBot0, v1, nx, ny, nz, light, overlay);
             }
         }
     }
 
-    /** Crisp 6-face Minecraft cuboid centered on X/Z = 0, matching vanilla pixel-art rods and fittings. */
-    private static void drawBox(VertexConsumer vc, PoseStack.Pose pose, float half, float y0, float y1,
+    private static void drawBox(VertexConsumer vertices, PoseStack.Pose pose, float half, float y0, float y1,
                                 float u0, float v0, float u1, float v1, int light, int overlay) {
-        // +Z (South)
-        putVertex(vc, pose, -half, y1, half, u0, v0, 0F, 0F, 1F, light, overlay);
-        putVertex(vc, pose, -half, y0, half, u0, v1, 0F, 0F, 1F, light, overlay);
-        putVertex(vc, pose, half, y0, half, u1, v1, 0F, 0F, 1F, light, overlay);
-        putVertex(vc, pose, half, y1, half, u1, v0, 0F, 0F, 1F, light, overlay);
-        // -Z (North)
-        putVertex(vc, pose, half, y1, -half, u0, v0, 0F, 0F, -1F, light, overlay);
-        putVertex(vc, pose, half, y0, -half, u0, v1, 0F, 0F, -1F, light, overlay);
-        putVertex(vc, pose, -half, y0, -half, u1, v1, 0F, 0F, -1F, light, overlay);
-        putVertex(vc, pose, -half, y1, -half, u1, v0, 0F, 0F, -1F, light, overlay);
-        // +X (East)
-        putVertex(vc, pose, half, y1, half, u0, v0, 1F, 0F, 0F, light, overlay);
-        putVertex(vc, pose, half, y0, half, u0, v1, 1F, 0F, 0F, light, overlay);
-        putVertex(vc, pose, half, y0, -half, u1, v1, 1F, 0F, 0F, light, overlay);
-        putVertex(vc, pose, half, y1, -half, u1, v0, 1F, 0F, 0F, light, overlay);
-        // -X (West)
-        putVertex(vc, pose, -half, y1, -half, u0, v0, -1F, 0F, 0F, light, overlay);
-        putVertex(vc, pose, -half, y0, -half, u0, v1, -1F, 0F, 0F, light, overlay);
-        putVertex(vc, pose, -half, y0, half, u1, v1, -1F, 0F, 0F, light, overlay);
-        putVertex(vc, pose, -half, y1, half, u1, v0, -1F, 0F, 0F, light, overlay);
-        // +Y (Top cap)
-        putVertex(vc, pose, -half, y1, -half, u0, v0, 0F, 1F, 0F, light, overlay);
-        putVertex(vc, pose, -half, y1, half, u0, v0 + (u1 - u0), 0F, 1F, 0F, light, overlay);
-        putVertex(vc, pose, half, y1, half, u1, v0 + (u1 - u0), 0F, 1F, 0F, light, overlay);
-        putVertex(vc, pose, half, y1, -half, u1, v0, 0F, 1F, 0F, light, overlay);
-        // -Y (Bottom cap)
-        putVertex(vc, pose, -half, y0, half, u0, v0, 0F, -1F, 0F, light, overlay);
-        putVertex(vc, pose, -half, y0, -half, u0, v0 + (u1 - u0), 0F, -1F, 0F, light, overlay);
-        putVertex(vc, pose, half, y0, -half, u1, v0 + (u1 - u0), 0F, -1F, 0F, light, overlay);
-        putVertex(vc, pose, half, y0, half, u1, v0, 0F, -1F, 0F, light, overlay);
+        putVertex(vertices, pose, -half, y1, half, u0, v0, 0F, 0F, 1F, light, overlay);
+        putVertex(vertices, pose, -half, y0, half, u0, v1, 0F, 0F, 1F, light, overlay);
+        putVertex(vertices, pose, half, y0, half, u1, v1, 0F, 0F, 1F, light, overlay);
+        putVertex(vertices, pose, half, y1, half, u1, v0, 0F, 0F, 1F, light, overlay);
+
+        putVertex(vertices, pose, half, y1, -half, u0, v0, 0F, 0F, -1F, light, overlay);
+        putVertex(vertices, pose, half, y0, -half, u0, v1, 0F, 0F, -1F, light, overlay);
+        putVertex(vertices, pose, -half, y0, -half, u1, v1, 0F, 0F, -1F, light, overlay);
+        putVertex(vertices, pose, -half, y1, -half, u1, v0, 0F, 0F, -1F, light, overlay);
+
+        putVertex(vertices, pose, half, y1, half, u0, v0, 1F, 0F, 0F, light, overlay);
+        putVertex(vertices, pose, half, y0, half, u0, v1, 1F, 0F, 0F, light, overlay);
+        putVertex(vertices, pose, half, y0, -half, u1, v1, 1F, 0F, 0F, light, overlay);
+        putVertex(vertices, pose, half, y1, -half, u1, v0, 1F, 0F, 0F, light, overlay);
+
+        putVertex(vertices, pose, -half, y1, -half, u0, v0, -1F, 0F, 0F, light, overlay);
+        putVertex(vertices, pose, -half, y0, -half, u0, v1, -1F, 0F, 0F, light, overlay);
+        putVertex(vertices, pose, -half, y0, half, u1, v1, -1F, 0F, 0F, light, overlay);
+        putVertex(vertices, pose, -half, y1, half, u1, v0, -1F, 0F, 0F, light, overlay);
+
+        putVertex(vertices, pose, -half, y1, -half, u0, v0, 0F, 1F, 0F, light, overlay);
+        putVertex(vertices, pose, -half, y1, half, u0, v0 + (u1 - u0), 0F, 1F, 0F, light, overlay);
+        putVertex(vertices, pose, half, y1, half, u1, v0 + (u1 - u0), 0F, 1F, 0F, light, overlay);
+        putVertex(vertices, pose, half, y1, -half, u1, v0, 0F, 1F, 0F, light, overlay);
+
+        putVertex(vertices, pose, -half, y0, half, u0, v0, 0F, -1F, 0F, light, overlay);
+        putVertex(vertices, pose, -half, y0, -half, u0, v0 + (u1 - u0), 0F, -1F, 0F, light, overlay);
+        putVertex(vertices, pose, half, y0, -half, u1, v0 + (u1 - u0), 0F, -1F, 0F, light, overlay);
+        putVertex(vertices, pose, half, y0, half, u1, v0, 0F, -1F, 0F, light, overlay);
     }
 
-    private static void drawRibBar(VertexConsumer vc, PoseStack.Pose pose,
+    private static void drawRibBar(VertexConsumer vertices, PoseStack.Pose pose,
                                    float x0, float y0, float z0, float x1, float y1, float z1,
                                    float halfWidth, float u0, float v0, float u1, float v1, int light, int overlay) {
         float dx = x1 - x0;
@@ -258,51 +245,50 @@ public final class RainySeasonItemRenderer extends BlockEntityWithoutLevelRender
         float nz = hLen > 1.0E-4F ? dx / hLen : 0F;
         float px = nx * halfWidth;
         float pz = nz * halfWidth;
-        putVertex(vc, pose, x0 - px, y0, z0 - pz, u0, v1, 0F, 1F, 0F, light, overlay);
-        putVertex(vc, pose, x0 + px, y0, z0 + pz, u1, v1, 0F, 1F, 0F, light, overlay);
-        putVertex(vc, pose, x1 + px, y1, z1 + pz, u1, v0, 0F, 1F, 0F, light, overlay);
-        putVertex(vc, pose, x1 - px, y1, z1 - pz, u0, v0, 0F, 1F, 0F, light, overlay);
+        putVertex(vertices, pose, x0 - px, y0, z0 - pz, u0, v1, 0F, 1F, 0F, light, overlay);
+        putVertex(vertices, pose, x0 + px, y0, z0 + pz, u1, v1, 0F, 1F, 0F, light, overlay);
+        putVertex(vertices, pose, x1 + px, y1, z1 + pz, u1, v0, 0F, 1F, 0F, light, overlay);
+        putVertex(vertices, pose, x1 - px, y1, z1 - pz, u0, v0, 0F, 1F, 0F, light, overlay);
 
-        putVertex(vc, pose, x0, y0 - halfWidth, z0, u0, v1, nx, 0F, nz, light, overlay);
-        putVertex(vc, pose, x0, y0 + halfWidth, z0, u1, v1, nx, 0F, nz, light, overlay);
-        putVertex(vc, pose, x1, y1 + halfWidth, z1, u1, v0, nx, 0F, nz, light, overlay);
-        putVertex(vc, pose, x1, y1 - halfWidth, z1, u0, v0, nx, 0F, nz, light, overlay);
+        putVertex(vertices, pose, x0, y0 - halfWidth, z0, u0, v1, nx, 0F, nz, light, overlay);
+        putVertex(vertices, pose, x0, y0 + halfWidth, z0, u1, v1, nx, 0F, nz, light, overlay);
+        putVertex(vertices, pose, x1, y1 + halfWidth, z1, u1, v0, nx, 0F, nz, light, overlay);
+        putVertex(vertices, pose, x1, y1 - halfWidth, z1, u0, v0, nx, 0F, nz, light, overlay);
     }
 
-    /** Crisp aquamarine octahedron crystal seated strictly above the gold crown collar (baseY < midY < tipY). */
-    private static void drawCrystalTip(VertexConsumer vc, PoseStack.Pose pose, float baseY, float tipY, float r,
-                                       float u0, float v0, float u1, float v1, int overlay) {
+    private static void drawCrystalTip(VertexConsumer vertices, PoseStack.Pose pose, float baseY, float tipY,
+                                       float radius, float u0, float v0, float u1, float v1, int overlay) {
         float midY = Mth.lerp(0.36F, baseY, tipY);
         float uMid = (u0 + u1) * 0.5F;
         float vMid = Mth.lerp(0.55F, v0, v1);
         for (int i = 0; i < 4; i++) {
-            float[] c0 = CRYSTAL_CORNERS[i];
-            float[] c1 = CRYSTAL_CORNERS[(i + 1) & 3];
-            float c0x = c0[0] * r, c0z = c0[1] * r;
-            float c1x = c1[0] * r, c1z = c1[1] * r;
-            float mx = (c0[0] + c1[0]) * 0.5F;
-            float mz = (c0[1] + c1[1]) * 0.5F;
+            float[] corner0 = CRYSTAL_CORNERS[i];
+            float[] corner1 = CRYSTAL_CORNERS[(i + 1) & 3];
+            float corner0X = corner0[0] * radius;
+            float corner0Z = corner0[1] * radius;
+            float corner1X = corner1[0] * radius;
+            float corner1Z = corner1[1] * radius;
+            float mx = (corner0[0] + corner1[0]) * 0.5F;
+            float mz = (corner0[1] + corner1[1]) * 0.5F;
             float mLen = Mth.sqrt(mx * mx + mz * mz);
             float nx = mx / mLen * 0.707F;
             float nz = mz / mLen * 0.707F;
 
-            // Upper spire (tipY down to midY)
-            putVertex(vc, pose, 0F, tipY, 0F, uMid, v0, nx, 0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
-            putVertex(vc, pose, 0F, tipY, 0F, uMid, v0, nx, 0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
-            putVertex(vc, pose, c0x, midY, c0z, u0, vMid, nx, 0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
-            putVertex(vc, pose, c1x, midY, c1z, u1, vMid, nx, 0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
+            putVertex(vertices, pose, 0F, tipY, 0F, uMid, v0, nx, 0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
+            putVertex(vertices, pose, 0F, tipY, 0F, uMid, v0, nx, 0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
+            putVertex(vertices, pose, corner0X, midY, corner0Z, u0, vMid, nx, 0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
+            putVertex(vertices, pose, corner1X, midY, corner1Z, u1, vMid, nx, 0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
 
-            // Lower facet (midY down to baseY seated on top of gold crown)
-            putVertex(vc, pose, 0F, baseY, 0F, uMid, v1, nx, -0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
-            putVertex(vc, pose, 0F, baseY, 0F, uMid, v1, nx, -0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
-            putVertex(vc, pose, c1x, midY, c1z, u1, vMid, nx, -0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
-            putVertex(vc, pose, c0x, midY, c0z, u0, vMid, nx, -0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
+            putVertex(vertices, pose, 0F, baseY, 0F, uMid, v1, nx, -0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
+            putVertex(vertices, pose, 0F, baseY, 0F, uMid, v1, nx, -0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
+            putVertex(vertices, pose, corner1X, midY, corner1Z, u1, vMid, nx, -0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
+            putVertex(vertices, pose, corner0X, midY, corner0Z, u0, vMid, nx, -0.707F, nz, LightTexture.FULL_BRIGHT, overlay);
         }
     }
 
-    private static void putVertex(VertexConsumer vc, PoseStack.Pose pose, float x, float y, float z,
+    private static void putVertex(VertexConsumer vertices, PoseStack.Pose pose, float x, float y, float z,
                                   float u, float v, float nx, float ny, float nz, int light, int overlay) {
-        vc.addVertex(pose, x, y, z)
+        vertices.addVertex(pose, x, y, z)
                 .setColor(0xFFFFFFFF)
                 .setUv(u, v)
                 .setOverlay(overlay)

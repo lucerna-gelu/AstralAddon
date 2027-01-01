@@ -21,15 +21,13 @@ import java.io.IOException;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-public final class StarfieldTooltipText {
+public class StarfieldTooltipText {
+
     private static final String STARFIELD_MARKER = AstralAddon.key("starfield_tooltip_title").toString();
     private static final String DIVINE_MARKER = AstralAddon.key("divine_tooltip_title").toString();
-    private static final long STARFIELD_PERIOD_MS = 18_000;
-    private static final long DIVINE_PERIOD_MS = 9_500;
-    private static ShaderInstance starfieldShader;
-    private static ShaderInstance divineShader;
+    private static final long STARFIELD_PERIOD_MS = 18_000L;
+    private static final long DIVINE_PERIOD_MS = 9_500L;
 
-    // 7 deterministic sacred starlight motes gently rising & twinkling around Radiant (辉耀) item titles
     private static final TitleMote[] DIVINE_MOTES = {
             new TitleMote(0.06F, 0.10F, 3100F, 0xFFF5D4, true),
             new TitleMote(0.22F, 0.62F, 2600F, 0xFFFFFF, false),
@@ -40,7 +38,8 @@ public final class StarfieldTooltipText {
             new TitleMote(0.98F, 0.72F, 3600F, 0xFFF5D4, true),
     };
 
-    private StarfieldTooltipText() {}
+    private static ShaderInstance starfieldShader;
+    private static ShaderInstance divineShader;
 
     public static void registerShader(RegisterShadersEvent event) throws IOException {
         event.registerShader(new ShaderInstance(event.getResourceProvider(), AstralAddon.key("tooltip_starfield"),
@@ -49,12 +48,10 @@ public final class StarfieldTooltipText {
                 DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP), loaded -> divineShader = loaded);
     }
 
-    /** Minghui (明辉) chapter equipment title style: flowing night-sky nebula & stars. */
     public static Component mark(Component title) {
         return title.copy().withStyle(style -> style.withInsertion(STARFIELD_MARKER));
     }
 
-    /** Huiyao (辉耀) chapter equipment title style: luminous divine white-gold halo, astral ghosting & rising star motes. */
     public static Component markDivine(Component title) {
         return title.copy().withStyle(style -> style.withInsertion(DIVINE_MARKER));
     }
@@ -74,19 +71,12 @@ public final class StarfieldTooltipText {
                                            MultiBufferSource.BufferSource buffers) {
         ShaderInstance shader = starfieldShader;
         if (shader == null) return false;
-        Matrix4f textSpace = new Matrix4f(pose).translate(x, y, 0).invert();
+        Matrix4f textSpace = new Matrix4f(pose).translate(x, y, 0F).invert();
         float phase = (Util.getMillis() % STARFIELD_PERIOD_MS) / (float) STARFIELD_PERIOD_MS;
         drawShaderMasked(text, font, x, y, pose, buffers, "astraladdon:tooltip_starfield", shader, textSpace, phase);
         return true;
     }
 
-    /**
-     * Renders Huiyao (辉耀) divine equipment titles with unmistakably holy presence at 8px tooltip scale:
-     * 1. Soft feathered warm-white backlight radiance band illuminating the dark tooltip canvas behind the title;
-     * 2. Close incandescent bloom halo + gentle breathing horizontal/upward astral ghosting ("重影");
-     * 3. Crisp shader-driven luminous white-gold sweeping core strokes;
-     * 4. Miniature twinkling four-point stars & rising starlight motes drifting softly off the divine name!
-     */
     private static boolean renderDivine(FormattedCharSequence text, Font font, int x, int y, Matrix4f pose,
                                         MultiBufferSource.BufferSource buffers) {
         ShaderInstance shader = divineShader;
@@ -97,11 +87,9 @@ public final class StarfieldTooltipText {
         float breathe = 0.5F + 0.5F * Mth.sin(millis * 0.0028F);
         float phase = (millis % DIVINE_PERIOD_MS) / (float) DIVINE_PERIOD_MS;
 
-        // Layer 1: Soft feathered sacred backlight radiance behind the title
         drawDivineBacklight(buffers, pose, x, y, textW, breathe);
         buffers.endLastBatch();
 
-        // Layer 2: Breathing astral ghosting ("重影") + tight incandescent divine bloom halo
         FormattedCharSequence plain = sink -> text.accept(
                 (index, style, codePoint) -> sink.accept(index, style.withColor(0xFFFFFF), codePoint));
         float ghostShift = 0.90F + 0.55F * breathe;
@@ -109,23 +97,19 @@ public final class StarfieldTooltipText {
         int ghostUpCol = FastColor.ARGB32.color(Math.round((0.14F + 0.08F * breathe) * 255F), 255, 244, 212);
         int haloGoldCol = FastColor.ARGB32.color(Math.round((0.28F + 0.10F * breathe) * 255F), 255, 236, 186);
 
-        // Breathing horizontal & upward spirit afterimages (重影)
         font.drawInBatch(plain, x - ghostShift, y - 0.15F, ghostSideCol, false, pose, buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         font.drawInBatch(plain, x + ghostShift, y - 0.15F, ghostSideCol, false, pose, buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         font.drawInBatch(plain, x, y - 0.75F - 0.35F * breathe, ghostUpCol, false, pose, buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
 
-        // Tight 4-way incandescent halo around the strokes
         font.drawInBatch(plain, x - 0.60F, y, haloGoldCol, false, pose, buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         font.drawInBatch(plain, x + 0.60F, y, haloGoldCol, false, pose, buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         font.drawInBatch(plain, x, y - 0.55F, haloGoldCol, false, pose, buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         font.drawInBatch(plain, x, y + 0.55F, haloGoldCol, false, pose, buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         buffers.endLastBatch();
 
-        // Layer 3: Core shader-driven radiant white-gold sweeping glyphs
-        Matrix4f textSpace = new Matrix4f(pose).translate(x, y, 0).invert();
+        Matrix4f textSpace = new Matrix4f(pose).translate(x, y, 0F).invert();
         drawShaderMasked(text, font, x, y, pose, buffers, "astraladdon:tooltip_divine", shader, textSpace, phase);
 
-        // Layer 4: Rising & twinkling miniature sacred four-point starlight motes around the title
         drawDivineTitleMotes(buffers, pose, x, y, textW, millis);
         buffers.endLastBatch();
         return true;
@@ -133,7 +117,7 @@ public final class StarfieldTooltipText {
 
     private static void drawDivineBacklight(MultiBufferSource.BufferSource buffers, Matrix4f pose,
                                             float x, float y, int textW, float breathe) {
-        VertexConsumer vc = buffers.getBuffer(RenderType.gui());
+        VertexConsumer vertices = buffers.getBuffer(RenderType.gui());
         float cx = x + textW * 0.5F;
         float cy = y + 4.0F;
         float halfW = textW * 0.56F + 4.0F;
@@ -141,58 +125,58 @@ public final class StarfieldTooltipText {
         int centerCol = FastColor.ARGB32.color(Math.round((0.16F + 0.07F * breathe) * 255F), 255, 245, 214);
         int edgeCol = FastColor.ARGB32.color(0, 220, 236, 255);
 
-        // 4 feathered quadrants radiating softly from the title center to 0 alpha at edges
-        quadGrad(vc, pose, cx - halfW, cy - halfH, cx, cy, edgeCol, edgeCol, centerCol, edgeCol);
-        quadGrad(vc, pose, cx, cy - halfH, cx + halfW, cy, edgeCol, centerCol, edgeCol, edgeCol);
-        quadGrad(vc, pose, cx - halfW, cy, cx, cy + halfH, edgeCol, edgeCol, edgeCol, centerCol);
-        quadGrad(vc, pose, cx, cy, cx + halfW, cy + halfH, centerCol, edgeCol, edgeCol, edgeCol);
+        quadGrad(vertices, pose, cx - halfW, cy - halfH, cx, cy, edgeCol, edgeCol, centerCol, edgeCol);
+        quadGrad(vertices, pose, cx, cy - halfH, cx + halfW, cy, edgeCol, centerCol, edgeCol, edgeCol);
+        quadGrad(vertices, pose, cx - halfW, cy, cx, cy + halfH, edgeCol, edgeCol, edgeCol, centerCol);
+        quadGrad(vertices, pose, cx, cy, cx + halfW, cy + halfH, centerCol, edgeCol, edgeCol, edgeCol);
     }
 
     private static void drawDivineTitleMotes(MultiBufferSource.BufferSource buffers, Matrix4f pose,
                                              float x, float y, int textW, long millis) {
-        VertexConsumer vc = buffers.getBuffer(RenderType.gui());
-        for (TitleMote m : DIVINE_MOTES) {
-            float u = ((millis / m.periodMs) + m.phaseOffset) % 1.0F;
-            float fade = u < 0.25F ? (u / 0.25F) : (u > 0.65F ? (1F - (u - 0.65F) / 0.35F) : 1F);
+        VertexConsumer vertices = buffers.getBuffer(RenderType.gui());
+        for (TitleMote mote : DIVINE_MOTES) {
+            float progress = ((millis / mote.periodMs) + mote.phaseOffset) % 1.0F;
+            float fade = progress < 0.25F ? (progress / 0.25F)
+                    : (progress > 0.65F ? (1F - (progress - 0.65F) / 0.35F) : 1F);
             fade = fade * fade * (3F - 2F * fade);
             if (fade <= 0.03F) continue;
 
-            float mx = x - 1.5F + m.xFrac * (textW + 3.0F) + Mth.sin(u * Mth.TWO_PI + m.phaseOffset * 6F) * 1.0F;
-            float my = y + 7.2F - u * 8.6F;
-            int r = (m.rgb >> 16) & 0xFF;
-            int g = (m.rgb >> 8) & 0xFF;
-            int b = m.rgb & 0xFF;
+            float moteX = x - 1.5F + mote.xFrac * (textW + 3.0F)
+                    + Mth.sin(progress * Mth.TWO_PI + mote.phaseOffset * 6F) * 1.0F;
+            float moteY = y + 7.2F - progress * 8.6F;
+            int r = (mote.rgb >> 16) & 0xFF;
+            int g = (mote.rgb >> 8) & 0xFF;
+            int b = mote.rgb & 0xFF;
 
-            if (m.star) {
-                float twinkle = 0.72F + 0.28F * Mth.sin(millis * 0.012F + m.phaseOffset * 12F);
-                float a = fade * twinkle;
+            if (mote.star) {
+                float twinkle = 0.72F + 0.28F * Mth.sin(millis * 0.012F + mote.phaseOffset * 12F);
+                float alpha = fade * twinkle;
                 float arm = 1.65F + 0.65F * twinkle;
-                int coreCol = FastColor.ARGB32.color(Math.round(a * 245F), 255, 255, 255);
-                int rayCol = FastColor.ARGB32.color(Math.round(a * 145F), r, g, b);
-                // Delicate horizontal & vertical starlight spikes + bright center pixel
-                solidQuad(vc, pose, mx - arm, my - 0.32F, mx + arm, my + 0.32F, rayCol);
-                solidQuad(vc, pose, mx - 0.32F, my - arm, mx + 0.32F, my + arm, rayCol);
-                solidQuad(vc, pose, mx - 0.55F, my - 0.55F, mx + 0.55F, my + 0.55F, coreCol);
+                int coreCol = FastColor.ARGB32.color(Math.round(alpha * 245F), 255, 255, 255);
+                int rayCol = FastColor.ARGB32.color(Math.round(alpha * 145F), r, g, b);
+                solidQuad(vertices, pose, moteX - arm, moteY - 0.32F, moteX + arm, moteY + 0.32F, rayCol);
+                solidQuad(vertices, pose, moteX - 0.32F, moteY - arm, moteX + 0.32F, moteY + arm, rayCol);
+                solidQuad(vertices, pose, moteX - 0.55F, moteY - 0.55F, moteX + 0.55F, moteY + 0.55F, coreCol);
             } else {
                 int dotCol = FastColor.ARGB32.color(Math.round(fade * 195F), r, g, b);
-                solidQuad(vc, pose, mx - 0.48F, my - 0.48F, mx + 0.48F, my + 0.48F, dotCol);
+                solidQuad(vertices, pose, moteX - 0.48F, moteY - 0.48F, moteX + 0.48F, moteY + 0.48F, dotCol);
             }
         }
     }
 
-    private static void solidQuad(VertexConsumer vc, Matrix4f pose, float x0, float y0, float x1, float y1, int argb) {
-        vc.addVertex(pose, x0, y0, 0F).setColor(argb);
-        vc.addVertex(pose, x0, y1, 0F).setColor(argb);
-        vc.addVertex(pose, x1, y1, 0F).setColor(argb);
-        vc.addVertex(pose, x1, y0, 0F).setColor(argb);
+    private static void solidQuad(VertexConsumer vertices, Matrix4f pose, float x0, float y0, float x1, float y1, int argb) {
+        vertices.addVertex(pose, x0, y0, 0F).setColor(argb);
+        vertices.addVertex(pose, x0, y1, 0F).setColor(argb);
+        vertices.addVertex(pose, x1, y1, 0F).setColor(argb);
+        vertices.addVertex(pose, x1, y0, 0F).setColor(argb);
     }
 
-    private static void quadGrad(VertexConsumer vc, Matrix4f pose, float x0, float y0, float x1, float y1,
-                                 int tl, int bl, int br, int tr) {
-        vc.addVertex(pose, x0, y0, 0F).setColor(tl);
-        vc.addVertex(pose, x0, y1, 0F).setColor(bl);
-        vc.addVertex(pose, x1, y1, 0F).setColor(br);
-        vc.addVertex(pose, x1, y0, 0F).setColor(tr);
+    private static void quadGrad(VertexConsumer vertices, Matrix4f pose, float x0, float y0, float x1, float y1,
+                                 int topLeft, int botLeft, int botRight, int topRight) {
+        vertices.addVertex(pose, x0, y0, 0F).setColor(topLeft);
+        vertices.addVertex(pose, x0, y1, 0F).setColor(botLeft);
+        vertices.addVertex(pose, x1, y1, 0F).setColor(botRight);
+        vertices.addVertex(pose, x1, y0, 0F).setColor(topRight);
     }
 
     private static void drawShaderMasked(FormattedCharSequence text, Font font, int x, int y, Matrix4f pose,

@@ -1,17 +1,17 @@
 package com.fly.astraladdon.client.effect;
 
-import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.client.lib.CustomModelsAA;
 import com.fly.astraladdon.client.render.entity.AstralBladeRenderer;
 import com.fly.astraladdon.common.attunement.BladeAttunement;
 import com.fly.astraladdon.common.entity.AstralBladeEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.util.FastColor;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.ArrayDeque;
@@ -19,17 +19,16 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 
-@EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class BladeAfterimages {
+public class BladeAfterimages {
+
     private static final int LIFETIME = 8;
     private static final double SPACING = 1.65;
     private static final int MAX_SNAPSHOTS = 96;
     private static final int DARK_AFTERIMAGE_RGB = 0x8F5BFF;
     private static final Deque<Snapshot> SNAPSHOTS = new ArrayDeque<>();
     private static final Map<AstralBladeEntity, Double> TO_NEXT = new HashMap<>();
-    private static ClientLevel level;
 
-    private BladeAfterimages() {}
+    private static ClientLevel level;
 
     public static void tick(ClientLevel current) {
         if (level != current) {
@@ -60,24 +59,16 @@ public final class BladeAfterimages {
         TO_NEXT.put(blade, remaining - distance);
     }
 
-    private static void capture(AstralBladeEntity blade, Vec3 position) {
-        if (SNAPSHOTS.size() == MAX_SNAPSHOTS) {
-            SNAPSHOTS.removeFirst();
-        }
-        SNAPSHOTS.addLast(new Snapshot(position, blade.getLookAngle(), blade.tickCount, level.getGameTime(), blade.isDarkTwin()));
-    }
-
-    @SubscribeEvent
-    public static void render(RenderLevelStageEvent event) {
-        Minecraft client = Minecraft.getInstance();
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || SNAPSHOTS.isEmpty() || client.level != level) {
+    public static void render(MultiBufferSource.BufferSource buffers, RenderLevelStageEvent event,
+                              ClientLevel activeLevel, float partialTick, long gameTime) {
+        if (SNAPSHOTS.isEmpty() || activeLevel != level) {
             return;
         }
+        Minecraft client = Minecraft.getInstance();
         Vec3 camera = event.getCamera().getPosition();
-        var poses = event.getPoseStack();
-        var buffers = client.renderBuffers().bufferSource();
-        var vertices = buffers.getBuffer(AstralBladeRenderer.GLOW);
-        var glowModel = client.getModelManager().getModel(CustomModelsAA.ASTRAL_BLADE_GLOW);
+        PoseStack poses = event.getPoseStack();
+        VertexConsumer vertices = buffers.getBuffer(AstralBladeRenderer.GLOW);
+        BakedModel glowModel = client.getModelManager().getModel(CustomModelsAA.ASTRAL_BLADE_GLOW);
         int lightRgb = BladeEffects.rgb(BladeAttunement.VICIO);
         float lightR = FastColor.ARGB32.red(lightRgb) / 255.0F;
         float lightG = FastColor.ARGB32.green(lightRgb) / 255.0F;
@@ -85,11 +76,10 @@ public final class BladeAfterimages {
         float darkR = FastColor.ARGB32.red(DARK_AFTERIMAGE_RGB) / 255.0F;
         float darkG = FastColor.ARGB32.green(DARK_AFTERIMAGE_RGB) / 255.0F;
         float darkB = FastColor.ARGB32.blue(DARK_AFTERIMAGE_RGB) / 255.0F;
-        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         for (Snapshot snapshot : SNAPSHOTS) {
-            float age = level.getGameTime() - snapshot.born() + partialTick;
+            float age = gameTime - snapshot.born() + partialTick;
             float alpha = 0.46F * (1.0F - age / LIFETIME);
-            if (alpha > 0) {
+            if (alpha > 0F) {
                 Vec3 relative = snapshot.position().subtract(camera);
                 poses.pushPose();
                 poses.translate(relative.x, relative.y, relative.z);
@@ -102,6 +92,13 @@ public final class BladeAfterimages {
             }
         }
         buffers.endBatch(AstralBladeRenderer.GLOW);
+    }
+
+    private static void capture(AstralBladeEntity blade, Vec3 position) {
+        if (SNAPSHOTS.size() == MAX_SNAPSHOTS) {
+            SNAPSHOTS.removeFirst();
+        }
+        SNAPSHOTS.addLast(new Snapshot(position, blade.getLookAngle(), blade.tickCount, level.getGameTime(), blade.isDarkTwin()));
     }
 
     private record Snapshot(Vec3 position, Vec3 look, int bladeAge, long born, boolean darkTwin) {}

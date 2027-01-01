@@ -8,28 +8,26 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 
+import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
-/**
- * Triggers death-constellation visuals whenever a non-player creature is slain by a registered
- * Astral Addon magical damage type or custom damage source matcher.
- */
-public final class DeathConstellationHandler {
+public class DeathConstellationHandler {
+
     private static final int PRISM_GLOW = 0xFFC85A;
     private static final int STAR_RAIN_GLOW = 0x8BE8FF;
     private static final int STARLIGHT_ARROW_GLOW = 0xB49AFF;
     private static final int BOTTLED_STAR_GLOW = 0xFFE898;
     private static final int LIBRA_FATE_GLOW = 0xF2D88A;
-
-    private record SourceMatcher(Predicate<DamageSource> predicate, ToIntFunction<DamageSource> colorResolver) {}
 
     private static final Map<ResourceKey<DamageType>, ToIntFunction<DamageSource>> DAMAGE_TYPE_COLORS = new LinkedHashMap<>();
     private static final List<SourceMatcher> CUSTOM_MATCHERS = new CopyOnWriteArrayList<>();
@@ -48,8 +46,6 @@ public final class DeathConstellationHandler {
         registerMatcher(source -> source.getDirectEntity() instanceof StarlightArrowProjectile, source -> STARLIGHT_ARROW_GLOW);
     }
 
-    private DeathConstellationHandler() {}
-
     public static void register(ResourceKey<DamageType> damageType, int glowColor) {
         DAMAGE_TYPE_COLORS.put(damageType, source -> glowColor);
     }
@@ -63,12 +59,12 @@ public final class DeathConstellationHandler {
     }
 
     public static void onLivingDeath(LivingDeathEvent event) {
-        var victim = event.getEntity();
+        LivingEntity victim = event.getEntity();
         if (!(victim.level() instanceof ServerLevel) || victim instanceof Player) return;
-        var source = event.getSource();
+        DamageSource source = event.getSource();
         Integer glowColor = resolveGlowColor(source);
         if (glowColor == null) return;
-        var claim = WhereStarsReturnHandler.claim(victim, source);
+        WhereStarsReturnHandler.Claim claim = WhereStarsReturnHandler.claim(victim, source);
         if (claim != null) {
             DeathConstellationEffect.send(victim, glowColor, claim.absorber(), claim.flightTicks(), claim.absorbMainStar());
         } else {
@@ -76,8 +72,9 @@ public final class DeathConstellationHandler {
         }
     }
 
+    @Nullable
     private static Integer resolveGlowColor(DamageSource source) {
-        var keyOpt = source.typeHolder().unwrapKey();
+        Optional<ResourceKey<DamageType>> keyOpt = source.typeHolder().unwrapKey();
         if (keyOpt.isPresent()) {
             ToIntFunction<DamageSource> resolver = DAMAGE_TYPE_COLORS.get(keyOpt.get());
             if (resolver != null) return resolver.applyAsInt(source);
@@ -89,4 +86,6 @@ public final class DeathConstellationHandler {
         }
         return null;
     }
+
+    private record SourceMatcher(Predicate<DamageSource> predicate, ToIntFunction<DamageSource> colorResolver) {}
 }

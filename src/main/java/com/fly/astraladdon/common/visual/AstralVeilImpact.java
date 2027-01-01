@@ -11,6 +11,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 public record AstralVeilImpact(Vec3 point, Vec3 normal) implements VisualEffectTypes.Effect {
+
     private static final StreamCodec<RegistryFriendlyByteBuf, AstralVeilImpact> STREAM_CODEC = StreamCodec.composite(
             BladeVisualEffect.POSITION, AstralVeilImpact::point,
             StarShieldImpact.DIRECTION, AstralVeilImpact::normal,
@@ -18,8 +19,8 @@ public record AstralVeilImpact(Vec3 point, Vec3 normal) implements VisualEffectT
     public static final VisualEffectTypes.EffectType<AstralVeilImpact> TYPE =
             new VisualEffectTypes.EffectType<>(AstralAddon.key("astral_veil_impact"), STREAM_CODEC);
 
-    @OnlyIn(Dist.CLIENT)
     @Override
+    @OnlyIn(Dist.CLIENT)
     public void playEffect(RandomSource random) {
         AstralVeilEffects.hit(this, random);
     }

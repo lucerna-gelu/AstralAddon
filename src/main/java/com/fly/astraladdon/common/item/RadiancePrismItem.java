@@ -17,14 +17,15 @@ import net.minecraft.world.level.Level;
 
 import java.util.List;
 
-public final class RadiancePrismItem extends Item {
+public class RadiancePrismItem extends Item {
+
     public RadiancePrismItem(Properties properties) {
         super(properties);
     }
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        var stack = player.getItemInHand(hand);
+        ItemStack stack = player.getItemInHand(hand);
         if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || !RadiancePrismCombat.canUse(player)) {
             return InteractionResultHolder.fail(stack);
         }
@@ -32,7 +33,7 @@ public final class RadiancePrismItem extends Item {
             if (!RadiancePrismCombat.beginChannel(serverPlayer)) {
                 return InteractionResultHolder.fail(stack);
             }
-        } else if (StellarManaHandler.availableGlimmer(player) + 1.0E-6 < RadiancePrismCombat.beamCost()) {
+        } else if (StellarManaHandler.availableGlimmer(player) + 1.0E-6D < RadiancePrismCombat.beamCost()) {
             return InteractionResultHolder.fail(stack);
         }
         player.startUsingItem(hand);
@@ -42,13 +43,15 @@ public final class RadiancePrismItem extends Item {
     @Override
     public void onUseTick(Level level, LivingEntity entity, ItemStack stack, int remaining) {
         if (entity instanceof ServerPlayer player) {
-            RadiancePrismCombat.channel(player, getUseDuration(stack, player) - remaining);
+            RadiancePrismCombat.channel(player, this.getUseDuration(stack, player) - remaining);
         }
     }
 
     @Override
     public void onStopUsing(ItemStack stack, LivingEntity entity, int remaining) {
-        if (entity instanceof ServerPlayer player) RadiancePrismCombat.endChannel(player);
+        if (entity instanceof ServerPlayer player) {
+            RadiancePrismCombat.endChannel(player);
+        }
     }
 
     @Override

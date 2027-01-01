@@ -23,16 +23,14 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-/** Shared lifecycle, particle budget, and dispatch for「星界虚影」(Astral Phantasm) visuals. */
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class SpectralEffects {
+public class SpectralEffects {
+
     private static final ColorWrapper SPECTRAL_CYAN = ColorWrapper.of(88, 166, 255);
     private static final ColorWrapper SPECTRAL_VIOLET = ColorWrapper.of(140, 91, 255);
     private static final ColorWrapper SPECTRAL_CORE = ColorWrapper.of(232, 247, 255);
 
     private static ClientLevel effectLevel;
-
-    private SpectralEffects() {}
 
     public static void clear() {
         SpectralTraces.clear();
@@ -48,19 +46,21 @@ public final class SpectralEffects {
             effectLevel = level;
         }
         Vec3 pos = effect.position();
-        if (Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(pos) > 64 * 64) return;
+        if (Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(pos) > 64.0D * 64.0D) {
+            return;
+        }
         switch (effect.kind()) {
             case GRANT -> {
                 SpectralTraces.spawnAdaptationRing(effect, random);
-                spawnBurst(pos, 36, 0.15, 0.22F, 26, random);
+                spawnBurst(pos, 36, 0.15D, 0.22F, 26, random);
             }
             case ADAPT_COMPLETE -> {
                 SpectralTraces.spawnAdaptationRing(effect, random);
-                spawnBurst(pos, 22, 0.13, 0.18F, 20, random);
+                spawnBurst(pos, 22, 0.13D, 0.18F, 20, random);
             }
             case ADAPT_STEP -> {
                 SpectralTraces.spawnAdaptationRing(effect, random);
-                dust(pos, new Vec3(0, 0.03, 0), 5 + Math.round(effect.progress() * 5.0F), random);
+                dust(pos, new Vec3(0.0D, 0.03D, 0.0D), 5 + Math.round(effect.progress() * 5.0F), random);
             }
             case PHASE_PASS, PHASE_SHIFT -> SpectralTraces.impact(effect, random);
         }
@@ -95,8 +95,12 @@ public final class SpectralEffects {
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS) SpectralPlayerLayer.beginFrame();
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) SpectralPlayerLayer.endCapture();
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS) {
+            SpectralPlayerLayer.beginFrame();
+        }
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            SpectralPlayerLayer.endCapture();
+        }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != effectLevel || effectLevel == null) return;
@@ -107,33 +111,44 @@ public final class SpectralEffects {
         }
     }
 
-    private static int particleCount(Vec3 center, int count) {
-        Minecraft mc = Minecraft.getInstance();
-        double d = mc.gameRenderer.getMainCamera().getPosition().distanceToSqr(center);
-        var setting = mc.options.particles().get();
-        if (d > 32 * 32 || setting == ParticleStatus.MINIMAL) return 0;
-        if (setting != ParticleStatus.ALL || d > 16 * 16) count = (count + 1) / 2;
-        return count;
-    }
-
     static void dust(Vec3 center, Vec3 drift, int count, RandomSource random) {
-        count = particleCount(center, count);
-        for (int i = 0; i < count; i++) {
-            Vector3 offset = Vector3.random(random).normalize().multiply(0.13);
+        int scaled = particleCount(center, count);
+        for (int i = 0; i < scaled; i++) {
+            Vector3 offset = Vector3.random(random).normalize().multiply(0.13D);
+            ColorWrapper tint;
+            if (i % 3 == 0) {
+                tint = SPECTRAL_CORE;
+            } else if (i % 2 == 0) {
+                tint = SPECTRAL_CYAN;
+            } else {
+                tint = SPECTRAL_VIOLET;
+            }
             EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE)
                     .spawn(new Vector3(center).add(offset))
-                    .color(FXColorFunction.constant(i % 3 == 0 ? SPECTRAL_CORE : i % 2 == 0 ? SPECTRAL_CYAN : SPECTRAL_VIOLET))
+                    .color(FXColorFunction.constant(tint))
                     .setScale(0.09F + random.nextFloat() * 0.08F)
-                    .setAlpha(0.76F).alpha(FXAlphaFunction.FADE_OUT)
-                    .setMotion(new Vector3(drift).add(offset.multiply(0.24)))
+                    .setAlpha(0.76F)
+                    .alpha(FXAlphaFunction.FADE_OUT)
+                    .setMotion(new Vector3(drift).add(offset.multiply(0.24D)))
                     .setMaxAge(7 + random.nextInt(5));
         }
     }
 
+    private static int particleCount(Vec3 center, int count) {
+        Minecraft mc = Minecraft.getInstance();
+        double distSq = mc.gameRenderer.getMainCamera().getPosition().distanceToSqr(center);
+        ParticleStatus setting = mc.options.particles().get();
+        if (distSq > 32.0D * 32.0D || setting == ParticleStatus.MINIMAL) return 0;
+        if (setting != ParticleStatus.ALL || distSq > 16.0D * 16.0D) {
+            count = (count + 1) / 2;
+        }
+        return count;
+    }
+
     private static void spawnBurst(Vec3 center, int count, double speed, float scale, int maxAge, RandomSource rng) {
-        count = particleCount(center, count);
-        for (int i = 0; i < count; i++) {
-            Vector3 dir = Vector3.random(rng).normalize().multiply(speed * (0.45 + rng.nextDouble() * 0.95));
+        int scaled = particleCount(center, count);
+        for (int i = 0; i < scaled; i++) {
+            Vector3 dir = Vector3.random(rng).normalize().multiply(speed * (0.45D + rng.nextDouble() * 0.95D));
             ColorWrapper tint = switch (i % 3) {
                 case 0 -> SPECTRAL_CORE;
                 case 1 -> SPECTRAL_CYAN;

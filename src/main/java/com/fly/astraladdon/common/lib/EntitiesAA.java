@@ -13,7 +13,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-public final class EntitiesAA {
+public class EntitiesAA {
 
     public static final DeferredRegister<EntityType<?>> ENTITY_REGISTER =
             DeferredRegister.create(Registries.ENTITY_TYPE, AstralAddon.MODID);
@@ -65,6 +65,4 @@ public final class EntitiesAA {
                     .clientTrackingRange(8)
                     .updateInterval(4)
                     .build(AstralAddon.key("dimmed_star").toString()));
-
-    private EntitiesAA() {}
 }

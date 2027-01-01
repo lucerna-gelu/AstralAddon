@@ -1,41 +1,37 @@
 package com.fly.astraladdon.client.effect;
 
-import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.lib.RenderTypesAA;
 import com.fly.astraladdon.client.render.ConstellationRenderer;
 import com.fly.astraladdon.client.render.StarRainTrail;
 import com.fly.astraladdon.common.event.handler.WhereStarsReturnHandler;
 import com.fly.astraladdon.common.lib.AttachmentsAA;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.fly.astraladdon.common.mana.StellarMana;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import hellfirepvp.astralsorcery.client.effect.EffectHelper;
+import hellfirepvp.astralsorcery.client.effect.EffectTemplate;
 import hellfirepvp.astralsorcery.client.effect.function.FXAlphaFunction;
 import hellfirepvp.astralsorcery.client.effect.function.FXColorFunction;
+import hellfirepvp.astralsorcery.client.effect.vfx.VFXFacingParticle;
 import hellfirepvp.astralsorcery.client.lib.EffectTemplatesAS;
-import hellfirepvp.astralsorcery.client.render.RenderTypeBuilder;
-import hellfirepvp.astralsorcery.client.util.Blending;
 import hellfirepvp.astralsorcery.common.util.data.ColorWrapper;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderStateShard;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
 
-@EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class WhereStarsReturnEffects {
+public class WhereStarsReturnEffects {
+
     private static final int MAX_ACTIVE_STARS = 96;
     private static final int MAX_RIPPLES = 12;
     private static final int TRAIL_SAMPLES = 14;
@@ -49,44 +45,20 @@ public final class WhereStarsReturnEffects {
     private static final float ORBIT_TRAIL_TICKS = 6.5F;
     private static final float ASCEND_TRAIL_TICKS = 5.5F;
 
-    private static final RenderType LIGHT = type("where_stars_return_light", VertexFormat.Mode.TRIANGLES);
-    private static final RenderType RIBBONS = type("where_stars_return_ribbons", VertexFormat.Mode.QUADS);
+    private static final RenderType LIGHT = RenderTypesAA.TRIANGLES_DEPTH;
+    private static final RenderType RIBBONS = RenderTypesAA.QUADS_DEPTH;
 
     private static final List<ReturningStar> STARS = new ArrayList<>();
     private static final List<AbsorptionRipple> RIPPLES = new ArrayList<>();
     private static ClientLevel level;
 
-    private WhereStarsReturnEffects() {}
-
-    public static void registerBuffers(RegisterRenderBuffersEvent event) {
-        event.registerRenderBuffer(LIGHT);
-        event.registerRenderBuffer(RIBBONS);
-    }
-
-    private static RenderType type(String name, VertexFormat.Mode mode) {
-        return RenderType.create(AstralAddon.key(name).toString(), DefaultVertexFormat.POSITION_COLOR,
-                mode, 8192, false, false, RenderTypeBuilder.builder().shader(RenderStateShard.POSITION_COLOR_SHADER)
-                        .disableTexture().disableDepthMask().disableCull()
-                        .blend(Blending.ADDITIVE_ALPHA).particleShaderTarget().build());
-    }
-
     public static void clear() {
         useLevel(null);
     }
 
-    private static void useLevel(ClientLevel current) {
-        if (level != current) {
-            STARS.clear();
-            RIPPLES.clear();
-            level = current;
-        }
-    }
-
-    public record StarSeed(Vec3 position, double radius, boolean mainStar) {}
-
     public static void spawnFromConstellation(int absorberId, int glowColor, int flightTicks,
                                               Vec3 constellationCenter, List<StarSeed> seeds) {
-        var client = Minecraft.getInstance();
+        Minecraft client = Minecraft.getInstance();
         useLevel(client.level);
         if (level == null || seeds.isEmpty()) return;
         long now = level.getGameTime();
@@ -94,32 +66,35 @@ public final class WhereStarsReturnEffects {
         int companionIdx = 0;
 
         for (StarSeed seed : seeds) {
-            if (STARS.size() >= MAX_ACTIVE_STARS) STARS.removeFirst();
+            if (STARS.size() >= MAX_ACTIVE_STARS) {
+                STARS.removeFirst();
+            }
             Vec3 outward = seed.position().subtract(constellationCenter);
-            if (outward.lengthSqr() < 1.0E-4) {
+            if (outward.lengthSqr() < 1.0E-4D) {
                 double angle = random.nextDouble() * Math.TAU;
-                outward = new Vec3(Math.cos(angle), 0.35, Math.sin(angle));
+                outward = new Vec3(Math.cos(angle), 0.35D, Math.sin(angle));
             } else {
                 outward = outward.normalize();
             }
             int delay = seed.mainStar()
                     ? WhereStarsReturnHandler.MAIN_STAR_DELAY
                     : companionIdx++ * WhereStarsReturnHandler.COMPANION_STAGGER;
-            double lift = seed.mainStar() ? 1.15 + random.nextDouble() * 0.45 : 0.45 + random.nextDouble() * 0.55;
-            double spread = seed.mainStar() ? 1.1 : 0.75 + random.nextDouble() * 0.55;
-            Vec3 launchOffset = outward.scale(spread).add(0, lift, 0);
-            double sideSign = (companionIdx & 1) == 0 ? 1.0 : -1.0;
+            double lift = seed.mainStar()
+                    ? 1.15D + random.nextDouble() * 0.45D
+                    : 0.45D + random.nextDouble() * 0.55D;
+            double spread = seed.mainStar() ? 1.1D : 0.75D + random.nextDouble() * 0.55D;
+            Vec3 launchOffset = outward.scale(spread).add(0.0D, lift, 0.0D);
+            double sideSign = (companionIdx & 1) == 0 ? 1.0D : -1.0D;
             STARS.add(new ReturningStar(
                     absorberId, seed.mainStar(), glowColor,
-                    Mth.clamp(seed.radius(), 0.036, 0.14),
+                    Mth.clamp(seed.radius(), 0.036D, 0.14D),
                     seed.position(), launchOffset, sideSign,
                     now + delay, Math.max(10, flightTicks), random.nextFloat() * Mth.TWO_PI));
         }
     }
 
-    /** Called when local player mana is restored by Where Stars Return so orbiting stars visibly rush in. */
     public static void onLocalManaRestored(boolean starPool) {
-        var client = Minecraft.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null || level == null) return;
         int localId = client.player.getId();
         long now = level.getGameTime();
@@ -131,12 +106,9 @@ public final class WhereStarsReturnEffects {
         }
     }
 
-    @SubscribeEvent
-    public static void onClientTick(ClientTickEvent.Post event) {
-        var client = Minecraft.getInstance();
-        useLevel(client.level);
-        if (level == null || client.isPaused()) return;
-        long now = level.getGameTime();
+    public static void tick(ClientLevel activeLevel, long now) {
+        Minecraft client = Minecraft.getInstance();
+        useLevel(activeLevel);
 
         RIPPLES.removeIf(ripple -> now - ripple.started >= RIPPLE_TICKS);
         if (STARS.isEmpty()) return;
@@ -149,27 +121,23 @@ public final class WhereStarsReturnEffects {
         }
     }
 
-    @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
-        var client = Minecraft.getInstance();
-        useLevel(client.level);
-        if (level == null || (STARS.isEmpty() && RIPPLES.isEmpty())) return;
+    public static void render(MultiBufferSource.BufferSource buffers, RenderLevelStageEvent event,
+                              ClientLevel activeLevel, float partial, long now) {
+        Minecraft client = Minecraft.getInstance();
+        useLevel(activeLevel);
+        if (STARS.isEmpty() && RIPPLES.isEmpty()) return;
 
-        var camera = event.getCamera();
+        Camera camera = event.getCamera();
         Vec3 cameraPos = camera.getPosition();
-        Vec3 right = new Vector3(1, 0, 0).rotate(camera.rotation()).toVector3d();
-        Vec3 up = new Vector3(0, 1, 0).rotate(camera.rotation()).toVector3d();
-        var look = camera.getLookVector();
+        Vec3 right = new Vector3(1.0D, 0.0D, 0.0D).rotate(camera.rotation()).toVector3d();
+        Vec3 up = new Vector3(0.0D, 1.0D, 0.0D).rotate(camera.rotation()).toVector3d();
+        Vector3f look = camera.getLookVector();
         Vec3 forward = new Vec3(look.x(), look.y(), look.z());
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
-        long now = level.getGameTime();
         boolean localFirstPerson = client.options.getCameraType().isFirstPerson()
                 && camera.getEntity() == client.player;
 
-        var buffers = client.renderBuffers().bufferSource();
-        var lights = buffers.getBuffer(LIGHT);
-        var ribbons = buffers.getBuffer(RIBBONS);
+        VertexConsumer lights = buffers.getBuffer(LIGHT);
+        VertexConsumer ribbons = buffers.getBuffer(RIBBONS);
 
         for (ReturningStar star : STARS) {
             star.render(level, lights, ribbons, cameraPos, right, up, forward, now, partial,
@@ -183,10 +151,20 @@ public final class WhereStarsReturnEffects {
         buffers.endBatch(RIBBONS);
     }
 
+    private static void useLevel(ClientLevel current) {
+        if (level != current) {
+            STARS.clear();
+            RIPPLES.clear();
+            level = current;
+        }
+    }
+
     private static int countOrbiting(int absorberId) {
         int count = 0;
         for (ReturningStar star : STARS) {
-            if (star.absorberId == absorberId && star.phase == Phase.ORBITING) count++;
+            if (star.absorberId == absorberId && star.phase == Phase.ORBITING) {
+                count++;
+            }
         }
         return count;
     }
@@ -201,21 +179,24 @@ public final class WhereStarsReturnEffects {
     }
 
     private static boolean poolIsFull(Player player, boolean mainStar) {
-        var mana = player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA);
+        StellarMana mana = player.getExistingDataOrNull(AttachmentsAA.STELLAR_MANA);
         if (mana == null) return false;
         return mainStar
-                ? mana.stars() + 1.0E-4 >= mana.starCapacity()
-                : mana.mana() + 1.0E-4 >= mana.capacity();
+                ? mana.stars() + 1.0E-4D >= mana.starCapacity()
+                : mana.mana() + 1.0E-4D >= mana.capacity();
     }
 
     private static void spawnAbsorbMotes(Vec3 pos, int glowColor, boolean mainStar, RandomSource random) {
         int count = mainStar ? 8 : 3;
         ColorWrapper tint = ColorWrapper.opaque(glowColor);
-        var particles = EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
+        EffectHelper.Builder<EffectTemplate<VFXFacingParticle>, VFXFacingParticle> particles =
+                EffectHelper.of(EffectTemplatesAS.GENERIC_PARTICLE);
         for (int i = 0; i < count; i++) {
             double angle = random.nextDouble() * Math.TAU;
-            double speed = mainStar ? 0.045 + random.nextDouble() * 0.045 : 0.028 + random.nextDouble() * 0.026;
-            Vec3 vel = new Vec3(Math.cos(angle) * speed, 0.015 + random.nextDouble() * 0.032, Math.sin(angle) * speed);
+            double speed = mainStar
+                    ? 0.045D + random.nextDouble() * 0.045D
+                    : 0.028D + random.nextDouble() * 0.026D;
+            Vec3 vel = new Vec3(Math.cos(angle) * speed, 0.015D + random.nextDouble() * 0.032D, Math.sin(angle) * speed);
             particles.spawn(new Vector3(pos))
                     .setScale((mainStar ? 0.075F : 0.048F) + random.nextFloat() * 0.03F)
                     .setAlpha(mainStar ? 0.78F : 0.56F)
@@ -226,6 +207,8 @@ public final class WhereStarsReturnEffects {
         }
     }
 
+    public record StarSeed(Vec3 position, double radius, boolean mainStar) {}
+
     private enum Phase {
         WAITING,
         HOMING,
@@ -235,7 +218,8 @@ public final class WhereStarsReturnEffects {
         FADING
     }
 
-    private static final class ReturningStar {
+    private static class ReturningStar {
+
         private final int absorberId;
         private final boolean mainStar;
         private final int glowColor;
@@ -272,367 +256,385 @@ public final class WhereStarsReturnEffects {
             this.launchTick = launchTick;
             this.flightTicks = flightTicks;
             this.orbitAngleSeed = orbitAngleSeed;
-            this.orbitSpeed = (mainStar ? 0.085F : 0.105F) * (sideSign > 0 ? 1F : -1F);
-            this.orbitRadius = mainStar ? 0.88 : 0.70 + (orbitAngleSeed % 0.24);
-            this.orbitHeight = mainStar ? 1.42 : 1.15 + (orbitAngleSeed % 0.28);
-            this.orbitTilt = (float) ((sideSign > 0 ? 0.24 : -0.24) + (mainStar ? 0.08 : 0.0));
+            this.orbitSpeed = (mainStar ? 0.085F : 0.105F) * (sideSign > 0.0D ? 1.0F : -1.0F);
+            this.orbitRadius = mainStar ? 0.88D : 0.70D + (orbitAngleSeed % 0.24D);
+            this.orbitHeight = mainStar ? 1.42D : 1.15D + (orbitAngleSeed % 0.28D);
+            this.orbitTilt = (float) ((sideSign > 0.0D ? 0.24D : -0.24D) + (mainStar ? 0.08D : 0.0D));
             this.phaseOrigin = startPos;
             this.lastWorldTarget = startPos;
         }
 
         private boolean tick(ClientLevel level, long now, Player localPlayer) {
-            Player absorber = level.getEntity(absorberId) instanceof Player p && p.isAlive() ? p : null;
-            if (absorber != null) lastWorldTarget = absorberChest(absorber, 1F);
+            Player absorber = level.getEntity(this.absorberId) instanceof Player player && player.isAlive()
+                    ? player
+                    : null;
+            if (absorber != null) {
+                this.lastWorldTarget = absorberChest(absorber, 1.0F);
+            }
 
-            switch (phase) {
+            switch (this.phase) {
                 case WAITING -> {
-                    if (now >= launchTick) {
-                        phase = Phase.HOMING;
-                        phaseStartTick = now;
+                    if (now >= this.launchTick) {
+                        this.phase = Phase.HOMING;
+                        this.phaseStartTick = now;
                     }
                     return true;
                 }
                 case HOMING -> {
                     if (absorber == null) {
-                        beginAscend(null, now);
+                        this.beginAscend(null, now);
                         return true;
                     }
-                    if (now - phaseStartTick >= flightTicks) {
-                        if (WhereStarsReturnHandler.hasCharm(absorber) && poolIsFull(absorber, mainStar)) {
-                            if (countOrbiting(absorberId) >= WhereStarsReturnHandler.MAX_ORBITING) {
-                                evictOldestOrbiting(absorberId, absorber, now);
+                    if (now - this.phaseStartTick >= this.flightTicks) {
+                        if (WhereStarsReturnHandler.hasCharm(absorber) && poolIsFull(absorber, this.mainStar)) {
+                            if (countOrbiting(this.absorberId) >= WhereStarsReturnHandler.MAX_ORBITING) {
+                                evictOldestOrbiting(this.absorberId, absorber, now);
                             }
-                            phaseOrigin = sampleHomingCurve(lastWorldTarget, 1F);
-                            phase = Phase.ORBITING;
-                            phaseStartTick = now;
-                            orbitExpiresAt = now + WhereStarsReturnHandler.ORBIT_HOLD_TICKS;
+                            this.phaseOrigin = this.sampleHomingCurve(this.lastWorldTarget, 1.0F);
+                            this.phase = Phase.ORBITING;
+                            this.phaseStartTick = now;
+                            this.orbitExpiresAt = now + WhereStarsReturnHandler.ORBIT_HOLD_TICKS;
                         } else {
-                            completeAbsorption(absorber, now, level.random, absorber == localPlayer, false);
+                            this.completeAbsorption(absorber, now, level.random, absorber == localPlayer, false);
                         }
                     }
                     return true;
                 }
                 case ORBITING -> {
-                    if (absorber == null || !WhereStarsReturnHandler.hasCharm(absorber) || now >= orbitExpiresAt) {
-                        beginAscend(absorber, now);
+                    if (absorber == null || !WhereStarsReturnHandler.hasCharm(absorber) || now >= this.orbitExpiresAt) {
+                        this.beginAscend(absorber, now);
                         return true;
                     }
-                    if (!poolIsFull(absorber, mainStar)) {
-                        beginDart(absorber, now);
+                    if (!poolIsFull(absorber, this.mainStar)) {
+                        this.beginDart(absorber, now);
                         return true;
                     }
                     return true;
                 }
                 case DARTING -> {
                     if (absorber == null) {
-                        phase = Phase.FADING;
-                        phaseStartTick = now;
-                        fadedFromDart = true;
+                        this.phase = Phase.FADING;
+                        this.phaseStartTick = now;
+                        this.fadedFromDart = true;
                         return true;
                     }
-                    if (now - phaseStartTick >= DART_TICKS) {
-                        completeAbsorption(absorber, now, level.random, absorber == localPlayer, true);
+                    if (now - this.phaseStartTick >= DART_TICKS) {
+                        this.completeAbsorption(absorber, now, level.random, absorber == localPlayer, true);
                     }
                     return true;
                 }
                 case ASCENDING -> {
-                    return now - phaseStartTick < ASCEND_TICKS;
+                    return now - this.phaseStartTick < ASCEND_TICKS;
                 }
                 case FADING -> {
-                    return now - phaseStartTick < FADE_TICKS;
+                    return now - this.phaseStartTick < FADE_TICKS;
                 }
             }
             return false;
         }
 
         private void beginDart(Player absorber, long now) {
-            float orbitAge = now - phaseStartTick;
-            phaseOrigin = sampleOrbitBlended(absorber, orbitAge, 1F);
-            phase = Phase.DARTING;
-            phaseStartTick = now;
+            float orbitAge = now - this.phaseStartTick;
+            this.phaseOrigin = this.sampleOrbitBlended(absorber, orbitAge, 1.0F);
+            this.phase = Phase.DARTING;
+            this.phaseStartTick = now;
         }
 
         private void beginAscend(Player absorber, long now) {
-            if (phase == Phase.ORBITING && absorber != null) {
-                float orbitAge = now - phaseStartTick;
-                phaseOrigin = sampleOrbitBlended(absorber, orbitAge, 1F);
-                Vec3 prev = sampleOrbitBlended(absorber, Math.max(0F, orbitAge - 0.5F), 1F);
-                Vec3 tangent = phaseOrigin.subtract(prev).scale(2.0);
-                ascendHorizVel = new Vec3(tangent.x, 0, tangent.z);
-                if (ascendHorizVel.lengthSqr() > 0.025) ascendHorizVel = ascendHorizVel.normalize().scale(0.15);
-            } else if (phase == Phase.HOMING) {
-                float u = Mth.clamp((now - phaseStartTick) / (float) flightTicks, 0F, 1F);
-                phaseOrigin = sampleHomingCurve(lastWorldTarget, u);
-                Vec3 prev = sampleHomingCurve(lastWorldTarget, Math.max(0F, u - 0.05F));
-                Vec3 tangent = phaseOrigin.subtract(prev);
-                ascendHorizVel = tangent.lengthSqr() > 1E-5
-                        ? new Vec3(tangent.x, 0, tangent.z).normalize().scale(0.12)
+            if (this.phase == Phase.ORBITING && absorber != null) {
+                float orbitAge = now - this.phaseStartTick;
+                this.phaseOrigin = this.sampleOrbitBlended(absorber, orbitAge, 1.0F);
+                Vec3 prev = this.sampleOrbitBlended(absorber, Math.max(0.0F, orbitAge - 0.5F), 1.0F);
+                Vec3 tangent = this.phaseOrigin.subtract(prev).scale(2.0D);
+                this.ascendHorizVel = new Vec3(tangent.x, 0.0D, tangent.z);
+                if (this.ascendHorizVel.lengthSqr() > 0.025D) {
+                    this.ascendHorizVel = this.ascendHorizVel.normalize().scale(0.15D);
+                }
+            } else if (this.phase == Phase.HOMING) {
+                float u = Mth.clamp((now - this.phaseStartTick) / (float) this.flightTicks, 0.0F, 1.0F);
+                this.phaseOrigin = this.sampleHomingCurve(this.lastWorldTarget, u);
+                Vec3 prev = this.sampleHomingCurve(this.lastWorldTarget, Math.max(0.0F, u - 0.05F));
+                Vec3 tangent = this.phaseOrigin.subtract(prev);
+                this.ascendHorizVel = tangent.lengthSqr() > 1.0E-5D
+                        ? new Vec3(tangent.x, 0.0D, tangent.z).normalize().scale(0.12D)
                         : Vec3.ZERO;
             } else {
-                ascendHorizVel = Vec3.ZERO;
+                this.ascendHorizVel = Vec3.ZERO;
             }
-            phase = Phase.ASCENDING;
-            phaseStartTick = now;
+            this.phase = Phase.ASCENDING;
+            this.phaseStartTick = now;
         }
 
         private void completeAbsorption(Player absorber, long now, RandomSource random, boolean local, boolean fromDart) {
-            phase = Phase.FADING;
-            phaseStartTick = now;
-            fadedFromDart = fromDart;
+            this.phase = Phase.FADING;
+            this.phaseStartTick = now;
+            this.fadedFromDart = fromDart;
             Vec3 motePos = local
-                    ? absorber.position().add(0, absorber.getBbHeight() * 0.55, 0)
-                    : absorberChest(absorber, 1F);
-            spawnAbsorbMotes(motePos, glowColor, mainStar, random);
-            if (mainStar) {
-                if (RIPPLES.size() >= MAX_RIPPLES) RIPPLES.removeFirst();
-                RIPPLES.add(new AbsorptionRipple(absorberId, glowColor, now));
+                    ? absorber.position().add(0.0D, absorber.getBbHeight() * 0.55D, 0.0D)
+                    : absorberChest(absorber, 1.0F);
+            spawnAbsorbMotes(motePos, this.glowColor, this.mainStar, random);
+            if (this.mainStar) {
+                if (RIPPLES.size() >= MAX_RIPPLES) {
+                    RIPPLES.removeFirst();
+                }
+                RIPPLES.add(new AbsorptionRipple(this.absorberId, this.glowColor, now));
             }
         }
 
         private Vec3 sampleHomingCurve(Vec3 target, float t) {
-            float u = t * t * (3F - 2F * t);
-            float inv = 1F - u;
-            Vec3 toTarget = target.subtract(startPos);
+            float u = t * t * (3.0F - 2.0F * t);
+            float inv = 1.0F - u;
+            Vec3 toTarget = target.subtract(this.startPos);
             double dist = toTarget.length();
-            Vec3 side = dist > 1E-4
-                    ? new Vec3(-toTarget.z, 0, toTarget.x).normalize().scale(sideSign * Math.min(1.8, dist * 0.16))
+            Vec3 side = dist > 1.0E-4D
+                    ? new Vec3(-toTarget.z, 0.0D, toTarget.x).normalize().scale(this.sideSign * Math.min(1.8D, dist * 0.16D))
                     : Vec3.ZERO;
-            Vec3 ctrl1 = startPos.add(launchOffset).add(side.scale(0.55));
-            Vec3 ctrl2 = target.add(side).add(0, mainStar ? 0.65 : 0.30, 0);
-            return startPos.scale(inv * inv * inv)
-                    .add(ctrl1.scale(3F * inv * inv * u))
-                    .add(ctrl2.scale(3F * inv * u * u))
+            Vec3 ctrl1 = this.startPos.add(this.launchOffset).add(side.scale(0.55D));
+            Vec3 ctrl2 = target.add(side).add(0.0D, this.mainStar ? 0.65D : 0.30D, 0.0D);
+            return this.startPos.scale(inv * inv * inv)
+                    .add(ctrl1.scale(3.0F * inv * inv * u))
+                    .add(ctrl2.scale(3.0F * inv * u * u))
                     .add(target.scale(u * u * u));
         }
 
         private Vec3 sampleOrbitPos(Vec3 playerBase, float age) {
-            float angle = orbitAngleSeed + age * orbitSpeed;
-            double x = Math.cos(angle) * orbitRadius;
-            double z = Math.sin(angle) * orbitRadius;
-            double y = orbitHeight + Math.sin(angle + orbitTilt) * 0.22 + Math.sin(age * 0.14F) * 0.05;
+            float angle = this.orbitAngleSeed + age * this.orbitSpeed;
+            double x = Math.cos(angle) * this.orbitRadius;
+            double z = Math.sin(angle) * this.orbitRadius;
+            double y = this.orbitHeight + Math.sin(angle + this.orbitTilt) * 0.22D + Math.sin(age * 0.14F) * 0.05D;
             return playerBase.add(x, y, z);
         }
 
         private Vec3 sampleOrbitBlended(Player player, float age, float partial) {
-            Vec3 orbitPos = sampleOrbitPos(player.getPosition(partial), age);
-            float blend = Mth.clamp(age / 6F, 0F, 1F);
-            return blend >= 1F ? orbitPos : phaseOrigin.lerp(orbitPos, blend * blend * (3F - 2F * blend));
+            Vec3 orbitPos = this.sampleOrbitPos(player.getPosition(partial), age);
+            float blend = Mth.clamp(age / 6.0F, 0.0F, 1.0F);
+            return blend >= 1.0F ? orbitPos : this.phaseOrigin.lerp(orbitPos, blend * blend * (3.0F - 2.0F * blend));
         }
 
         private Vec3 sampleAscendPos(float age) {
-            double horizFactor = (1.0 - Math.exp(-0.14 * age)) / 0.14;
-            double yRise = 0.045 * age + 0.0042 * age * age;
-            return phaseOrigin.add(ascendHorizVel.scale(horizFactor)).add(0, yRise, 0);
+            double horizFactor = (1.0D - Math.exp(-0.14D * age)) / 0.14D;
+            double yRise = 0.045D * age + 0.0042D * age * age;
+            return this.phaseOrigin.add(this.ascendHorizVel.scale(horizFactor)).add(0.0D, yRise, 0.0D);
         }
 
-        private static Vec3 absorberChest(Player player, float partial) {
-            return player.getPosition(partial).add(0, player.getBbHeight() * 0.62, 0);
-        }
-
-        private static Vec3 firstPersonTarget(Vec3 cameraPos, Vec3 right, Vec3 up, Vec3 forward) {
-            return cameraPos.add(forward.scale(0.55)).subtract(right.scale(0.46)).subtract(up.scale(0.38));
+        private Vec3 resolveTarget(Player absorber, Vec3 cameraPos, Vec3 right, Vec3 up, Vec3 forward,
+                                   float partial, boolean localFirstPerson) {
+            if (absorber == null) {
+                return this.lastWorldTarget;
+            }
+            return localFirstPerson
+                    ? firstPersonTarget(cameraPos, right, up, forward)
+                    : absorberChest(absorber, partial);
         }
 
         private void render(ClientLevel level, VertexConsumer lights, VertexConsumer ribbons,
                             Vec3 cameraPos, Vec3 right, Vec3 up, Vec3 forward,
                             long now, float partial, boolean localFirstPerson) {
-            Player absorber = level.getEntity(absorberId) instanceof Player p && p.isAlive() ? p : null;
-            float span = mainStar ? MAIN_HOMING_TRAIL_SPAN : HOMING_TRAIL_SPAN;
+            Player absorber = level.getEntity(this.absorberId) instanceof Player player && player.isAlive()
+                    ? player
+                    : null;
+            float span = this.mainStar ? MAIN_HOMING_TRAIL_SPAN : HOMING_TRAIL_SPAN;
 
-            switch (phase) {
+            switch (this.phase) {
                 case WAITING -> {
-                    float bob = Mth.sin((now - launchTick + partial) * 0.25F) * 0.02F;
-                    Vec3 rel = startPos.add(0, bob, 0).subtract(cameraPos);
-                    double drawRadius = baseRadius * (mainStar ? 1.28 : 0.92);
-                    ConstellationRenderer.star(lights, rel, right, up, drawRadius, glowColor, 1F,
-                            mainStar ? 0.72F : 0.40F);
+                    float bob = Mth.sin((now - this.launchTick + partial) * 0.25F) * 0.02F;
+                    Vec3 rel = this.startPos.add(0.0D, bob, 0.0D).subtract(cameraPos);
+                    double drawRadius = this.baseRadius * (this.mainStar ? 1.28D : 0.92D);
+                    ConstellationRenderer.star(lights, rel, right, up, drawRadius, this.glowColor, 1.0F,
+                            this.mainStar ? 0.72F : 0.40F);
                 }
                 case HOMING -> {
-                    Vec3 target = absorber != null
-                            ? (localFirstPerson ? firstPersonTarget(cameraPos, right, up, forward) : absorberChest(absorber, partial))
-                            : lastWorldTarget;
-                    float u = Mth.clamp((now - phaseStartTick + partial) / (float) flightTicks, 0F, 1F);
-                    Vec3 head = sampleHomingCurve(target, u);
+                    Vec3 target = this.resolveTarget(absorber, cameraPos, right, up, forward, partial, localFirstPerson);
+                    float u = Mth.clamp((now - this.phaseStartTick + partial) / (float) this.flightTicks, 0.0F, 1.0F);
+                    Vec3 head = this.sampleHomingCurve(target, u);
                     float alpha = localFirstPerson && u > 0.76F
-                            ? Mth.clamp(1F - (u - 0.76F) / 0.24F, 0F, 1F)
-                            : 1F;
+                            ? Mth.clamp(1.0F - (u - 0.76F) / 0.24F, 0.0F, 1.0F)
+                            : 1.0F;
                     Vec3 rel = head.subtract(cameraPos);
-                    alpha *= nearCameraFade(rel, forward, localFirstPerson);
+                    alpha *= this.nearCameraFade(rel, forward, localFirstPerson);
                     if (alpha <= 0.01F) return;
 
-                    float tailU = Math.max(0F, u - span);
+                    float tailU = Math.max(0.0F, u - span);
                     if (u - tailU > 0.005F) {
-                        var points = new ArrayList<Vec3>(TRAIL_SAMPLES + 1);
+                        List<Vec3> points = new ArrayList<>(TRAIL_SAMPLES + 1);
                         for (int i = 0; i <= TRAIL_SAMPLES; i++) {
                             float sampleU = Mth.lerp(i / (float) TRAIL_SAMPLES, u, tailU);
-                            points.add(sampleHomingCurve(target, sampleU).subtract(cameraPos));
+                            points.add(this.sampleHomingCurve(target, sampleU).subtract(cameraPos));
                         }
-                        drawAnalyticalRibbon(ribbons, points, right, alpha, localFirstPerson);
+                        this.drawAnalyticalRibbon(ribbons, points, right, alpha, localFirstPerson);
                     }
-                    double drawRadius = baseRadius * (mainStar ? 1.28 : 0.92);
-                    ConstellationRenderer.star(lights, rel, right, up, drawRadius, glowColor, alpha,
-                            mainStar ? 0.58F : 0.24F);
+                    double drawRadius = this.baseRadius * (this.mainStar ? 1.28D : 0.92D);
+                    ConstellationRenderer.star(lights, rel, right, up, drawRadius, this.glowColor, alpha,
+                            this.mainStar ? 0.58F : 0.24F);
                 }
                 case ORBITING -> {
                     if (absorber == null) return;
-                    float age = (now - phaseStartTick) + partial;
+                    float age = (now - this.phaseStartTick) + partial;
                     Vec3 playerBase = absorber.getPosition(partial);
-                    Vec3 head = sampleOrbitBlended(absorber, age, partial);
+                    Vec3 head = this.sampleOrbitBlended(absorber, age, partial);
                     Vec3 rel = head.subtract(cameraPos);
-                    float alpha = nearCameraFade(rel, forward, localFirstPerson);
+                    float alpha = this.nearCameraFade(rel, forward, localFirstPerson);
                     if (alpha <= 0.01F) return;
 
-                    float tailAge = Math.max(0F, age - ORBIT_TRAIL_TICKS);
+                    float tailAge = Math.max(0.0F, age - ORBIT_TRAIL_TICKS);
                     if (age - tailAge > 0.15F) {
-                        var points = new ArrayList<Vec3>(TRAIL_SAMPLES + 1);
+                        List<Vec3> points = new ArrayList<>(TRAIL_SAMPLES + 1);
                         for (int i = 0; i <= TRAIL_SAMPLES; i++) {
                             float sampleAge = Mth.lerp(i / (float) TRAIL_SAMPLES, age, tailAge);
-                            Vec3 p = sampleAge < 6F
-                                    ? phaseOrigin.lerp(sampleOrbitPos(playerBase, sampleAge),
-                                            smoothstep(sampleAge / 6F))
-                                    : sampleOrbitPos(playerBase, sampleAge);
-                            points.add(p.subtract(cameraPos));
+                            Vec3 point = sampleAge < 6.0F
+                                    ? this.phaseOrigin.lerp(this.sampleOrbitPos(playerBase, sampleAge),
+                                            smoothstep(sampleAge / 6.0F))
+                                    : this.sampleOrbitPos(playerBase, sampleAge);
+                            points.add(point.subtract(cameraPos));
                         }
-                        drawAnalyticalRibbon(ribbons, points, right, alpha * 0.85F, localFirstPerson);
+                        this.drawAnalyticalRibbon(ribbons, points, right, alpha * 0.85F, localFirstPerson);
                     }
-                    float breathe = 0.5F + 0.5F * Mth.sin(age * 0.22F + orbitAngleSeed);
-                    float flare = (mainStar ? 0.45F : 0.20F) + 0.20F * breathe;
-                    double drawRadius = baseRadius * (mainStar ? 1.28 : 0.92);
-                    ConstellationRenderer.star(lights, rel, right, up, drawRadius, glowColor, alpha, flare);
+                    float breathe = 0.5F + 0.5F * Mth.sin(age * 0.22F + this.orbitAngleSeed);
+                    float flare = (this.mainStar ? 0.45F : 0.20F) + 0.20F * breathe;
+                    double drawRadius = this.baseRadius * (this.mainStar ? 1.28D : 0.92D);
+                    ConstellationRenderer.star(lights, rel, right, up, drawRadius, this.glowColor, alpha, flare);
                 }
                 case DARTING -> {
-                    Vec3 target = absorber != null
-                            ? (localFirstPerson ? firstPersonTarget(cameraPos, right, up, forward) : absorberChest(absorber, partial))
-                            : lastWorldTarget;
-                    float u = Mth.clamp((now - phaseStartTick + partial) / (float) DART_TICKS, 0F, 1F);
-                    Vec3 head = phaseOrigin.lerp(target, u * u);
-                    float alpha = (1F - u * 0.72F) * nearCameraFade(head.subtract(cameraPos), forward, localFirstPerson);
+                    Vec3 target = this.resolveTarget(absorber, cameraPos, right, up, forward, partial, localFirstPerson);
+                    float u = Mth.clamp((now - this.phaseStartTick + partial) / (float) DART_TICKS, 0.0F, 1.0F);
+                    Vec3 head = this.phaseOrigin.lerp(target, u * u);
+                    float alpha = (1.0F - u * 0.72F)
+                            * this.nearCameraFade(head.subtract(cameraPos), forward, localFirstPerson);
                     if (alpha <= 0.01F) return;
 
-                    float tailU = Math.max(0F, u - 0.55F);
+                    float tailU = Math.max(0.0F, u - 0.55F);
                     if (u - tailU > 0.01F) {
-                        var points = new ArrayList<Vec3>(8);
+                        List<Vec3> points = new ArrayList<>(8);
                         for (int i = 0; i <= 7; i++) {
-                            float sampleU = Mth.lerp(i / 7F, u, tailU);
-                            points.add(phaseOrigin.lerp(target, sampleU * sampleU).subtract(cameraPos));
+                            float sampleU = Mth.lerp(i / 7.0F, u, tailU);
+                            points.add(this.phaseOrigin.lerp(target, sampleU * sampleU).subtract(cameraPos));
                         }
-                        drawAnalyticalRibbon(ribbons, points, right, alpha, localFirstPerson);
+                        this.drawAnalyticalRibbon(ribbons, points, right, alpha, localFirstPerson);
                     }
-                    double drawRadius = baseRadius * (mainStar ? 1.28 : 0.92);
-                    ConstellationRenderer.star(lights, head.subtract(cameraPos), right, up, drawRadius, glowColor, alpha,
-                            mainStar ? 0.55F : 0.25F);
+                    double drawRadius = this.baseRadius * (this.mainStar ? 1.28D : 0.92D);
+                    ConstellationRenderer.star(lights, head.subtract(cameraPos), right, up, drawRadius,
+                            this.glowColor, alpha, this.mainStar ? 0.55F : 0.25F);
                 }
                 case ASCENDING -> {
-                    float age = (now - phaseStartTick) + partial;
-                    float progress = Mth.clamp(age / (float) ASCEND_TICKS, 0F, 1F);
-                    float alpha = (1F - progress) * (1F - progress);
+                    float age = (now - this.phaseStartTick) + partial;
+                    float progress = Mth.clamp(age / (float) ASCEND_TICKS, 0.0F, 1.0F);
+                    float alpha = (1.0F - progress) * (1.0F - progress);
                     if (alpha <= 0.01F) return;
-                    Vec3 head = sampleAscendPos(age);
+                    Vec3 head = this.sampleAscendPos(age);
                     Vec3 rel = head.subtract(cameraPos);
-                    alpha *= nearCameraFade(rel, forward, localFirstPerson);
+                    alpha *= this.nearCameraFade(rel, forward, localFirstPerson);
                     if (alpha <= 0.01F) return;
 
-                    float tailAge = Math.max(0F, age - ASCEND_TRAIL_TICKS);
+                    float tailAge = Math.max(0.0F, age - ASCEND_TRAIL_TICKS);
                     if (age - tailAge > 0.15F) {
-                        var points = new ArrayList<Vec3>(10);
+                        List<Vec3> points = new ArrayList<>(10);
                         for (int i = 0; i <= 9; i++) {
-                            float sampleAge = Mth.lerp(i / 9F, age, tailAge);
-                            points.add(sampleAscendPos(sampleAge).subtract(cameraPos));
+                            float sampleAge = Mth.lerp(i / 9.0F, age, tailAge);
+                            points.add(this.sampleAscendPos(sampleAge).subtract(cameraPos));
                         }
-                        drawAnalyticalRibbon(ribbons, points, right, alpha * 0.78F, localFirstPerson);
+                        this.drawAnalyticalRibbon(ribbons, points, right, alpha * 0.78F, localFirstPerson);
                     }
-                    double drawRadius = baseRadius * (mainStar ? 1.24 : 0.90) * (1.0 - 0.35 * progress);
-                    ConstellationRenderer.star(lights, rel, right, up, drawRadius, glowColor, alpha,
-                            (mainStar ? 0.45F : 0.20F) * (1F - progress));
+                    double drawRadius = this.baseRadius * (this.mainStar ? 1.24D : 0.90D) * (1.0D - 0.35D * progress);
+                    ConstellationRenderer.star(lights, rel, right, up, drawRadius, this.glowColor, alpha,
+                            (this.mainStar ? 0.45F : 0.20F) * (1.0F - progress));
                 }
                 case FADING -> {
-                    float fadeProgress = Mth.clamp((now - phaseStartTick + partial) / (float) FADE_TICKS, 0F, 1F);
-                    float remain = 1F - fadeProgress;
+                    float fadeProgress = Mth.clamp((now - this.phaseStartTick + partial) / (float) FADE_TICKS, 0.0F, 1.0F);
+                    float remain = 1.0F - fadeProgress;
                     if (remain <= 0.02F) return;
-                    Vec3 target = absorber != null
-                            ? (localFirstPerson ? firstPersonTarget(cameraPos, right, up, forward) : absorberChest(absorber, partial))
-                            : lastWorldTarget;
-                    float tailSpan = (fadedFromDart ? 0.50F : span) * remain;
-                    float tailU = Math.max(0F, 1F - tailSpan);
-                    if (1F - tailU <= 0.005F) return;
-                    var points = new ArrayList<Vec3>(10);
+                    Vec3 target = this.resolveTarget(absorber, cameraPos, right, up, forward, partial, localFirstPerson);
+                    float tailSpan = (this.fadedFromDart ? 0.50F : span) * remain;
+                    float tailU = Math.max(0.0F, 1.0F - tailSpan);
+                    if (1.0F - tailU <= 0.005F) return;
+                    List<Vec3> points = new ArrayList<>(10);
                     for (int i = 0; i <= 9; i++) {
-                        float sampleU = Mth.lerp(i / 9F, 1F, tailU);
-                        Vec3 p = fadedFromDart
-                                ? phaseOrigin.lerp(target, sampleU * sampleU)
-                                : sampleHomingCurve(target, sampleU);
-                        points.add(p.subtract(cameraPos));
+                        float sampleU = Mth.lerp(i / 9.0F, 1.0F, tailU);
+                        Vec3 point = this.fadedFromDart
+                                ? this.phaseOrigin.lerp(target, sampleU * sampleU)
+                                : this.sampleHomingCurve(target, sampleU);
+                        points.add(point.subtract(cameraPos));
                     }
-                    drawAnalyticalRibbon(ribbons, points, right, remain * remain * (localFirstPerson ? 0.45F : 0.85F),
-                            localFirstPerson);
+                    this.drawAnalyticalRibbon(ribbons, points, right,
+                            remain * remain * (localFirstPerson ? 0.45F : 0.85F), localFirstPerson);
                 }
             }
         }
 
         private float nearCameraFade(Vec3 rel, Vec3 forward, boolean localFirstPerson) {
-            if (!localFirstPerson || rel.lengthSqr() >= 1.8) return 1F;
-            float clearance = RadiancePrismEffects.sightOpacity(rel, forward, baseRadius * 2.2);
-            return Mth.lerp(Mth.clamp((float) (rel.lengthSqr() / 1.8), 0F, 1F),
-                    Mth.lerp(clearance, 0.15F, 1F), 1F);
+            if (!localFirstPerson || rel.lengthSqr() >= 1.8D) return 1.0F;
+            float clearance = RadiancePrismEffects.sightOpacity(rel, forward, this.baseRadius * 2.2D);
+            return Mth.lerp(Mth.clamp((float) (rel.lengthSqr() / 1.8D), 0.0F, 1.0F),
+                    Mth.lerp(clearance, 0.15F, 1.0F), 1.0F);
         }
 
         private void drawAnalyticalRibbon(VertexConsumer ribbons, List<Vec3> points, Vec3 fallbackRight,
                                           float alpha, boolean localFirstPerson) {
             if (points.size() < 2 || alpha <= 0.02F) return;
-            double maxWidth = (mainStar ? 0.042 : 0.023) * (localFirstPerson ? 0.76 : 1.0);
+            double maxWidth = (this.mainStar ? 0.042D : 0.023D) * (localFirstPerson ? 0.76D : 1.0D);
             Vec3 prev = points.getFirst();
             Vec3 prevSide = ribbonSide(prev, points.get(1).subtract(prev), fallbackRight);
-            float prevLife = 1F;
+            float prevLife = 1.0F;
             int total = points.size() - 1;
             for (int i = 1; i < points.size(); i++) {
                 Vec3 curr = points.get(i);
-                if (curr.distanceToSqr(prev) < 1.0E-7) continue;
+                if (curr.distanceToSqr(prev) < 1.0E-7D) continue;
                 Vec3 next = points.get(Math.min(i + 1, total));
                 Vec3 tangent = next.subtract(prev);
-                Vec3 side = ribbonSide(curr, tangent.lengthSqr() > 1.0E-7 ? tangent : curr.subtract(prev), fallbackRight);
-                if (side.dot(prevSide) < 0.0) side = side.scale(-1);
-                float life = 1F - (float) i / total;
-                float a0 = alpha * prevLife * prevLife * (mainStar ? 0.56F : 0.42F);
-                float a1 = alpha * life * life * (mainStar ? 0.56F : 0.42F);
+                Vec3 side = ribbonSide(curr, tangent.lengthSqr() > 1.0E-7D ? tangent : curr.subtract(prev), fallbackRight);
+                if (side.dot(prevSide) < 0.0D) {
+                    side = side.scale(-1.0D);
+                }
+                float life = 1.0F - (float) i / total;
+                float startAlpha = alpha * prevLife * prevLife * (this.mainStar ? 0.56F : 0.42F);
+                float endAlpha = alpha * life * life * (this.mainStar ? 0.56F : 0.42F);
                 StarRainTrail.strip(ribbons, prev, curr, prevSide.scale(maxWidth * prevLife),
-                        side.scale(maxWidth * life), glowColor, a0, a1);
-                StarRainTrail.strip(ribbons, prev, curr, prevSide.scale(maxWidth * 0.34 * prevLife),
-                        side.scale(maxWidth * 0.34 * life), 0xFFFFFF, a0 * 0.85F, a1 * 0.85F);
+                        side.scale(maxWidth * life), this.glowColor, startAlpha, endAlpha);
+                StarRainTrail.strip(ribbons, prev, curr, prevSide.scale(maxWidth * 0.34D * prevLife),
+                        side.scale(maxWidth * 0.34D * life), 0xFFFFFF, startAlpha * 0.85F, endAlpha * 0.85F);
                 prev = curr;
                 prevSide = side;
                 prevLife = life;
             }
         }
 
+        private static Vec3 absorberChest(Player player, float partial) {
+            return player.getPosition(partial).add(0.0D, player.getBbHeight() * 0.62D, 0.0D);
+        }
+
+        private static Vec3 firstPersonTarget(Vec3 cameraPos, Vec3 right, Vec3 up, Vec3 forward) {
+            return cameraPos.add(forward.scale(0.55D)).subtract(right.scale(0.46D)).subtract(up.scale(0.38D));
+        }
+
         private static Vec3 ribbonSide(Vec3 point, Vec3 tangent, Vec3 fallback) {
             Vec3 side = tangent.cross(point).normalize();
-            return side.lengthSqr() == 0 ? fallback : side;
+            return side.lengthSqr() == 0.0D ? fallback : side;
         }
 
         private static float smoothstep(float x) {
-            float t = Mth.clamp(x, 0F, 1F);
-            return t * t * (3F - 2F * t);
+            float t = Mth.clamp(x, 0.0F, 1.0F);
+            return t * t * (3.0F - 2.0F * t);
         }
     }
 
     private record AbsorptionRipple(int absorberId, int glowColor, long started) {
+
         private void render(ClientLevel level, VertexConsumer ribbons, Vec3 cameraPos, long now, float partial) {
-            if (!(level.getEntity(absorberId) instanceof Player player) || !player.isAlive()) return;
-            float p = Mth.clamp((now - started + partial) / (float) RIPPLE_TICKS, 0F, 1F);
-            if (p >= 1F) return;
-            float ease = 1F - (1F - p) * (1F - p);
-            float fade = (1F - p) * (1F - p) * 0.48F;
-            double radius = 0.38 + ease * 0.92;
-            Vec3 center = player.getPosition(partial).add(0, 0.14 + p * 0.18, 0).subtract(cameraPos);
-            Vec3 prevDir = new Vec3(1, 0, 0);
+            if (!(level.getEntity(this.absorberId) instanceof Player player) || !player.isAlive()) return;
+            float prog = Mth.clamp((now - this.started + partial) / (float) RIPPLE_TICKS, 0.0F, 1.0F);
+            if (prog >= 1.0F) return;
+            float ease = 1.0F - (1.0F - prog) * (1.0F - prog);
+            float fade = (1.0F - prog) * (1.0F - prog) * 0.48F;
+            double radius = 0.38D + ease * 0.92D;
+            Vec3 center = player.getPosition(partial).add(0.0D, 0.14D + prog * 0.18D, 0.0D).subtract(cameraPos);
+            Vec3 prevDir = new Vec3(1.0D, 0.0D, 0.0D);
             for (int i = 1; i <= RIPPLE_SEGMENTS; i++) {
                 double angle = i * Math.TAU / RIPPLE_SEGMENTS;
-                Vec3 nextDir = new Vec3(Math.cos(angle), 0, Math.sin(angle));
+                Vec3 nextDir = new Vec3(Math.cos(angle), 0.0D, Math.sin(angle));
                 StarRainTrail.strip(ribbons,
                         center.add(prevDir.scale(radius)),
                         center.add(nextDir.scale(radius)),
-                        prevDir.scale(0.022), nextDir.scale(0.022),
-                        glowColor, fade, fade);
+                        prevDir.scale(0.022D), nextDir.scale(0.022D),
+                        this.glowColor, fade, fade);
                 prevDir = nextDir;
             }
         }

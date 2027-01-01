@@ -10,6 +10,7 @@ import hellfirepvp.astralsorcery.client.lib.EffectTemplatesAS;
 import hellfirepvp.astralsorcery.common.util.data.ColorWrapper;
 import hellfirepvp.astralsorcery.common.util.data.Vector3;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -18,22 +19,24 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 @EventBusSubscriber(modid = AstralAddon.MODID, value = Dist.CLIENT)
-public final class StarlightArrowEffects {
+public class StarlightArrowEffects {
+
     public static final int RAIN_TINT = 0x8BE8FF;
     public static final int FOCUS_TINT = 0xC5E5FF;
+
     private static final ColorWrapper RAIN = ColorWrapper.of(139, 232, 255);
     private static final ColorWrapper FOCUS = ColorWrapper.of(197, 229, 255);
-
-    private StarlightArrowEffects() {}
 
     @SubscribeEvent
     public static void onArrowTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof StarlightArrowProjectile arrow)
                 || !arrow.level().isClientSide() || arrow.isRemoved() || !arrow.embedded()
-                || (arrow.tickCount + arrow.getId()) % 4 != 0) return;
-        var client = Minecraft.getInstance();
+                || (arrow.tickCount + arrow.getId()) % 4 != 0) {
+            return;
+        }
+        Minecraft client = Minecraft.getInstance();
         if (client.gameRenderer.getMainCamera().getPosition().distanceToSqr(arrow.position()) > 40 * 40) return;
-        var random = arrow.getRandom();
+        RandomSource random = arrow.getRandom();
         Vec3 origin = arrow.position().subtract(arrow.shaftDirection().scale(0.08 + 0.74 * random.nextDouble()));
         ColorWrapper color = arrow.falling() ? RAIN : FOCUS;
         mote(origin.add(0, 0.08, 0), drift(random, 0.015, 0.022), color, 0.095F, 22 + random.nextInt(8));
@@ -41,7 +44,7 @@ public final class StarlightArrowEffects {
     }
 
     public static void play(StarlightArrowEffect effect, RandomSource random) {
-        var level = Minecraft.getInstance().level;
+        ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return;
         if (effect.kind() != StarlightArrowEffect.Kind.DISSOLVE) {
             StarlightArrowTrail.onImpact(level, effect);
