@@ -1,5 +1,6 @@
 package com.fly.astraladdon.common;
 
+import com.fly.astraladdon.common.authority.AuthorityRegistry;
 import com.fly.astraladdon.common.command.CommandsAA;
 import com.fly.astraladdon.common.config.CreativeEquipmentRules;
 import com.fly.astraladdon.common.entity.AstralBladeCombat;
@@ -17,7 +18,10 @@ import com.fly.astraladdon.common.event.handler.StarShieldHandler;
 import com.fly.astraladdon.common.event.handler.StarblessedAnkhHandler;
 import com.fly.astraladdon.common.event.handler.StellarManaHandler;
 import com.fly.astraladdon.common.event.handler.WhereStarsReturnHandler;
+import com.fly.astraladdon.common.guidingstar.GuidingStarCoronationHelper;
 import com.fly.astraladdon.common.guidingstar.GuidingStarRitual;
+import com.fly.astraladdon.common.guidingstar.Sovereign;
+import com.fly.astraladdon.common.guidingstar.WishCeremonyRegistry;
 import com.fly.astraladdon.common.guidingstar.Sovereign;
 import com.fly.astraladdon.common.lib.DataMapsAA;
 import com.fly.astraladdon.common.lib.SoundBindingsAA;
@@ -77,6 +81,9 @@ public class CommonProxy {
             VisualEffectTypes.register(StarblessedAnkhEffect.TYPE);
             VisualEffectTypes.register(LibraEffect.TYPE);
             VisualEffectTypes.register(SpectralEffect.TYPE);
+            AuthorityRegistry.register(Sovereign.AUTHORITY);
+            AuthorityRegistry.register(SpectralAuthority.AUTHORITY);
+            WishCeremonyRegistry.register(GuidingStarCoronationHelper.CEREMONY);
             SoundBindingsAA.validateCoverage();
         });
     }

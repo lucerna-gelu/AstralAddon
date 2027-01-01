@@ -6,6 +6,7 @@ import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.starlight.StarShield;
+import com.fly.astraladdon.common.util.CombatHelperAA;
 import com.fly.astraladdon.common.visual.BottledStarsEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
 import hellfirepvp.astralsorcery.common.integration.IntegrationCurios;
@@ -91,13 +92,7 @@ public class BottledStarsHandler {
     }
 
     public static boolean isHostile(ServerPlayer player, LivingEntity target) {
-        if (!(target instanceof Mob mob) || !target.isAlive() || player.isAlliedTo(target) || target.isAlliedTo(player)) {
-            return false;
-        }
-        if (target instanceof OwnableEntity ownable && player.getUUID().equals(ownable.getOwnerUUID())) {
-            return false;
-        }
-        return mob.getTarget() == player || (target instanceof NeutralMob neutral ? neutral.isAngryAt(player) : target instanceof Enemy);
+        return CombatHelperAA.isHostile(player, target);
     }
 
     private static boolean equipped(ServerPlayer player) {

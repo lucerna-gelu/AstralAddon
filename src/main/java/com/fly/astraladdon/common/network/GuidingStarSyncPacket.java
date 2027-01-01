@@ -8,8 +8,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+
+import javax.annotation.Nullable;
 
 public record GuidingStarSyncPacket(
         boolean active,
@@ -33,6 +36,7 @@ public record GuidingStarSyncPacket(
         int wishSecondaryRgb,
         int wishCoreRgb,
         int wishMotifOrdinal,
+        @Nullable ResourceLocation ceremonyId,
         int offeringEntityId,
         double offeringStartX,
         double offeringStartY,
@@ -48,7 +52,7 @@ public record GuidingStarSyncPacket(
         return new GuidingStarSyncPacket(false, ownerId, 0, 0, 0, 0, 0L, 0, 0L, 0L,
                 0, 0, 0, false, -1L, "", -1000L,
                 def.primaryRgb(), def.secondaryRgb(), def.coreRgb(), def.whisperMotif().ordinal(),
-                -1, 0, 0, 0, -1);
+                null, -1, 0, 0, 0, -1);
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
@@ -94,6 +98,10 @@ public record GuidingStarSyncPacket(
         buf.writeInt(packet.wishSecondaryRgb);
         buf.writeInt(packet.wishCoreRgb);
         buf.writeByte(packet.wishMotifOrdinal);
+        buf.writeBoolean(packet.ceremonyId != null);
+        if (packet.ceremonyId != null) {
+            buf.writeResourceLocation(packet.ceremonyId);
+        }
         buf.writeVarInt(packet.offeringEntityId);
         buf.writeDouble(packet.offeringStartX);
         buf.writeDouble(packet.offeringStartY);
@@ -127,6 +135,7 @@ public record GuidingStarSyncPacket(
                 buf.readInt(),
                 buf.readInt(),
                 buf.readByte(),
+                buf.readBoolean() ? buf.readResourceLocation() : null,
                 buf.readVarInt(),
                 buf.readDouble(),
                 buf.readDouble(),

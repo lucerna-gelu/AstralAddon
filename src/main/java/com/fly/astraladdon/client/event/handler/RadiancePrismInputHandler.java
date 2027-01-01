@@ -38,6 +38,21 @@ public class RadiancePrismInputHandler {
     private static int focusLockTick = -1000;
     private static boolean wasFocused;
 
+    public static void clear() {
+        previousPlayer = null;
+        nextShot = 0;
+        useHeld = false;
+        lastShotTick = -1000;
+        shotCount = 0;
+        previousChannelBlend = 0F;
+        channelBlend = 0F;
+        previousSpin = 0F;
+        spin = 0F;
+        spinVelocity = 0F;
+        focusLockTick = -1000;
+        wasFocused = false;
+    }
+
     public static boolean channeling(LocalPlayer player) {
         return player != null && player.isUsingItem() && player.getUseItem().is(ItemsAA.RADIANCE_PRISM);
     }
@@ -98,18 +113,8 @@ public class RadiancePrismInputHandler {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer player = client.player;
         if (previousPlayer != player) {
+            clear();
             previousPlayer = player;
-            nextShot = 0;
-            useHeld = false;
-            lastShotTick = -1000;
-            shotCount = 0;
-            previousChannelBlend = 0F;
-            channelBlend = 0F;
-            previousSpin = 0F;
-            spin = 0F;
-            spinVelocity = 0F;
-            focusLockTick = -1000;
-            wasFocused = false;
         }
         if (!client.options.keyUse.isDown()) {
             useHeld = false;

@@ -1,9 +1,8 @@
 package com.fly.astraladdon.common.command;
 
-import com.fly.astraladdon.common.entity.AstralBladeBindings;
+import com.fly.astraladdon.common.authority.AuthorityRegistry;
+import com.fly.astraladdon.common.authority.PlayerAuthority;
 import com.fly.astraladdon.common.guidingstar.GuidingStarDebugHelper;
-import com.fly.astraladdon.common.guidingstar.Sovereign;
-import com.fly.astraladdon.common.spectral.SpectralAuthority;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -36,61 +35,53 @@ class CommandGuidingStar {
     static LiteralArgumentBuilder<CommandSourceStack> authorityDebug() {
         return Commands.literal("authority")
                 .then(Commands.literal("grant")
-                        .then(Commands.literal("sovereign").executes(CommandGuidingStar::grantSovereign))
-                        .then(Commands.literal("spectral").executes(CommandGuidingStar::grantSpectral)))
+                        .then(Commands.argument("authority", StringArgumentType.word())
+                                .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                        AuthorityRegistry.commandNames(), builder))
+                                .executes(CommandGuidingStar::grantAuthority)))
                 .then(Commands.literal("revoke")
-                        .then(Commands.literal("sovereign").executes(CommandGuidingStar::revokeSovereign))
-                        .then(Commands.literal("spectral").executes(CommandGuidingStar::revokeSpectral)));
+                        .then(Commands.argument("authority", StringArgumentType.word())
+                                .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                        AuthorityRegistry.commandNames(), builder))
+                                .executes(CommandGuidingStar::revokeAuthority)));
     }
 
-    private static int grantSovereign(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static int grantAuthority(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         ServerPlayer player = source.getPlayerOrException();
-        AstralBladeBindings bindings = AstralBladeBindings.get(source.getServer());
-        if (bindings.isCrowned(player.getUUID())) {
-            source.sendFailure(Component.translatable("command.astraladdon.authority.sovereign.already_granted"));
+        String raw = StringArgumentType.getString(context, "authority");
+        PlayerAuthority authority = AuthorityRegistry.resolve(raw);
+        if (authority == null) {
+            source.sendFailure(Component.literal("Unknown authority: " + raw));
             return 0;
         }
-        if (bindings.getBlade(player.getUUID()) == null) {
-            source.sendFailure(Component.translatable("message.astraladdon.crown.requires_blade"));
+        Component failure = authority.getGrantFailureReason(player);
+        if (failure != null) {
+            source.sendFailure(failure);
             return 0;
         }
-        bindings.crown(player.getUUID());
-        Sovereign.onCrownGranted(player);
-        source.sendSuccess(() -> Component.translatable("command.astraladdon.authority.sovereign.granted"), false);
+        if (!authority.grant(player)) {
+            source.sendFailure(Component.translatable(authority.getAlreadyGrantedKey()));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.translatable(authority.getGrantedMessageKey()), false);
         return 1;
     }
 
-    private static int revokeSovereign(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static int revokeAuthority(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         ServerPlayer player = source.getPlayerOrException();
-        if (!AstralBladeBindings.get(source.getServer()).uncrown(player)) {
-            source.sendFailure(Component.translatable("command.astraladdon.uncrown.not_crowned"));
+        String raw = StringArgumentType.getString(context, "authority");
+        PlayerAuthority authority = AuthorityRegistry.resolve(raw);
+        if (authority == null) {
+            source.sendFailure(Component.literal("Unknown authority: " + raw));
             return 0;
         }
-        source.sendSuccess(() -> Component.translatable("command.astraladdon.uncrown.success"), false);
-        return 1;
-    }
-
-    private static int grantSpectral(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        CommandSourceStack source = context.getSource();
-        ServerPlayer player = source.getPlayerOrException();
-        if (!SpectralAuthority.grant(player)) {
-            source.sendFailure(Component.translatable("message.astraladdon.spectral.already_granted"));
+        if (!authority.revoke(player)) {
+            source.sendFailure(Component.translatable(authority.getNotGrantedKey()));
             return 0;
         }
-        source.sendSuccess(() -> Component.translatable("command.astraladdon.authority.spectral.granted"), false);
-        return 1;
-    }
-
-    private static int revokeSpectral(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        CommandSourceStack source = context.getSource();
-        ServerPlayer player = source.getPlayerOrException();
-        if (!SpectralAuthority.revoke(player)) {
-            source.sendFailure(Component.translatable("command.astraladdon.unspectral.not_granted"));
-            return 0;
-        }
-        source.sendSuccess(() -> Component.translatable("command.astraladdon.unspectral.success"), false);
+        source.sendSuccess(() -> Component.translatable(authority.getRevokedMessageKey()), false);
         return 1;
     }
 

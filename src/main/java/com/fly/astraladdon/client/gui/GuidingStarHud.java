@@ -1,6 +1,7 @@
 package com.fly.astraladdon.client.gui;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.client.effect.CourtyardCeremonyRegistry;
 import com.fly.astraladdon.client.effect.GuidingStarEffects;
 import com.fly.astraladdon.client.render.DivineWhisperText;
 import com.fly.astraladdon.common.attunement.BladeAttunement;
@@ -145,14 +146,17 @@ public class GuidingStarHud {
                         && "guiding_star.astraladdon.whisper.come_forward".equals(session.whisperKey);
                 boolean persistWishPrompt = session.phase == GuidingStarRitual.Phase.IN_COURTYARD
                         && "guiding_star.astraladdon.whisper.speak_wish".equals(session.whisperKey);
-                boolean persistCrownPrompt = session.phase == GuidingStarRitual.Phase.CORONATION_WAIT
-                        && Coronation.WHISPER_CROWN_HERE.equals(session.whisperKey);
+                String ceremonyWaitHint = session.phase == GuidingStarRitual.Phase.CEREMONY_WAIT
+                        ? CourtyardCeremonyRegistry.waitWhisperHintKey(session)
+                        : null;
+                boolean persistWaitPrompt = ceremonyWaitHint != null;
                 boolean isGrantedWish = session.phase == GuidingStarRitual.Phase.FULFILLING
-                        || session.phase == GuidingStarRitual.Phase.CORONATION_WAIT
-                        || session.phase == GuidingStarRitual.Phase.CORONATION_CEREMONY
+                        || session.phase == GuidingStarRitual.Phase.CEREMONY_WAIT
+                        || session.phase == GuidingStarRitual.Phase.CEREMONY_ACTIVE
                         || session.phase == GuidingStarRitual.Phase.COMPLETED
                         || session.phase == GuidingStarRitual.Phase.RETURNING;
 
+                float customFadeOut = CourtyardCeremonyRegistry.wishWhisperFadeOut(session, age);
                 float alpha;
                 float fadeOutProgress = 0F;
                 if (age < 0F) {
@@ -160,11 +164,10 @@ public class GuidingStarHud {
                 } else if (age < WHISPER_FADE_IN) {
                     float progress = age / WHISPER_FADE_IN;
                     alpha = progress * progress * (3F - 2F * progress);
-                } else if (Coronation.WISH.equals(session.whisperKey)) {
-                    // Finish fading the coronation wish right before the crown prompt appears.
-                    fadeOutProgress = Mth.clamp((age - 54F) / 24F, 0F, 1F);
+                } else if (customFadeOut >= 0F) {
+                    fadeOutProgress = customFadeOut;
                     alpha = (1F - fadeOutProgress) * (1F - fadeOutProgress);
-                } else if (persistCrownPrompt) {
+                } else if (persistWaitPrompt) {
                     alpha = 0.95F + 0.05F * Mth.sin((age - WHISPER_FADE_IN) * 0.055F);
                 } else if (isGrantedWish) {
                     if (session.phase == GuidingStarRitual.Phase.RETURNING) {
@@ -199,13 +202,13 @@ public class GuidingStarHud {
                     String hintKey = "";
                     if (persistWishPrompt) {
                         hintKey = "guiding_star.astraladdon.whisper.offer_hint";
-                    } else if (persistCrownPrompt) {
-                        hintKey = Coronation.WHISPER_CROWN_HINT;
+                    } else if (persistWaitPrompt) {
+                        hintKey = ceremonyWaitHint;
                     }
                     WishEffectPalette grantedPalette = isGrantedWish ? session.wishPalette : null;
                     renderDivineWhisper(graphics, client.font, width, height,
                             Component.translatable(session.whisperKey).getString(), hintKey,
-                            alpha, fadeOutProgress, age, time, persistCrownPrompt ? 24F : 36F, eclipseCover, grantedPalette);
+                            alpha, fadeOutProgress, age, time, persistWaitPrompt ? 24F : 36F, eclipseCover, grantedPalette);
                     return;
                 }
             }

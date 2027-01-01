@@ -4,6 +4,7 @@ import com.fly.astraladdon.common.entity.AstralBladeBindings;
 import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
 import com.fly.astraladdon.common.lib.ConstellationsAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
+import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.spectral.SpectralAuthority;
 import hellfirepvp.astralsorcery.common.artifact.ArtifactStability;
 import hellfirepvp.astralsorcery.common.artifact.ArtifactType;
@@ -15,22 +16,20 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 import javax.annotation.Nullable;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
-/**
- * Registry mapping stable Artifacts to their Astral Courtyard wish line,
- * {@link WishEffectPalette} visual signature, and {@link WishOutcome}.
- */
 public class AstralWishRegistry {
 
-    private static final Map<ResourceLocation, WishOffering> OFFERINGS = new LinkedHashMap<>();
+    private static final Map<ResourceLocation, WishOffering> OFFERINGS = new ConcurrentHashMap<>();
 
     static {
         register(
@@ -61,8 +60,8 @@ public class AstralWishRegistry {
                     }
 
                     @Override
-                    public boolean startsCoronation() {
-                        return true;
+                    public ResourceLocation ceremonyId() {
+                        return Coronation.CEREMONY_ID;
                     }
                 }
         );
@@ -90,11 +89,21 @@ public class AstralWishRegistry {
 
     public static void register(ResourceLocation artifactTypeId, String wishMessageKey,
                                 WishEffectPalette effectPalette, WishOutcome outcome) {
+        register(artifactTypeId, wishMessageKey, effectPalette, outcome,
+                SoundsAA.GUIDING_STAR_WISH, SoundsAA.GUIDING_STAR_GRANT);
+    }
+
+    public static void register(ResourceLocation artifactTypeId, String wishMessageKey,
+                                WishEffectPalette effectPalette, WishOutcome outcome,
+                                DeferredHolder<SoundEvent, SoundEvent> wishSound,
+                                DeferredHolder<SoundEvent, SoundEvent> grantSound) {
         OFFERINGS.put(artifactTypeId, new WishOffering(
                 artifactTypeId,
                 wishMessageKey,
                 effectPalette != null ? effectPalette : WishEffectPalette.DEFAULT,
-                outcome));
+                outcome,
+                wishSound != null ? wishSound : SoundsAA.GUIDING_STAR_WISH,
+                grantSound != null ? grantSound : SoundsAA.GUIDING_STAR_GRANT));
     }
 
     public static void register(ResourceLocation artifactTypeId, String wishMessageKey,
@@ -139,8 +148,9 @@ public class AstralWishRegistry {
             return null;
         }
 
-        default boolean startsCoronation() {
-            return false;
+        @Nullable
+        default ResourceLocation ceremonyId() {
+            return null;
         }
 
         static WishOutcome item(Supplier<ItemStack> rewardFactory) {
@@ -152,7 +162,9 @@ public class AstralWishRegistry {
             ResourceLocation artifactTypeId,
             String wishMessageKey,
             WishEffectPalette effectPalette,
-            WishOutcome outcome) {
+            WishOutcome outcome,
+            DeferredHolder<SoundEvent, SoundEvent> wishSound,
+            DeferredHolder<SoundEvent, SoundEvent> grantSound) {
 
         public ItemStack grant(ServerLevel level, ServerPlayer player) {
             return this.outcome.grant(level, player);

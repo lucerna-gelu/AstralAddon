@@ -151,7 +151,7 @@ public class SoundsAA {
 
     public static void play(Level level, double x, double y, double z,
                             DeferredHolder<SoundEvent, SoundEvent> sound, SoundSource source,
-                            float volume, float pitch) {
+                            float pitch) {
         if (!ENABLED) return;
         SoundBindingsAA.SoundBinding binding = SoundBindingsAA.binding(sound.getId());
         if (binding.isDisabled()) return;
@@ -167,8 +167,14 @@ public class SoundsAA {
         }
     }
 
+    public static void play(Level level, double x, double y, double z,
+                            DeferredHolder<SoundEvent, SoundEvent> sound, SoundSource source,
+                            float volume, float pitch) {
+        play(level, x, y, z, sound, source, pitch);
+    }
+
     public static void playPersonal(ServerPlayer player, DeferredHolder<SoundEvent, SoundEvent> sound,
-                                    SoundSource source, float volume, float pitch) {
+                                    SoundSource source, float pitch) {
         if (!ENABLED) return;
         SoundBindingsAA.SoundBinding binding = SoundBindingsAA.binding(sound.getId());
         if (binding.isDisabled()) return;
@@ -180,11 +186,16 @@ public class SoundsAA {
         PacketDistributor.sendToPlayer(player, SoundAAPlayPacket.personal(sound.getId(), source, pitch));
     }
 
+    public static void playPersonal(ServerPlayer player, DeferredHolder<SoundEvent, SoundEvent> sound,
+                                    SoundSource source, float volume, float pitch) {
+        playPersonal(player, sound, source, pitch);
+    }
+
     public static void playInsufficient(ServerPlayer player) {
         if (!ENABLED) return;
         long now = player.serverLevel().getGameTime();
         if (!INSUFFICIENT_COOLDOWN.tryAcquire(player.getUUID(), now, 15)) return;
-        playPersonal(player, STELLAR_MANA_INSUFFICIENT, SoundSource.PLAYERS, 0.50F, 1.0F);
+        playPersonal(player, STELLAR_MANA_INSUFFICIENT, SoundSource.PLAYERS, 1.0F);
     }
 
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {

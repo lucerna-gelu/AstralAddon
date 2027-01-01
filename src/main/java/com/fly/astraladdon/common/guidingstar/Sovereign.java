@@ -1,6 +1,8 @@
 package com.fly.astraladdon.common.guidingstar;
 
+import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.attunement.BladeAttunement;
+import com.fly.astraladdon.common.authority.PlayerAuthority;
 import com.fly.astraladdon.common.entity.AstralBladeBindings;
 import com.fly.astraladdon.common.network.GuidingStarFeedbackPacket;
 import com.fly.astraladdon.common.network.SovereignPacket;
@@ -20,6 +22,8 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -37,12 +41,64 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Coordinates Sovereign crowning status, multi-root perk access, and constellation sky summoning.
- */
 public class Sovereign {
 
+    public static final ResourceLocation AUTHORITY_ID = AstralAddon.key("sovereign");
     public static final int ALL = (1 << Coronation.COUNT) - 1;
+    public static final PlayerAuthority AUTHORITY = new PlayerAuthority() {
+        @Override
+        public ResourceLocation getId() {
+            return AUTHORITY_ID;
+        }
+
+        @Override
+        public boolean has(@Nullable Player player) {
+            return crowned(player);
+        }
+
+        @Override
+        @Nullable
+        public Component getGrantFailureReason(ServerPlayer player) {
+            AstralBladeBindings bindings = AstralBladeBindings.get(player.serverLevel().getServer());
+            if (bindings.isCrowned(player.getUUID())) {
+                return Component.translatable(this.getAlreadyGrantedKey());
+            }
+            if (bindings.getBlade(player.getUUID()) == null) {
+                return Component.translatable("message.astraladdon.crown.requires_blade");
+            }
+            return null;
+        }
+
+        @Override
+        public boolean grant(ServerPlayer player) {
+            return Sovereign.grant(player);
+        }
+
+        @Override
+        public boolean revoke(ServerPlayer player) {
+            return Sovereign.revoke(player);
+        }
+
+        @Override
+        public String getAlreadyGrantedKey() {
+            return "command.astraladdon.authority.sovereign.already_granted";
+        }
+
+        @Override
+        public String getGrantedMessageKey() {
+            return "command.astraladdon.authority.sovereign.granted";
+        }
+
+        @Override
+        public String getNotGrantedKey() {
+            return "command.astraladdon.uncrown.not_crowned";
+        }
+
+        @Override
+        public String getRevokedMessageKey() {
+            return "command.astraladdon.uncrown.success";
+        }
+    };
 
     private static final UUID GRANT = UUID.fromString("6ed824e8-0a62-41da-80c2-985b5e53b4c3");
     private static final Map<ServerPlayer, SovereignPacket> SENT = new WeakHashMap<>();
@@ -59,7 +115,21 @@ public class Sovereign {
         SKIES.clear();
     }
 
-    public static boolean crowned(Player player) {
+    public static boolean grant(ServerPlayer player) {
+        AstralBladeBindings bindings = AstralBladeBindings.get(player.serverLevel().getServer());
+        if (bindings.isCrowned(player.getUUID()) || bindings.getBlade(player.getUUID()) == null) {
+            return false;
+        }
+        bindings.crown(player.getUUID());
+        onCrownGranted(player);
+        return true;
+    }
+
+    public static boolean revoke(ServerPlayer player) {
+        return AstralBladeBindings.get(player.serverLevel().getServer()).uncrown(player);
+    }
+
+    public static boolean crowned(@Nullable Player player) {
         if (player instanceof ServerPlayer sPlayer) {
             return AstralBladeBindings.get(sPlayer.serverLevel().getServer()).isCrowned(player.getUUID());
         }

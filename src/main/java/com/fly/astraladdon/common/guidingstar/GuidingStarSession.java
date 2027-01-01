@@ -2,6 +2,7 @@ package com.fly.astraladdon.common.guidingstar;
 
 import com.fly.astraladdon.common.item.GuidingStarItem;
 import com.fly.astraladdon.common.network.GuidingStarSyncPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -31,6 +32,8 @@ class GuidingStarSession {
 
     boolean consumedItem;
     boolean wishGranted;
+    @Nullable
+    ResourceLocation ceremonyId;
     @Nullable
     UUID crownBlade;
     boolean greetedAscent;
@@ -82,12 +85,18 @@ class GuidingStarSession {
         }
     }
 
+    @Nullable
+    WishCeremony activeCeremony() {
+        return WishCeremonyRegistry.get(this.ceremonyId);
+    }
+
     void releaseCapturedOffering(ServerLevel level) {
         if (this.offeringEntityId < 0) return;
         Entity raw = level.getEntity(this.offeringEntityId);
         if (raw instanceof ItemEntity item && item.isAlive()) {
-            if (this.crownBlade != null) {
-                item.setPos(this.geometry.courtyardCenter().add(0.0, 0.6, 0.0));
+            WishCeremony ceremony = this.activeCeremony();
+            if (ceremony != null) {
+                ceremony.onReleaseOffering(level, this, item);
             }
             item.setInvisible(false);
             item.setNoGravity(false);
@@ -119,6 +128,7 @@ class GuidingStarSession {
                 this.wishPalette.secondaryRgb(),
                 this.wishPalette.coreRgb(),
                 this.wishPalette.whisperMotif().ordinal(),
+                this.ceremonyId,
                 this.offeringEntityId,
                 this.offeringStartPos.x,
                 this.offeringStartPos.y,

@@ -1,6 +1,7 @@
 package com.fly.astraladdon.common.lib;
 
 import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.item.GuidingStarItem;
 import hellfirepvp.astralsorcery.common.lib.CreativeTabsAS;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -27,6 +28,9 @@ public class CreativeTabsAA {
                         output.accept(ItemsAA.RADIANCE_PRISM.toStack());
                         output.accept(ItemsAA.RAINY_SEASON.toStack());
                         output.accept(ItemsAA.LIBRA.toStack());
+                        output.accept(GuidingStarItem.createStageStack(GuidingStarItem.STAGE_DIM));
+                        output.accept(GuidingStarItem.createStageStack(GuidingStarItem.STAGE_GLIMMER));
+                        output.accept(GuidingStarItem.createStageStack(GuidingStarItem.STAGE_LUSTRE));
                         output.accept(ItemsAA.GUIDING_STAR.toStack());
                         output.accept(ItemsAA.NIGHT_HUNTER_CROWN.toStack());
                         output.accept(ItemsAA.WHERE_STARS_RETURN.toStack());

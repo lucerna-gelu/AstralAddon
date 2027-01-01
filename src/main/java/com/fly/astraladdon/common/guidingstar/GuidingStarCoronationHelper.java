@@ -4,6 +4,7 @@ import com.fly.astraladdon.common.entity.AstralBladeBindings;
 import com.fly.astraladdon.common.entity.AstralBladeEntity;
 import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -18,11 +19,54 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import javax.annotation.Nullable;
 import java.util.List;
 
-/**
- * Handles the Sovereign coronation phases, courtyard blade orbit choreography queries,
- * and the central containment collider during coronation Acts 1-2.
- */
-class GuidingStarCoronationHelper {
+public class GuidingStarCoronationHelper {
+
+    public static final WishCeremony CEREMONY = new WishCeremony() {
+        @Override
+        public ResourceLocation getId() {
+            return Coronation.CEREMONY_ID;
+        }
+
+        @Override
+        public void onOfferingAccepted(ServerLevel level, ServerPlayer owner, GuidingStarSession session) {
+            session.crownBlade = AstralBladeBindings.get(level.getServer()).getBlade(session.ownerUuid);
+        }
+
+        @Override
+        public boolean tickFulfill(ServerLevel level, ServerPlayer owner, GuidingStarSession session,
+                                   long now, long age, Vec3 poolCenter) {
+            return GuidingStarCoronationHelper.tickFulfill(level, owner, session, now, age, poolCenter);
+        }
+
+        @Override
+        public boolean tickWait(ServerLevel level, ServerPlayer owner, GuidingStarSession session,
+                                long now, Vec3 poolCenter) {
+            return GuidingStarCoronationHelper.tickWait(level, owner, session, now, poolCenter);
+        }
+
+        @Override
+        public boolean tickActive(ServerLevel level, ServerPlayer owner, GuidingStarSession session,
+                                  long now, long age, Vec3 poolCenter) {
+            return GuidingStarCoronationHelper.tickCeremony(level, owner, session, now, age, poolCenter);
+        }
+
+        @Override
+        public void collectColliders(GuidingStarGeometry geometry, long age, AABB query, List<VoxelShape> out) {
+            if (age < Coronation.FINALE) {
+                collectCenterCage(geometry.courtyardCenter(), query, out);
+            }
+        }
+
+        @Override
+        public void onReleaseOffering(ServerLevel level, GuidingStarSession session, ItemEntity item) {
+            item.setPos(session.geometry.courtyardCenter().add(0.0, 0.6, 0.0));
+        }
+
+        @Override
+        public long completedHoldTicks() {
+            return 56L;
+        }
+    };
 
     @Nullable
     static Vec3 courtyardBladePosition(ServerLevel level, ServerPlayer owner,
@@ -41,9 +85,9 @@ class GuidingStarCoronationHelper {
                     yield AstralBladeHandler.isRecallHeld(owner) ? null
                             : Coronation.courtyardAmbientOrbitPos(center, now, darkTwin);
                 }
-                case CORONATION_WAIT -> darkTwin ? null : Coronation.bladeWaitPos(center,
+                case CEREMONY_WAIT -> darkTwin ? null : Coronation.bladeWaitPos(center,
                         (Coronation.FULFILL_END - GuidingStarRitual.FULFILL_TRANSMUTE_TICK) + age);
-                case CORONATION_CEREMONY -> {
+                case CEREMONY_ACTIVE -> {
                     Vec3 whitePos = Coronation.bladeCeremonyPos(center, age);
                     if (!darkTwin) {
                         yield whitePos;
@@ -66,10 +110,10 @@ class GuidingStarCoronationHelper {
     static boolean isCourtyardBladeFastOrbit(ServerLevel level, ServerPlayer owner,
                                              @Nullable GuidingStarSession session) {
         if (session == null) return false;
-        if (session.crownBlade != null && session.phase == GuidingStarRitual.Phase.CORONATION_CEREMONY) {
+        if (session.crownBlade != null && session.phase == GuidingStarRitual.Phase.CEREMONY_ACTIVE) {
             return Coronation.bladeFastOrbit(level.getGameTime() - session.phaseTick);
         }
-        if (session.crownBlade != null && (session.phase == GuidingStarRitual.Phase.CORONATION_WAIT
+        if (session.crownBlade != null && (session.phase == GuidingStarRitual.Phase.CEREMONY_WAIT
                 || (session.phase == GuidingStarRitual.Phase.FULFILLING
                 && level.getGameTime() - session.phaseTick >= GuidingStarRitual.FULFILL_TRANSMUTE_TICK))) {
             return false;
@@ -82,7 +126,7 @@ class GuidingStarCoronationHelper {
 
     static boolean isCoronationBladeUpright(ServerLevel level, @Nullable GuidingStarSession session) {
         if (session == null || session.crownBlade == null
-                || session.phase != GuidingStarRitual.Phase.CORONATION_CEREMONY) {
+                || session.phase != GuidingStarRitual.Phase.CEREMONY_ACTIVE) {
             return false;
         }
         return Coronation.bladeUpright(level.getGameTime() - session.phaseTick);
@@ -133,7 +177,7 @@ class GuidingStarCoronationHelper {
         }
 
         if (age >= Coronation.FULFILL_END) {
-            session.phase = GuidingStarRitual.Phase.CORONATION_WAIT;
+            session.phase = GuidingStarRitual.Phase.CEREMONY_WAIT;
             session.phaseTick = now;
             session.whisperKey = Coronation.WHISPER_CROWN_HERE;
             session.whisperTick = now;
@@ -169,7 +213,7 @@ class GuidingStarCoronationHelper {
                 owner.stopRiding();
             }
             owner.setDeltaMovement(Vec3.ZERO);
-            session.phase = GuidingStarRitual.Phase.CORONATION_CEREMONY;
+            session.phase = GuidingStarRitual.Phase.CEREMONY_ACTIVE;
             session.phaseTick = now;
             session.whisperKey = "";
             session.whisperTick = now;
@@ -251,8 +295,7 @@ class GuidingStarCoronationHelper {
         }
 
         if (age == Coronation.CLIMAX && !session.wishGranted) {
-            bindings.crown(session.ownerUuid);
-            Sovereign.onCrownGranted(owner);
+            Sovereign.grant(owner);
             Entity raw = level.getEntity(session.offeringEntityId);
             if (raw instanceof ItemEntity item && item.isAlive()) {
                 item.getItem().shrink(1);

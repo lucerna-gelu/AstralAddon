@@ -2,7 +2,6 @@ package com.fly.astraladdon.client.event.handler;
 
 import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.event.handler.AstralBladeHandler;
-import com.fly.astraladdon.common.guidingstar.Sovereign;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.network.BladeRecallPacket;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -74,9 +73,6 @@ public class BladeInputHandler {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
-        if (client.level != null) {
-            Sovereign.refreshSky(client.level);
-        }
         if (client.player == null || !client.options.keyAttack.isDown()) {
             attackHeld = false;
         }

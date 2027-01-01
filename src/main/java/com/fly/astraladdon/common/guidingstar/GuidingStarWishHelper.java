@@ -1,6 +1,5 @@
 package com.fly.astraladdon.common.guidingstar;
 
-import com.fly.astraladdon.common.entity.AstralBladeBindings;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -60,8 +59,10 @@ class GuidingStarWishHelper {
                         SoundsAA.playPersonal(owner, SoundsAA.GUIDING_STAR_REJECT, SoundSource.PLAYERS, 0.70F, 0.90F);
                         continue;
                     }
-                    if (offering.outcome().startsCoronation()) {
-                        session.crownBlade = AstralBladeBindings.get(level.getServer()).getBlade(session.ownerUuid);
+                    WishCeremony ceremony = WishCeremonyRegistry.get(offering.outcome().ceremonyId());
+                    session.ceremonyId = ceremony != null ? ceremony.getId() : null;
+                    if (ceremony != null) {
+                        ceremony.onOfferingAccepted(level, owner, session);
                     }
                     drop.setPickUpDelay(32767);
                     drop.setNoGravity(true);
@@ -79,7 +80,7 @@ class GuidingStarWishHelper {
                     session.wishPalette = offering.effectPalette();
 
                     SoundsAA.play(level, center.x, center.y + 1.0, center.z,
-                            SoundsAA.GUIDING_STAR_WISH, SoundSource.PLAYERS, 0.95F, 1.0F);
+                            offering.wishSound(), SoundSource.PLAYERS, 1.0F);
                     session.sync(level);
                     return;
                 }
@@ -118,7 +119,8 @@ class GuidingStarWishHelper {
                 session.rewardEntityId = rewardEntity.getId();
             }
             SoundsAA.play(level, poolCenter.x, poolCenter.y + 1.5, poolCenter.z,
-                    SoundsAA.GUIDING_STAR_GRANT, SoundSource.PLAYERS, 1.0F, 1.0F);
+                    session.offering != null ? session.offering.grantSound() : SoundsAA.GUIDING_STAR_GRANT,
+                    SoundSource.PLAYERS, 1.0F);
             session.sync(level);
         } else {
             Entity raw = level.getEntity(session.rewardEntityId);
@@ -146,7 +148,9 @@ class GuidingStarWishHelper {
         }
         long sinceClaim = session.claimedTick >= 0L ? now - session.claimedTick : -1L;
         long sinceComplete = now - session.phaseTick;
-        if ((claimed && sinceClaim >= (session.crownBlade != null ? 56L : 36L)) || sinceComplete >= 20L * 45L) {
+        WishCeremony ceremony = session.activeCeremony();
+        long holdTicks = ceremony != null ? ceremony.completedHoldTicks() : 36L;
+        if ((claimed && sinceClaim >= holdTicks) || sinceComplete >= 20L * 45L) {
             if (!claimed && raw instanceof ItemEntity item) {
                 ItemStack left = item.getItem().copy();
                 item.discard();

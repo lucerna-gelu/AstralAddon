@@ -139,7 +139,7 @@ public class RainySeasonEffects {
         ClientSoundsAA.TrackingSound sound = ClientSoundsAA.startTracking(
                 SoundsAA.RAINY_SEASON_STAR_FALL.get(),
                 star::position,
-                false, 0.84F, 1.0F, 3, 3,
+                false, 1.0F, 3, 3,
                 () -> star.isAlive() && !star.isRemoved());
         if (sound != null) {
             STAR_FALL_SOUNDS.put(id, sound);
@@ -758,7 +758,7 @@ public class RainySeasonEffects {
                 ClientSoundsAA.TrackingSound layer = ClientSoundsAA.startTracking(
                         SoundsAA.RAINY_SEASON_RAIN_LOOP.get(),
                         () -> rainLoopAnchor,
-                        false, 0.40F, 1.0F, cf.fadeInTicks(), cf.fadeOutTicks(),
+                        false, 1.0F, cf.fadeInTicks(), cf.fadeOutTicks(),
                         () -> effectLevel != null && effectLevel.getGameTime() < fadeStartTick
                                 && (!UMBRELLA_FIELDS.isEmpty() || !DOWNPOUR_FIELDS.isEmpty()));
                 if (layer != null) {
@@ -769,7 +769,7 @@ public class RainySeasonEffects {
             ClientSoundsAA.TrackingSound loop = ClientSoundsAA.startTracking(
                     SoundsAA.RAINY_SEASON_RAIN_LOOP.get(),
                     () -> rainLoopAnchor,
-                    true, 0.55F, 1.0F, 8, 10,
+                    true, 1.0F, 8, 10,
                     () -> !UMBRELLA_FIELDS.isEmpty() || !DOWNPOUR_FIELDS.isEmpty());
             if (loop != null) {
                 RAIN_LOOP_SOUNDS.add(loop);

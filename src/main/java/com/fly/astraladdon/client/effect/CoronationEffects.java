@@ -7,7 +7,6 @@ import com.fly.astraladdon.common.guidingstar.GuidingStarRitual;
 import com.fly.astraladdon.common.guidingstar.GuidingStarRitual.ClientSession;
 import com.fly.astraladdon.common.guidingstar.GuidingStarRitual.Phase;
 import com.fly.astraladdon.common.guidingstar.Sovereign;
-import com.fly.astraladdon.common.guidingstar.WishEffectPalette;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import hellfirepvp.astralsorcery.client.effect.EffectHelper;
 import hellfirepvp.astralsorcery.client.effect.function.FXAlphaFunction;
@@ -26,6 +25,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -33,6 +33,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent;
+
+import javax.annotation.Nullable;
 
 import static com.fly.astraladdon.common.guidingstar.Coronation.BEAT;
 import static com.fly.astraladdon.common.guidingstar.Coronation.CLIMAX;
@@ -44,6 +46,95 @@ import static com.fly.astraladdon.common.guidingstar.Coronation.OPEN;
 import static com.fly.astraladdon.common.guidingstar.Coronation.SUMMON;
 
 public class CoronationEffects {
+
+    public static final CourtyardCeremonyClient CLIENT = new CourtyardCeremonyClient() {
+        @Override
+        public ResourceLocation getId() {
+            return Coronation.CEREMONY_ID;
+        }
+
+        @Override
+        public boolean handlesSession(ClientSession session) {
+            return Coronation.CEREMONY_ID.equals(session.ceremonyId) || session.ceremonyId == null;
+        }
+
+        @Override
+        public void registerRenderBuffers(RegisterRenderBuffersEvent event) {
+            CoronationEffects.registerRenderBuffers(event);
+        }
+
+        @Override
+        public void tick(@Nullable ClientSession session, long now) {
+            CoronationEffects.tick(session, now);
+        }
+
+        @Override
+        public void stop() {
+            CoronationEffects.stop();
+        }
+
+        @Override
+        public boolean shouldHideLocalPlayer(Player player) {
+            return CoronationEffects.shouldHideLocalPlayer(player);
+        }
+
+        @Override
+        public float skyPulse(ClientSession session, long now, float partial) {
+            return CoronationEffects.skyPulse(session, now, partial);
+        }
+
+        @Override
+        public int pillarStarColor(ClientSession session, int pillarIdx, int baseRgb, long now, float partial) {
+            return CoronationEffects.pillarStarColor(session, pillarIdx, baseRgb, now, partial);
+        }
+
+        @Override
+        public double pillarStarRadius(ClientSession session, int pillarIdx, double baseRadius, long now, float partial) {
+            return CoronationEffects.pillarStarRadius(session, pillarIdx, baseRadius, now, partial);
+        }
+
+        @Override
+        public float pillarStarFlare(ClientSession session, int pillarIdx, float baseFlare, long now, float partial) {
+            return CoronationEffects.pillarStarFlare(session, pillarIdx, baseFlare, now, partial);
+        }
+
+        @Override
+        public void drawSky(MultiBufferSource.BufferSource buffers, ClientSession session,
+                            Vec3 camPos, Vec3 camRight, Vec3 camUp,
+                            long now, float partial, float visibility) {
+            CoronationEffects.drawSkyConstellations(buffers, session, camPos, camRight, camUp, now, partial, visibility);
+        }
+
+        @Override
+        public void drawAdditive(VertexConsumer ribbons, VertexConsumer stars, ClientSession session,
+                                 Vec3 camPos, Vec3 camRight, Vec3 camUp,
+                                 float visibility, float time, long now, float partial) {
+            CoronationEffects.drawAdditiveEffects(ribbons, stars, session, camPos, camRight, camUp, visibility, time, now, partial);
+        }
+
+        @Override
+        public void drawPostBatch(MultiBufferSource.BufferSource buffers, ClientSession session,
+                                  Vec3 camPos, Vec3 camRight, Vec3 camUp,
+                                  long now, float partial, float visibility) {
+            CoronationEffects.drawDescendingAndImprints(buffers, session, camPos, camRight, camUp, now, partial, visibility);
+        }
+
+        @Override
+        @Nullable
+        public String waitWhisperHintKey(ClientSession session) {
+            return isSovereign(session) && Coronation.WHISPER_CROWN_HERE.equals(session.whisperKey)
+                    ? Coronation.WHISPER_CROWN_HINT
+                    : null;
+        }
+
+        @Override
+        public float wishWhisperFadeOut(ClientSession session, float age) {
+            if (isSovereign(session) && Coronation.WISH.equals(session.whisperKey)) {
+                return Mth.clamp((age - 54F) / 24F, 0F, 1F);
+            }
+            return -1F;
+        }
+    };
 
     static final BladeAttunement[] ORDER = BladeAttunement.values();
     static final double BEAM_BOTTOM_OFFSET = -34.0;
@@ -59,7 +150,7 @@ public class CoronationEffects {
 
     public static boolean isPlayerInCeremonyCrown(Player player) {
         ClientSession session = GuidingStarRitual.clientSessionFor(player.getId());
-        if (session == null || !isSovereign(session) || session.phase != Phase.CORONATION_CEREMONY) return false;
+        if (session == null || !isSovereign(session) || session.phase != Phase.CEREMONY_ACTIVE) return false;
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return false;
         long age = level.getGameTime() - session.clientPhaseTick;
@@ -71,7 +162,7 @@ public class CoronationEffects {
     }
 
     static boolean isSovereign(ClientSession session) {
-        return session != null && session.wishPalette.whisperMotif() == WishEffectPalette.WhisperMotif.SOVEREIGN;
+        return session != null && Coronation.CEREMONY_ID.equals(session.ceremonyId);
     }
 
     static boolean shouldHideLocalPlayer(Player player) {
@@ -85,14 +176,14 @@ public class CoronationEffects {
         if (!isSovereign(session)) return false;
         return switch (session.phase) {
             case FULFILLING -> (now - session.clientPhaseTick) >= GuidingStarRitual.FULFILL_TRANSMUTE_TICK;
-            case CORONATION_WAIT, CORONATION_CEREMONY -> true;
+            case CEREMONY_WAIT, CEREMONY_ACTIVE -> true;
             default -> false;
         };
     }
 
     static float ceremonyAge(ClientSession session, long now, float partial) {
         if (!isSovereign(session)) return -1F;
-        if (session.phase == Phase.CORONATION_CEREMONY) {
+        if (session.phase == Phase.CEREMONY_ACTIVE) {
             return Math.max(0F, now - session.clientPhaseTick + partial);
         }
         if (session.phase == Phase.COMPLETED || session.phase == Phase.RETURNING) {
@@ -209,7 +300,7 @@ public class CoronationEffects {
         }
 
         if (hasCentralPillar(session, now)) {
-            boolean inCeremony = session.phase == Phase.CORONATION_CEREMONY;
+            boolean inCeremony = session.phase == Phase.CEREMONY_ACTIVE;
             long ceremonyAge = inCeremony ? Math.max(0L, now - session.clientPhaseTick) : -1L;
             boolean freeFirstPerson = inCeremony && ceremonyAge < FINALE;
             if (!freeFirstPerson) {
@@ -231,7 +322,7 @@ public class CoronationEffects {
             }
         }
 
-        if (session.phase != Phase.CORONATION_CEREMONY) {
+        if (session.phase != Phase.CEREMONY_ACTIVE) {
             stop();
             return;
         }

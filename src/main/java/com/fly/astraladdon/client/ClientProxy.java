@@ -7,6 +7,7 @@ import com.fly.astraladdon.client.effect.BladeAfterimages;
 import com.fly.astraladdon.client.effect.BladeClientMarks;
 import com.fly.astraladdon.client.effect.BladeEffects;
 import com.fly.astraladdon.client.effect.BladeHighlightEffects;
+import com.fly.astraladdon.client.effect.BladeRiftEffects;
 import com.fly.astraladdon.client.effect.BladeStarEffect;
 import com.fly.astraladdon.client.effect.BladeStrikeTrail;
 import com.fly.astraladdon.client.effect.BottledStarsWave;
@@ -21,6 +22,7 @@ import com.fly.astraladdon.client.effect.LucernaLight;
 import com.fly.astraladdon.client.effect.RadiancePrismEffects;
 import com.fly.astraladdon.client.effect.RadianceTargetMotes;
 import com.fly.astraladdon.client.effect.RainySeasonEffects;
+import com.fly.astraladdon.client.effect.SpectralEffects;
 import com.fly.astraladdon.client.effect.SpectralPlayerLayer;
 import com.fly.astraladdon.client.effect.StarShieldEffects;
 import com.fly.astraladdon.client.effect.StarShieldOrbit;
@@ -31,6 +33,8 @@ import com.fly.astraladdon.client.event.handler.BladeInputHandler;
 import com.fly.astraladdon.client.event.handler.EquipmentLoreTooltipHandler;
 import com.fly.astraladdon.client.event.handler.LibraInputHandler;
 import com.fly.astraladdon.client.event.handler.NightHunterCrownInputHandler;
+import com.fly.astraladdon.client.event.handler.RadiancePrismInputHandler;
+import com.fly.astraladdon.client.event.handler.RainySeasonInputHandler;
 import com.fly.astraladdon.client.gui.BladeDirectionHud;
 import com.fly.astraladdon.client.gui.DimmedStarHud;
 import com.fly.astraladdon.client.gui.GuidingStarHud;
@@ -234,6 +238,7 @@ public class ClientProxy {
 
     private static void registerEffectChannels() {
         ClientEffectRegistry.install();
+        ClientEffectRegistry.register(ClientEffectChannel.of((level, now) -> Sovereign.refreshSky(level), null, Sovereign::clearClient));
         ClientEffectRegistry.register(ClientEffectChannel.of(AstralShellEffects::tick, null, null));
         ClientEffectRegistry.register(ClientEffectChannel.of(AstralVeilEffects::tick, null, null));
         ClientEffectRegistry.register(ClientEffectChannel.of(StarShieldEffects::tick, null, StarShieldEffects::clear));
@@ -251,28 +256,32 @@ public class ClientProxy {
                 RainySeasonEffects::tick, RainySeasonEffects::render, RainySeasonEffects::clear));
         ClientEffectRegistry.register(ClientEffectChannel.of(
                 RadiancePrismEffects::tick, RadiancePrismEffects::render, RadiancePrismEffects::clear));
+
+        ClientEffectRegistry.registerReset(LucernaLight::clear);
+        ClientEffectRegistry.registerReset(BladeEffects::clear);
+        ClientEffectRegistry.registerReset(BladeHighlightEffects::clear);
+        ClientEffectRegistry.registerReset(BladeRiftEffects::clear);
+        ClientEffectRegistry.registerReset(() -> BladeClientMarks.useLevel(null));
+        ClientEffectRegistry.registerReset(BladeDirectionHud::clear);
+        ClientEffectRegistry.registerReset(BladeInputHandler::clear);
+        ClientEffectRegistry.registerReset(NightHunterCrownInputHandler::clear);
+        ClientEffectRegistry.registerReset(RadiancePrismInputHandler::clear);
+        ClientEffectRegistry.registerReset(RainySeasonInputHandler::clear);
+        ClientEffectRegistry.registerReset(StarlightArrowTrail::clear);
+        ClientEffectRegistry.registerReset(StellarManaSky::clear);
+        ClientEffectRegistry.registerReset(StellarManaHud::clear);
+        ClientEffectRegistry.registerReset(StellarShieldHud::clear);
+        ClientEffectRegistry.registerReset(DroppedEquipmentEffects::clear);
+        ClientEffectRegistry.registerReset(LibraInputHandler::clear);
+        ClientEffectRegistry.registerReset(GuidingStarEffects::clear);
+        ClientEffectRegistry.registerReset(GuidingStarHud::clear);
+        ClientEffectRegistry.registerReset(DeathConstellationEffects::clear);
+        ClientEffectRegistry.registerReset(SpectralEffects::clearAll);
+        ClientEffectRegistry.registerReset(ClientSoundsAA::clear);
     }
 
     private static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientEffectRegistry.clearAll();
-        LucernaLight.clear();
-        BladeEffects.clear();
-        BladeHighlightEffects.clear();
-        BladeClientMarks.useLevel(null);
-        BladeDirectionHud.clear();
-        BladeInputHandler.clear();
-        NightHunterCrownInputHandler.clear();
-        StarlightArrowTrail.clear();
-        StellarManaSky.clear();
-        StellarManaHud.clear();
-        StellarShieldHud.clear();
-        DroppedEquipmentEffects.clear();
-        LibraInputHandler.clear();
-        GuidingStarEffects.clear();
-        GuidingStarHud.clear();
-        DeathConstellationEffects.clear();
-        ClientSoundsAA.clear();
-        Sovereign.clearClient();
     }
 
     private static void registerItemProperties() {

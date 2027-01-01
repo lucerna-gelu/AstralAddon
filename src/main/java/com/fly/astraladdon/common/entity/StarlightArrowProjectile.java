@@ -5,6 +5,7 @@ import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.util.CombatHelperAA;
 import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.StarlightArrowEffect;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -375,7 +376,7 @@ public class StarlightArrowProjectile extends AbstractArrow implements IEntityWi
             if (this.isOnFire()) {
                 victim.igniteForSeconds(5.0F);
             }
-            if (AstralBladeCombat.hurtIndependently(victim, source, damage)) {
+            if (CombatHelperAA.hurtIndependently(victim, source, damage)) {
                 this.doKnockback(victim, source);
                 if (weapon != null && !weapon.isEmpty()) {
                     EnchantmentHelper.doPostAttackEffectsWithItemSource(level, victim, source, weapon);

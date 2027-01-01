@@ -90,7 +90,7 @@ class GuidingStarDomeRenderer {
             buffers.endBatch(GuidingStarEffects.STARLIGHT_STARS);
 
             if (localSession.courtyardUnlocked) {
-                CoronationEffects.drawSkyConstellations(buffers, localSession, camPos, camRight, camUp,
+                CourtyardCeremonyRegistry.drawSky(buffers, localSession, camPos, camRight, camUp,
                         now, partial, GuidingStarEffects.sessionVisibility(localSession, now, partial));
             }
         }
@@ -138,7 +138,7 @@ class GuidingStarDomeRenderer {
                                              Vec3 domeCenter, Vec3 camRight, Vec3 camUp,
                                              float blend, float time, GuidingStarRitual.ClientSession session,
                                              long now, float partial) {
-        float pulse = CoronationEffects.skyPulse(session, now, partial);
+        float pulse = CourtyardCeremonyRegistry.skyPulse(session, now, partial);
         double starRadius = 39.5;
         double slowSpin = time * 0.0014;
         double cosS = Math.cos(slowSpin);
@@ -169,8 +169,8 @@ class GuidingStarDomeRenderer {
                 GuidingStarEffects.COLOR_CHAMPAGNE_GOLD, blend * 0.28F, 64);
 
         boolean fulfilling = session.phase == GuidingStarRitual.Phase.FULFILLING
-                || session.phase == GuidingStarRitual.Phase.CORONATION_WAIT
-                || session.phase == GuidingStarRitual.Phase.CORONATION_CEREMONY
+                || session.phase == GuidingStarRitual.Phase.CEREMONY_WAIT
+                || session.phase == GuidingStarRitual.Phase.CEREMONY_ACTIVE
                 || session.phase == GuidingStarRitual.Phase.COMPLETED;
         float zenithAlpha = blend * (fulfilling ? 0.82F : 0.44F);
         Vec3 zenith = domeCenter.add(0, 22.5, 0);

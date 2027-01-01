@@ -14,6 +14,7 @@ import java.util.List;
 public class ClientEffectRegistry {
 
     private static final List<ClientEffectChannel> CHANNELS = new ArrayList<>();
+    private static final List<Runnable> RESETS = new ArrayList<>();
 
     private static ClientLevel activeLevel;
     private static boolean installed;
@@ -31,6 +32,12 @@ public class ClientEffectRegistry {
         }
     }
 
+    public static void registerReset(Runnable reset) {
+        if (!RESETS.contains(reset)) {
+            RESETS.add(reset);
+        }
+    }
+
     public static void clearAll() {
         activeLevel = null;
         for (ClientEffectChannel channel : CHANNELS) {
@@ -38,6 +45,13 @@ public class ClientEffectRegistry {
                 channel.clear();
             } catch (Throwable throwable) {
                 AstralAddon.LOG.error("Failed to clear client effect channel {}", channel.getClass().getSimpleName(), throwable);
+            }
+        }
+        for (Runnable reset : RESETS) {
+            try {
+                reset.run();
+            } catch (Throwable throwable) {
+                AstralAddon.LOG.error("Failed to run client reset callback", throwable);
             }
         }
     }

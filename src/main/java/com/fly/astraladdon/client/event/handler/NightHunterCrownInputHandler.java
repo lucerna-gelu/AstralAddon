@@ -139,7 +139,7 @@ public class NightHunterCrownInputHandler {
                             LocalPlayer current = Minecraft.getInstance().player;
                             return current == null ? null : current.getEyePosition();
                         },
-                        true, 0.56F, 1.0F, 4, 6,
+                        true, 1.0F, 4, 6,
                         () -> aimingMode == NightHunterCombat.Mode.VOLLEY && targetId >= 0);
             }
         } else {

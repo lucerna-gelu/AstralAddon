@@ -4,9 +4,10 @@ import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.client.lib.RenderTypesAA;
 import com.fly.astraladdon.client.render.PixelStar;
 import com.fly.astraladdon.client.render.StellarManaSky;
-import com.fly.astraladdon.client.sound.RadianceBeamSound;
+import com.fly.astraladdon.client.sound.ClientSoundsAA;
 import com.fly.astraladdon.common.entity.RadianceBeamPath;
 import com.fly.astraladdon.common.entity.RadianceBoltProjectile;
+import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.visual.RadianceBeamEffect;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import hellfirepvp.astralsorcery.client.effect.EffectHelper;
@@ -568,8 +569,8 @@ public class RadiancePrismEffects {
         private boolean focusBurstEmitted;
         @Nullable
         private ContactSurface renderContact;
-        private RadianceBeamSound chargeSound;
-        private RadianceBeamSound loopSound;
+        private ClientSoundsAA.TrackingSound chargeSound;
+        private ClientSoundsAA.TrackingSound loopSound;
 
         private BeamFrames(RadianceBeamEffect initial, long tick) {
             this.accept(initial, tick);
@@ -595,7 +596,8 @@ public class RadiancePrismEffects {
         private void syncAudio() {
             if (!this.current.focused()) {
                 if (this.chargeSound == null) {
-                    this.chargeSound = RadianceBeamSound.startCharge(this::audioOrigin);
+                    this.chargeSound = ClientSoundsAA.startTracking(
+                            SoundsAA.RADIANCE_BEAM_CHARGE.get(), this::audioOrigin, false, 1.0F, 2, 4, null);
                 }
             } else {
                 if (this.chargeSound != null) {
@@ -603,7 +605,8 @@ public class RadiancePrismEffects {
                     this.chargeSound = null;
                 }
                 if (this.loopSound == null) {
-                    this.loopSound = RadianceBeamSound.startLoop(this::audioOrigin);
+                    this.loopSound = ClientSoundsAA.startTracking(
+                            SoundsAA.RADIANCE_BEAM_LOOP.get(), this::audioOrigin, true, 1.0F, 5, 7, null);
                 }
             }
         }

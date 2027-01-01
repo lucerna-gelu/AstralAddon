@@ -67,7 +67,7 @@ public class DeathConstellationEffects {
             lastDissolveSoundTick = now;
             Vec3 soundPos = entity != null ? entity.getBoundingBox().getCenter() : effect.center();
             ClientSoundsAA.playWorld(soundPos, SoundsAA.DEATH_CONSTELLATION_DISSOLVE.get(),
-                    0.44F, 0.94F + level.random.nextFloat() * 0.16F);
+                    0.94F + level.random.nextFloat() * 0.16F);
         }
     }
 

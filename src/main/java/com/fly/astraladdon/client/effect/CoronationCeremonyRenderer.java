@@ -111,9 +111,9 @@ class CoronationCeremonyRenderer {
         float age = CoronationEffects.ceremonyAge(session, now, partial);
 
         float ceremonyEndFade = 1F;
-        if (sovereign && session.phase == Phase.CORONATION_CEREMONY && age > END - 32F) {
+        if (sovereign && session.phase == Phase.CEREMONY_ACTIVE && age > END - 32F) {
             ceremonyEndFade = 1F - CoronationEffects.smooth((age - (END - 32F)) / 32F);
-        } else if (sovereign && session.phase != Phase.CORONATION_CEREMONY && session.phase != Phase.CORONATION_WAIT) {
+        } else if (sovereign && session.phase != Phase.CEREMONY_ACTIVE && session.phase != Phase.CEREMONY_WAIT) {
             ceremonyEndFade = 0F;
         }
         if (ceremonyEndFade > 0.01F) {
@@ -157,7 +157,7 @@ class CoronationCeremonyRenderer {
 
         if (!sovereign) return;
 
-        if (session.phase == Phase.CORONATION_WAIT || (session.phase == Phase.FULFILLING
+        if (session.phase == Phase.CEREMONY_WAIT || (session.phase == Phase.FULFILLING
                 && (now - session.clientPhaseTick) >= GuidingStarRitual.FULFILL_TRANSMUTE_TICK)) {
             float pulse = (time * 0.028F) % 1.0F;
             float ringAlpha = visibility * (1F - pulse) * (1F - pulse) * 0.68F;
@@ -187,7 +187,7 @@ class CoronationCeremonyRenderer {
             }
         }
 
-        if (session.phase == Phase.CORONATION_CEREMONY && age >= FINALE && age < END - 8F) {
+        if (session.phase == Phase.CEREMONY_ACTIVE && age >= FINALE && age < END - 8F) {
             float trailFade = CoronationEffects.smooth((age - FINALE) / 18F)
                     * (1F - CoronationEffects.smooth((age - (END - 28F)) / 22F));
             drawCourtyardOrbitBladeTrails(ribbons, session, centerWorld, camPos, age,
@@ -237,9 +237,9 @@ class CoronationCeremonyRenderer {
             }
 
             float crownVis = visibility * CoronationEffects.smooth(ft / 18F);
-            if (session.phase == Phase.CORONATION_CEREMONY && age > END - 32F) {
+            if (session.phase == Phase.CEREMONY_ACTIVE && age > END - 32F) {
                 crownVis *= 1F - CoronationEffects.smooth((age - (END - 32F)) / 32F);
-            } else if (session.phase != Phase.CORONATION_CEREMONY) {
+            } else if (session.phase != Phase.CEREMONY_ACTIVE) {
                 crownVis = 0F;
             }
             if (crownVis > 0.02F) {

@@ -5,6 +5,7 @@ import com.fly.astraladdon.common.event.handler.BottledStarsHandler;
 import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.util.CombatHelperAA;
 import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.BottledStarsEffect;
 import net.minecraft.core.BlockPos;
@@ -61,7 +62,7 @@ public class BottledStarProjectile extends StellarTrackingProjectile {
         if (this.tickCount >= LIFETIME || !(this.getOwner() instanceof ServerPlayer player) || !player.isAlive()
                 || player.serverLevel() != level
                 || this.targetId == null || !(level.getEntity(this.targetId) instanceof LivingEntity target)
-                || !BottledStarsHandler.isHostile(player, target)) {
+                || !CombatHelperAA.isHostile(player, target)) {
             this.discard();
             return;
         }
@@ -79,7 +80,7 @@ public class BottledStarProjectile extends StellarTrackingProjectile {
         AABB box = target.getBoundingBox().inflate(0.16);
         Optional<Vec3> hit = box.clip(this.position(), wall.getLocation());
         if (this.tickCount > FAN_TICKS && (hit.isPresent() || box.contains(this.position()))) {
-            AstralBladeCombat.hurtIndependently(target, DamageTypesAA.source(level, DamageTypesAA.BOTTLED_STAR, this, player),
+            CombatHelperAA.hurtIndependently(target, DamageTypesAA.source(level, DamageTypesAA.BOTTLED_STAR, this, player),
                     ModConfigAA.bottledStarsBoltDamage());
             this.finish(level, hit.orElse(this.position()));
         } else if (wall.getType() != HitResult.Type.MISS) {

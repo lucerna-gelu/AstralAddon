@@ -1,14 +1,14 @@
 package com.fly.astraladdon.common.guidingstar;
 
+import com.fly.astraladdon.AstralAddon;
 import com.fly.astraladdon.common.attunement.BladeAttunement;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Shared timeline and deterministic choreography paths for the Sovereign coronation ceremony.
- */
 public class Coronation {
 
+    public static final ResourceLocation CEREMONY_ID = AstralAddon.key("coronation");
     public static final String WISH = "guiding_star.astraladdon.wish.astriform";
     public static final String WHISPER_CROWN_HERE = "guiding_star.astraladdon.whisper.crown_here";
     public static final String WHISPER_CROWN_HINT = "guiding_star.astraladdon.whisper.crown_here_hint";

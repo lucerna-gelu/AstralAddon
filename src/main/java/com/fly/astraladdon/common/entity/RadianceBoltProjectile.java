@@ -6,6 +6,7 @@ import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.EntitiesAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
+import com.fly.astraladdon.common.util.CombatHelperAA;
 import com.fly.astraladdon.common.visual.RadianceBoltImpact;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -114,7 +115,7 @@ public class RadianceBoltProjectile extends StellarTrackingProjectile {
         LivingEntity best = null;
         double bestScore = Double.MAX_VALUE;
         for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(13),
-                entity -> BottledStarsHandler.isHostile(owner, entity))) {
+                entity -> CombatHelperAA.isHostile(owner, entity))) {
             Vec3 offset = candidate.getBoundingBox().getCenter().subtract(pos);
             double distSqr = offset.lengthSqr();
             if (distSqr > 13 * 13 || distSqr < 1E-12) continue;
@@ -134,7 +135,7 @@ public class RadianceBoltProjectile extends StellarTrackingProjectile {
     private boolean canGuide(ServerLevel level, ServerPlayer owner, LivingEntity target, Vec3 heading) {
         Vec3 offset = target.getBoundingBox().getCenter().subtract(this.position());
         return offset.lengthSqr() <= 13 * 13 && heading.dot(offset.normalize()) >= 0.35
-                && BottledStarsHandler.isHostile(owner, target)
+                && CombatHelperAA.isHostile(owner, target)
                 && this.clip(level, this.position(), this.position().add(offset)).getType() == HitResult.Type.MISS;
     }
 
@@ -145,7 +146,7 @@ public class RadianceBoltProjectile extends StellarTrackingProjectile {
         LivingEntity hit = null;
         double closest = Double.MAX_VALUE;
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, new AABB(start, end).inflate(0.18),
-                candidate -> RadiancePrismCombat.canHit(owner, candidate))) {
+                candidate -> CombatHelperAA.canHit(owner, candidate))) {
             AABB box = target.getBoundingBox().inflate(0.18);
             Vec3 at = box.contains(start) ? start : box.clip(start, end).orElse(null);
             if (at != null && at.distanceToSqr(start) < closest) {
@@ -154,7 +155,7 @@ public class RadianceBoltProjectile extends StellarTrackingProjectile {
             }
         }
         if (hit != null) {
-            AstralBladeCombat.hurtIndependently(hit, DamageTypesAA.source(level, DamageTypesAA.PRISM_BOLT, this, owner),
+            CombatHelperAA.hurtIndependently(hit, DamageTypesAA.source(level, DamageTypesAA.PRISM_BOLT, this, owner),
                     ModConfigAA.radiancePrismBoltDamage());
             this.finish(level, start.add(motion.normalize().scale(Math.sqrt(closest))));
         } else if (wall.getType() == HitResult.Type.BLOCK) {

@@ -156,7 +156,7 @@ class GuidingStarWishRenderer {
                 raw.setPos(nextPos.x, nextPos.y, nextPos.z);
             }
         } else if (fulfillAge >= GuidingStarRitual.FULFILL_TRANSMUTE_TICK && session.rewardEntityId >= 0
-                && !CoronationEffects.isSovereign(session)) {
+                && !CourtyardCeremonyRegistry.suppressesStandardRewardDescent(session)) {
             Entity raw = level.getEntity(session.rewardEntityId);
             if (raw != null && raw.isAlive()) {
                 Vec3 nextPos = GuidingStarRitual.rewardDescentPos(poolCenter, fulfillAge + 1F);
@@ -240,7 +240,7 @@ class GuidingStarWishRenderer {
         buffers.endBatch(GuidingStarEffects.STARLIGHT_STARS);
         for (GuidingStarRitual.ClientSession session : GuidingStarRitual.clientSessions()) {
             if (session.courtyardUnlocked) {
-                CoronationEffects.drawDescendingAndImprints(buffers, session, camPos, camRight, camUp,
+                CourtyardCeremonyRegistry.drawPostBatch(buffers, session, camPos, camRight, camUp,
                         now, partial, GuidingStarEffects.sessionVisibility(session, now, partial));
             }
         }
@@ -530,9 +530,9 @@ class GuidingStarWishRenderer {
             int baseColor = fulfilling
                     ? FastColor.ARGB32.lerp(0.68F, GuidingStarEffects.COLOR_STARLIGHT_CYAN, session.wishPalette.primaryRgb())
                     : GuidingStarEffects.COLOR_STARLIGHT_CYAN;
-            int pillarColor = CoronationEffects.pillarStarColor(session, k, baseColor, now, partial);
-            double pillarRadius = CoronationEffects.pillarStarRadius(session, k, fulfilling ? 0.27 : 0.21, now, partial);
-            float pillarFlare = CoronationEffects.pillarStarFlare(session, k, fulfilling ? 0.88F : 0.48F, now, partial);
+            int pillarColor = CourtyardCeremonyRegistry.pillarStarColor(session, k, baseColor, now, partial);
+            double pillarRadius = CourtyardCeremonyRegistry.pillarStarRadius(session, k, fulfilling ? 0.27 : 0.21, now, partial);
+            float pillarFlare = CourtyardCeremonyRegistry.pillarStarFlare(session, k, fulfilling ? 0.88F : 0.48F, now, partial);
             ConstellationRenderer.star(stars, crownPos, camRight, camUp, pillarRadius, pillarColor, alpha4, pillarFlare);
 
             if (fulfilling && fulfillAge >= 0F && fulfillAge <= GuidingStarRitual.FULFILL_TRANSMUTE_TICK + 6F) {
@@ -545,7 +545,7 @@ class GuidingStarWishRenderer {
             }
         }
 
-        CoronationEffects.drawAdditiveEffects(ribbons, stars, session, camPos, camRight, camUp, visibility, time, now, partial);
+        CourtyardCeremonyRegistry.drawAdditive(ribbons, stars, session, camPos, camRight, camUp, visibility, time, now, partial);
 
         if (fulfilling && fulfillAge >= GuidingStarRitual.FULFILL_TRANSMUTE_TICK) {
             float burstT = Mth.clamp((fulfillAge - GuidingStarRitual.FULFILL_TRANSMUTE_TICK) / 34F, 0F, 1F);
@@ -562,8 +562,8 @@ class GuidingStarWishRenderer {
                                             GuidingStarRitual.ClientSession session,
                                             Vec3 camPos, Vec3 camRight, Vec3 camUp,
                                             float visibility, float time, long now, float partial) {
-        if (session.phase == GuidingStarRitual.Phase.CORONATION_WAIT
-                || session.phase == GuidingStarRitual.Phase.CORONATION_CEREMONY
+        if (session.phase == GuidingStarRitual.Phase.CEREMONY_WAIT
+                || session.phase == GuidingStarRitual.Phase.CEREMONY_ACTIVE
                 || session.phase == GuidingStarRitual.Phase.COMPLETED
                 || session.phase == GuidingStarRitual.Phase.RETURNING) {
             return;

@@ -34,6 +34,18 @@ public class RainySeasonInputHandler {
     private static int cooldownUntilTick;
     private static ClientSoundsAA.TrackingSound lockChargeSound;
 
+    public static void clear() {
+        previousPlayer = null;
+        leftRainActive = false;
+        previousOpenBlend = 0F;
+        openBlend = 0F;
+        useHeld = false;
+        lockedTargetId = -1;
+        lockTicks = 0;
+        cooldownUntilTick = 0;
+        stopLockChargeSound(true);
+    }
+
     public static boolean locking(LocalPlayer player) {
         return player != null && player.isUsingItem() && player.getUseItem().is(ItemsAA.RAINY_SEASON);
     }
@@ -84,15 +96,8 @@ public class RainySeasonInputHandler {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer player = client.player;
         if (previousPlayer != player) {
+            clear();
             previousPlayer = player;
-            leftRainActive = false;
-            previousOpenBlend = 0F;
-            openBlend = 0F;
-            useHeld = false;
-            lockedTargetId = -1;
-            lockTicks = 0;
-            cooldownUntilTick = 0;
-            stopLockChargeSound(true);
         }
         if (!client.options.keyUse.isDown()) {
             useHeld = false;
@@ -173,7 +178,7 @@ public class RainySeasonInputHandler {
                     LocalPlayer current = Minecraft.getInstance().player;
                     return current == null ? null : current.getEyePosition();
                 },
-                false, 0.72F, 1.0F, 2, 4,
+                false, 1.0F, 2, 4,
                 () -> lockedTargetId >= 0);
     }
 

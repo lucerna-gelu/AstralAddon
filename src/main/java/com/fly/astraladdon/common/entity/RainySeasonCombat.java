@@ -7,6 +7,7 @@ import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.util.CombatHelperAA;
 import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.RainySeasonEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
@@ -306,25 +307,7 @@ public class RainySeasonCombat {
 
     @Nullable
     public static LivingEntity findCursorTarget(Player player, boolean requiresSight) {
-        Level level = player.level();
-        Vec3 eye = player.getEyePosition(1F);
-        Vec3 look = player.getViewVector(1F).normalize();
-        Vec3 rayEnd = eye.add(look.scale(LOCK_RANGE));
-        double conePad = LOCK_RANGE * Math.sin(LOCK_MAX_ANGLE_RAD) + 4.0;
-        AABB searchBounds = new AABB(eye, rayEnd).inflate(conePad);
-
-        LivingEntity best = null;
-        double bestScore = Double.MAX_VALUE;
-        for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class, searchBounds,
-                target -> canHit(player, target))) {
-            double score = cursorScore(level, player, eye, look, rayEnd, candidate, LOCK_RANGE, LOCK_MAX_ANGLE_RAD,
-                    requiresSight);
-            if (score < bestScore) {
-                bestScore = score;
-                best = candidate;
-            }
-        }
-        return best;
+        return CombatHelperAA.findCursorTarget(player, LOCK_RANGE, LOCK_MAX_ANGLE_RAD, requiresSight);
     }
 
     public static boolean isValidLockedTarget(Player player, LivingEntity target, double maxRange, double maxAngleRad) {
@@ -333,28 +316,16 @@ public class RainySeasonCombat {
 
     public static boolean isValidLockedTarget(Player player, LivingEntity target, double maxRange, double maxAngleRad,
                                               boolean requiresSight) {
-        if (!canHit(player, target)) return false;
+        if (!CombatHelperAA.canHit(player, target)) return false;
         Vec3 eye = player.getEyePosition(1F);
         Vec3 look = player.getViewVector(1F).normalize();
         Vec3 rayEnd = eye.add(look.scale(maxRange));
-        return cursorScore(player.level(), player, eye, look, rayEnd, target, maxRange, maxAngleRad,
-                requiresSight) < Double.MAX_VALUE;
+        return CombatHelperAA.cursorScore(player.level(), player, eye, look, rayEnd, target, maxRange, maxAngleRad,
+                0.25D, requiresSight) < Double.MAX_VALUE;
     }
 
     public static boolean canHit(Player player, LivingEntity target) {
-        if (target == player || !target.isAlive() || target.isSpectator() || target instanceof ArmorStand) {
-            return false;
-        }
-        if (player.isAlliedTo(target) || target.isAlliedTo(player)) {
-            return false;
-        }
-        if (target instanceof OwnableEntity ownable && player.getUUID().equals(ownable.getOwnerUUID())) {
-            return false;
-        }
-        if (target instanceof TamableAnimal tamable && tamable.isTame() && tamable.getOwnerUUID() != null) {
-            return false;
-        }
-        return !(target instanceof Player victim) || player.canHarmPlayer(victim);
+        return CombatHelperAA.canHit(player, target);
     }
 
     static void startDownpour(ServerLevel level, ServerPlayer owner, @Nullable LivingEntity target, Vec3 origin) {
@@ -435,7 +406,7 @@ public class RainySeasonCombat {
         DamageSource source = DamageTypesAA.source(level, DamageTypesAA.STAR_RAIN, owner);
         boolean struckAny = false;
         for (LivingEntity victim : candidates) {
-            if (AstralBladeCombat.hurtIndependently(victim, source, damage)) {
+            if (CombatHelperAA.hurtIndependently(victim, source, damage)) {
                 struckAny = true;
             }
         }
@@ -462,36 +433,6 @@ public class RainySeasonCombat {
         Vec3 fieldCanopy = fieldCenter.add(0, 1.6, 0);
         return level.clip(new ClipContext(fieldCanopy, targetCenter, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, owner)).getType() == HitResult.Type.MISS;
-    }
-
-    private static double cursorScore(Level level, Player player, Vec3 eye, Vec3 look, Vec3 rayEnd,
-                                      LivingEntity candidate, double maxRange, double maxAngleRad, boolean requiresSight) {
-        Vec3 center = candidate.getBoundingBox().getCenter();
-        Vec3 offset = center.subtract(eye);
-        double dist = offset.length();
-        if (dist > maxRange || dist < 1.0E-4) return Double.MAX_VALUE;
-
-        AABB box = candidate.getBoundingBox().inflate(0.35);
-        boolean directClip = box.contains(eye) || box.clip(eye, rayEnd).isPresent();
-        double effectiveAngle = 0.0;
-        if (!directClip) {
-            double cos = Mth.clamp(look.dot(offset.scale(1.0 / dist)), -1.0, 1.0);
-            double angularHalfWidth = Math.atan2(candidate.getBbWidth() * 0.5 + 0.25, dist);
-            effectiveAngle = Math.max(0.0, Math.acos(cos) - angularHalfWidth);
-            if (effectiveAngle > maxAngleRad) return Double.MAX_VALUE;
-        }
-
-        if (requiresSight && !hasLineOfSight(level, player, eye, candidate)) return Double.MAX_VALUE;
-
-        // Prioritize cursor accuracy even at long range, using distance only as a light tie-breaker.
-        return directClip ? dist * 0.0005 : 0.05 + effectiveAngle + dist * 0.0004;
-    }
-
-    private static boolean hasLineOfSight(Level level, Player player, Vec3 eye, LivingEntity target) {
-        return level.clip(new ClipContext(eye, target.getBoundingBox().getCenter(),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS
-                || level.clip(new ClipContext(eye, target.getEyePosition(),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
     }
 
     public static class CastState {

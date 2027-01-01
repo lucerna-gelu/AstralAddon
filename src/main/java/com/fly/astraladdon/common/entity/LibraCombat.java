@@ -9,6 +9,7 @@ import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.libra.LibraDebt;
 import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.util.CombatHelperAA;
 import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.LibraEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
@@ -125,10 +126,7 @@ public class LibraCombat {
 
     @Nullable
     public static LivingEntity unwrapLiving(@Nullable Entity entity) {
-        if (entity instanceof PartEntity<?> part) {
-            entity = part.getParent();
-        }
-        return entity instanceof LivingEntity living ? living : null;
+        return CombatHelperAA.unwrapLiving(entity);
     }
 
     public static void recordRawDamage(ServerPlayer player, DamageSource source, float rawDamage) {
@@ -424,7 +422,7 @@ public class LibraCombat {
         Set<UUID> seen = new HashSet<>();
         for (Entity raw : level.getEntities(player, searchBounds, entity -> true)) {
             LivingEntity candidate = unwrapLiving(raw);
-            if (candidate == null || !seen.add(candidate.getUUID()) || !RainySeasonCombat.canHit(player, candidate)) {
+            if (candidate == null || !seen.add(candidate.getUUID()) || !CombatHelperAA.canHit(player, candidate)) {
                 continue;
             }
             double score = cursorScore(level, player, eye, look, rayEnd, range, candidate);
@@ -444,7 +442,7 @@ public class LibraCombat {
     }
 
     public static boolean isValidSingleTarget(Player player, LivingEntity target) {
-        if (!RainySeasonCombat.canHit(player, target)) return false;
+        if (!CombatHelperAA.canHit(player, target)) return false;
         double range = castRange();
         Vec3 eye = player.getEyePosition(1F);
         Vec3 look = player.getViewVector(1F).normalize();
@@ -494,7 +492,7 @@ public class LibraCombat {
         double bestDistSqr = Double.MAX_VALUE;
 
         for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class, scanBounds, entity -> {
-            if (entity instanceof Player || !entity.isAlive() || !RainySeasonCombat.canHit(player, entity)) {
+            if (entity instanceof Player || !entity.isAlive() || !CombatHelperAA.canHit(player, entity)) {
                 return false;
             }
             if (state.speciesDebt(entity.getType()) <= DEBT_EPSILON) return false;
@@ -528,7 +526,7 @@ public class LibraCombat {
 
     private static void tryTriggerAfterlife(ServerLevel level, ServerPlayer player, LivingEntity target,
                                             boolean ignoreStagger) {
-        if (target instanceof Player || !target.isAlive() || !RainySeasonCombat.canHit(player, target)) return;
+        if (target instanceof Player || !target.isAlive() || !CombatHelperAA.canHit(player, target)) return;
         if (isPendingTarget(level, target.getUUID())) return;
 
         long now = level.getGameTime();
@@ -609,7 +607,7 @@ public class LibraCombat {
             // Players never lose max health; apply unmitigable current health damage only.
             float amount = (float) Math.max(0.01D, victim.getMaxHealth() * payRatio);
             float healthBefore = victim.getHealth();
-            AstralBladeCombat.hurtIndependently(victim, fateSource, amount);
+            CombatHelperAA.hurtIndependently(victim, fateSource, amount);
             if (victim.isAlive()) {
                 float expected = Math.max(0F, healthBefore - amount);
                 if (victim.getHealth() > expected + 0.01F) {
@@ -676,7 +674,7 @@ public class LibraCombat {
             dragon.hurt(dragon.head, source, amount);
             return;
         }
-        AstralBladeCombat.hurtIndependently(target, source, amount);
+        CombatHelperAA.hurtIndependently(target, source, amount);
     }
 
     private static List<LivingEntity> findNearbyDebtors(ServerLevel level, ServerPlayer player, double radius) {
@@ -687,7 +685,7 @@ public class LibraCombat {
         List<LivingEntity> result = new ArrayList<>();
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, bounds, candidate ->
                 candidate != player && candidate.isAlive()
-                        && RainySeasonCombat.canHit(player, candidate)
+                        && CombatHelperAA.canHit(player, candidate)
                         && state.entityDebt(candidate.getUUID()) > DEBT_EPSILON
                         && !isPendingTarget(level, candidate.getUUID()))) {
             if (entity.distanceToSqr(player) <= radiusSqr) {
@@ -708,29 +706,8 @@ public class LibraCombat {
 
     private static double cursorScore(Level level, Player player, Vec3 eye, Vec3 look, Vec3 rayEnd,
                                       double maxRange, LivingEntity candidate) {
-        Vec3 center = candidate.getBoundingBox().getCenter();
-        Vec3 offset = center.subtract(eye);
-        double dist = offset.length();
-        if (dist > maxRange || dist < 1.0E-4) return Double.MAX_VALUE;
-
-        AABB box = candidate.getBoundingBox().inflate(0.35);
-        boolean directClip = box.contains(eye) || box.clip(eye, rayEnd).isPresent();
-        double effectiveAngle = 0.0;
-        if (!directClip) {
-            double cos = Mth.clamp(look.dot(offset.scale(1.0 / dist)), -1.0, 1.0);
-            double angularHalfWidth = Math.atan2(candidate.getBbWidth() * 0.5 + 0.3, dist);
-            effectiveAngle = Math.max(0.0, Math.acos(cos) - angularHalfWidth);
-            if (effectiveAngle > SINGLE_MAX_ANGLE_RAD) return Double.MAX_VALUE;
-        }
-        if (!hasLineOfSight(level, player, eye, candidate)) return Double.MAX_VALUE;
-        return directClip ? dist * 0.0005 : 0.05 + effectiveAngle + dist * 0.0004;
-    }
-
-    private static boolean hasLineOfSight(Level level, Player player, Vec3 eye, LivingEntity target) {
-        return level.clip(new ClipContext(eye, target.getBoundingBox().getCenter(),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS
-                || level.clip(new ClipContext(eye, target.getEyePosition(),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
+        return CombatHelperAA.cursorScore(level, player, eye, look, rayEnd, candidate,
+                maxRange, SINGLE_MAX_ANGLE_RAD, 0.30D, true);
     }
 
     private static void enqueueJudgment(ServerLevel level, PendingJudgment job) {

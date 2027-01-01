@@ -1,6 +1,7 @@
 package com.fly.astraladdon.common.entity;
 
 import com.fly.astraladdon.common.attunement.BladeAttunement;
+import com.fly.astraladdon.common.util.CombatHelperAA;
 import com.fly.astraladdon.common.visual.BladeLucernaTargets;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -64,17 +65,7 @@ class AstralBladeTargeting {
     }
 
     static boolean isHostileTo(ServerPlayer owner, LivingEntity candidate) {
-        if (candidate instanceof Player || !candidate.isAlive()
-                || owner.isAlliedTo(candidate) || candidate.isAlliedTo(owner)) {
-            return false;
-        }
-        if (candidate instanceof OwnableEntity ownable && owner.getUUID().equals(ownable.getOwnerUUID())) {
-            return false;
-        }
-        boolean targetingOwner = candidate instanceof Mob mob && mob.getTarget() == owner;
-        return candidate instanceof NeutralMob neutral
-                ? targetingOwner || neutral.isAngryAt(owner)
-                : targetingOwner || candidate instanceof Enemy;
+        return CombatHelperAA.isHostile(owner, candidate);
     }
 
     void clearEngagedMemory() {

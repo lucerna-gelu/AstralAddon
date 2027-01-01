@@ -11,10 +11,10 @@ import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
 import com.fly.astraladdon.common.perk.BladePlayerBonuses;
+import com.fly.astraladdon.common.util.CombatHelperAA;
 import com.fly.astraladdon.common.util.CooldownTracker;
 import com.fly.astraladdon.common.visual.BladeVisualEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
-import com.fly.astraladdon.mixin.AccessorLivingEntity;
 import com.fly.astraladdon.mixin.AccessorTimeStopController;
 import hellfirepvp.astralsorcery.common.util.tick.TimeoutList;
 import hellfirepvp.astralsorcery.common.util.time.TimeStopController;
@@ -92,7 +92,7 @@ public class AstralBladeCombat {
                 : DamageTypesAA.source(level, DamageTypesAA.BLADE, blade, owner);
         Vec3 impact = victim.getBoundingBox().getCenter();
         float healthBefore = victim.getHealth();
-        if (!hurtIndependently(victim, source, damage)) {
+        if (!CombatHelperAA.hurtIndependently(victim, source, damage)) {
             return false;
         }
 
@@ -346,20 +346,6 @@ public class AstralBladeCombat {
         }
     }
 
-    // BYPASSES_COOLDOWN lets these hits through, but vanilla still replaces both fields on hit.
-    // Preserve the existing window for other attackers while keeping normal hurt animation and events.
-    static boolean hurtIndependently(LivingEntity victim, DamageSource source, float damage) {
-        AccessorLivingEntity cooldown = (AccessorLivingEntity) victim;
-        int remaining = victim.invulnerableTime;
-        float lastHurt = cooldown.astraladdon$getLastHurt();
-        try {
-            return victim.hurt(source, damage);
-        } finally {
-            victim.invulnerableTime = remaining;
-            cooldown.astraladdon$setLastHurt(lastHurt);
-        }
-    }
-
     static boolean canAffordStrike(ServerPlayer owner) {
         return Sovereign.crowned(owner)
                 || (StellarMana.canUseEquipment(owner)
@@ -510,7 +496,7 @@ public class AstralBladeCombat {
         if (pendingHits != null) {
             for (PendingBurnHit hit : pendingHits) {
                 if (hit.victim().isAlive()) {
-                    hurtIndependently(hit.victim(), hit.source(), hit.damage());
+                    CombatHelperAA.hurtIndependently(hit.victim(), hit.source(), hit.damage());
                 }
             }
         }

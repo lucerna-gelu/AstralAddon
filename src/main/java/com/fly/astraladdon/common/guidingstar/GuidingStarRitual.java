@@ -8,6 +8,7 @@ import com.fly.astraladdon.common.network.GuidingStarSyncPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -206,9 +207,11 @@ public class GuidingStarRitual {
                 session.geometry.collectColliders(query, session.minActiveNode, session.maxUnlockedNode,
                         session.courtyardUnlocked, sealEntrance, out);
                 if (entity instanceof Player player && player.getId() == session.ownerId
-                        && session.phase == Phase.CORONATION_CEREMONY
-                        && now - session.clientPhaseTick < Coronation.FINALE) {
-                    GuidingStarCoronationHelper.collectCenterCage(session.geometry.courtyardCenter(), query, out);
+                        && session.phase == Phase.CEREMONY_ACTIVE) {
+                    WishCeremony ceremony = WishCeremonyRegistry.get(session.ceremonyId);
+                    if (ceremony != null) {
+                        ceremony.collectColliders(session.geometry, now - session.clientPhaseTick, query, out);
+                    }
                 }
             }
             return;
@@ -221,9 +224,11 @@ public class GuidingStarRitual {
             session.geometry.collectColliders(query, session.minActiveNode, session.maxUnlockedNode,
                     session.courtyardUnlocked, sealEntrance, out);
             if (entity instanceof Player player && player.getUUID().equals(session.ownerUuid)
-                    && session.phase == Phase.CORONATION_CEREMONY
-                    && now - session.phaseTick < Coronation.FINALE) {
-                GuidingStarCoronationHelper.collectCenterCage(session.geometry.courtyardCenter(), query, out);
+                    && session.phase == Phase.CEREMONY_ACTIVE) {
+                WishCeremony ceremony = session.activeCeremony();
+                if (ceremony != null) {
+                    ceremony.collectColliders(session.geometry, now - session.phaseTick, query, out);
+                }
             }
         }
     }
@@ -384,7 +389,7 @@ public class GuidingStarRitual {
 
         long elapsed = now - session.startTick;
         if (elapsed > MAX_IDLE_TICKS && session.phase != Phase.FULFILLING
-                && session.phase != Phase.CORONATION_CEREMONY && session.phase != Phase.RETURNING) {
+                && session.phase != Phase.CEREMONY_ACTIVE && session.phase != Phase.RETURNING) {
             session.refundIfUnspent(owner);
             session.releaseCapturedOffering(level);
             return false;
@@ -421,12 +426,13 @@ public class GuidingStarRitual {
             case FULFILLING -> {
                 long age = now - session.phaseTick;
                 Vec3 poolCenter = session.geometry.courtyardCenter();
-                if (session.crownBlade != null) {
-                    return GuidingStarCoronationHelper.tickFulfill(level, owner, session, now, age, poolCenter);
+                WishCeremony ceremony = session.activeCeremony();
+                if (ceremony != null) {
+                    return ceremony.tickFulfill(level, owner, session, now, age, poolCenter);
                 }
                 GuidingStarWishHelper.tickStandardFulfill(level, owner, session, now, age, poolCenter);
             }
-            case CORONATION_WAIT -> {
+            case CEREMONY_WAIT -> {
                 if (!inCourtyard || ownerPos.y < session.geometry.summitY() - 2.0) {
                     Vec3 safe = session.geometry.archCenter().add(
                             session.geometry.courtyardFacing().getStepX() * 2.2, 0.2,
@@ -435,11 +441,13 @@ public class GuidingStarRitual {
                     owner.setDeltaMovement(Vec3.ZERO);
                     owner.resetFallDistance();
                 }
-                return GuidingStarCoronationHelper.tickWait(level, owner, session, now, session.geometry.courtyardCenter());
+                WishCeremony ceremony = session.activeCeremony();
+                return ceremony != null && ceremony.tickWait(level, owner, session, now, session.geometry.courtyardCenter());
             }
-            case CORONATION_CEREMONY -> {
+            case CEREMONY_ACTIVE -> {
                 long age = now - session.phaseTick;
-                return GuidingStarCoronationHelper.tickCeremony(level, owner, session, now, age, session.geometry.courtyardCenter());
+                WishCeremony ceremony = session.activeCeremony();
+                return ceremony != null && ceremony.tickActive(level, owner, session, now, age, session.geometry.courtyardCenter());
             }
             case COMPLETED -> GuidingStarWishHelper.tickCompleted(level, owner, session, now);
             case RETURNING -> {
@@ -588,8 +596,8 @@ public class GuidingStarRitual {
         ASCENDING,
         IN_COURTYARD,
         FULFILLING,
-        CORONATION_WAIT,
-        CORONATION_CEREMONY,
+        CEREMONY_WAIT,
+        CEREMONY_ACTIVE,
         COMPLETED,
         RETURNING;
 
@@ -614,6 +622,8 @@ public class GuidingStarRitual {
         public String whisperKey;
         public long whisperChangedTick;
         public WishEffectPalette wishPalette;
+        @Nullable
+        public ResourceLocation ceremonyId;
         public int offeringEntityId;
         public Vec3 offeringStartPos;
         public int rewardEntityId;
@@ -646,6 +656,7 @@ public class GuidingStarRitual {
             this.whisperKey = packet.whisperKey();
             this.lastServerWhisperTick = packet.whisperTick();
             this.wishPalette = packet.buildWishPalette();
+            this.ceremonyId = packet.ceremonyId();
             this.offeringEntityId = packet.offeringEntityId();
             this.offeringStartPos = new Vec3(packet.offeringStartX(), packet.offeringStartY(), packet.offeringStartZ());
             this.rewardEntityId = packet.rewardEntityId();
@@ -719,6 +730,7 @@ public class GuidingStarRitual {
                 this.whisperChangedTick = packet.whisperKey().isEmpty() ? -1000L : now;
             }
             this.wishPalette = packet.buildWishPalette();
+            this.ceremonyId = packet.ceremonyId();
             this.offeringEntityId = packet.offeringEntityId();
             this.offeringStartPos = new Vec3(packet.offeringStartX(), packet.offeringStartY(), packet.offeringStartZ());
             this.rewardEntityId = packet.rewardEntityId();

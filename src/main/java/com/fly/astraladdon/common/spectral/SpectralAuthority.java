@@ -1,11 +1,14 @@
 package com.fly.astraladdon.common.spectral;
 
+import com.fly.astraladdon.AstralAddon;
+import com.fly.astraladdon.common.authority.PlayerAuthority;
 import com.fly.astraladdon.common.config.ModConfigAA;
 import com.fly.astraladdon.common.entity.LibraCombat;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.network.SpectralPacket;
 import com.fly.astraladdon.common.visual.SpectralEffect;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,8 +45,50 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class SpectralAuthority {
 
+    public static final ResourceLocation AUTHORITY_ID = AstralAddon.key("spectral");
     public static final String WISH = "guiding_star.astraladdon.wish.spectral";
     public static final int MAX_STAGE = 5;
+    public static final PlayerAuthority AUTHORITY = new PlayerAuthority() {
+        @Override
+        public ResourceLocation getId() {
+            return AUTHORITY_ID;
+        }
+
+        @Override
+        public boolean has(@Nullable Player player) {
+            return SpectralAuthority.has(player);
+        }
+
+        @Override
+        public boolean grant(ServerPlayer player) {
+            return SpectralAuthority.grant(player);
+        }
+
+        @Override
+        public boolean revoke(ServerPlayer player) {
+            return SpectralAuthority.revoke(player);
+        }
+
+        @Override
+        public String getAlreadyGrantedKey() {
+            return "message.astraladdon.spectral.already_granted";
+        }
+
+        @Override
+        public String getGrantedMessageKey() {
+            return "command.astraladdon.authority.spectral.granted";
+        }
+
+        @Override
+        public String getNotGrantedKey() {
+            return "command.astraladdon.unspectral.not_granted";
+        }
+
+        @Override
+        public String getRevokedMessageKey() {
+            return "command.astraladdon.unspectral.success";
+        }
+    };
 
     private static final int ADAPT_STEP_COOLDOWN_TICKS = 10;
     private static final int COMBAT_EXIT_TICKS = 400;

@@ -54,11 +54,11 @@ public class ClientSoundsAA {
         playWorldInternal(pos, self, source, pitch);
     }
 
-    public static void playPersonal(SoundEvent sound, float volume, float pitch) {
+    public static void playPersonal(SoundEvent sound, float pitch) {
         playPersonalInternal(sound, SoundSource.PLAYERS, pitch);
     }
 
-    public static void playWorld(Vec3 pos, SoundEvent sound, float volume, float pitch) {
+    public static void playWorld(Vec3 pos, SoundEvent sound, float pitch) {
         playWorldInternal(pos, sound, SoundSource.PLAYERS, pitch);
     }
 
@@ -69,7 +69,7 @@ public class ClientSoundsAA {
         long now = level.getGameTime();
         if (!CooldownTracker.ready(now, lastLockTick, 3)) return;
         lastLockTick = now;
-        playPersonal(SoundsAA.TARGET_LOCK.get(), 0.42F, pitch);
+        playPersonal(SoundsAA.TARGET_LOCK.get(), pitch);
     }
 
     public static void playInsufficient() {
@@ -79,7 +79,7 @@ public class ClientSoundsAA {
         long now = level.getGameTime();
         if (!CooldownTracker.ready(now, lastInsufficientTick, 15)) return;
         lastInsufficientTick = now;
-        playPersonal(SoundsAA.STELLAR_MANA_INSUFFICIENT.get(), 0.50F, 1.0F);
+        playPersonal(SoundsAA.STELLAR_MANA_INSUFFICIENT.get(), 1.0F);
     }
 
     public static void clear() {
@@ -91,7 +91,7 @@ public class ClientSoundsAA {
 
     @Nullable
     public static TrackingSound startTracking(SoundEvent sound, Supplier<Vec3> positionSupplier,
-                                              boolean defaultLooping, float defaultVolume, float pitch,
+                                              boolean defaultLooping, float pitch,
                                               int defaultFadeInTicks, int defaultFadeOutTicks,
                                               @Nullable BooleanSupplier keepAlive) {
         if (!SoundsAA.isClientEnabled()) return null;
@@ -125,6 +125,17 @@ public class ClientSoundsAA {
         TrackingSound instance = new TrackingSound(primary.sound(), positionSupplier, looping,
                 primary.volume(), primary.pitch(), fadeIn, fadeOut, keepAlive, extras, subtitleKey);
         Minecraft.getInstance().getSoundManager().play(instance);
+        if (extras != null) {
+            Vec3 pos = positionSupplier.get();
+            if (pos != null) {
+                for (SoundBindingsAA.ResolvedLayer extra : extras) {
+                    if (extra.delayTicks() <= 0) {
+                        playSubtitledWorld(pos, extra.sound(), SoundSource.PLAYERS,
+                                extra.volume(), extra.pitch(), null);
+                    }
+                }
+            }
+        }
         return instance;
     }
 

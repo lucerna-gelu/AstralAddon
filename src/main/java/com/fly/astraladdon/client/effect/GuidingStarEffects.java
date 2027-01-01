@@ -64,11 +64,11 @@ public class GuidingStarEffects {
         GuidingStarVoxelRenderer.registerRenderBuffers(event);
         GuidingStarDomeRenderer.registerRenderBuffers(event);
         GuidingStarWishRenderer.registerRenderBuffers(event);
-        CoronationEffects.registerRenderBuffers(event);
+        CourtyardCeremonyRegistry.registerRenderBuffers(event);
     }
 
     public static void clear() {
-        CoronationEffects.stop();
+        CourtyardCeremonyRegistry.stopAll();
         currentLevel = null;
         prevRealmBlend = 0F;
         realmBlend = 0F;
@@ -196,7 +196,7 @@ public class GuidingStarEffects {
 
     @SubscribeEvent
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
-        if (CoronationEffects.shouldHideLocalPlayer(event.getEntity())) {
+        if (CourtyardCeremonyRegistry.shouldHideLocalPlayer(event.getEntity())) {
             event.setCanceled(true);
         }
     }
@@ -232,7 +232,7 @@ public class GuidingStarEffects {
         long now = currentLevel.getGameTime();
         RandomSource rand = currentLevel.random;
 
-        CoronationEffects.tick(client.player == null ? null : GuidingStarRitual.clientSessionFor(client.player.getId()), now);
+        CourtyardCeremonyRegistry.tick(client.player == null ? null : GuidingStarRitual.clientSessionFor(client.player.getId()), now);
 
         prevRealmBlend = realmBlend;
         GuidingStarRitual.ClientSession local = client.player != null
@@ -270,8 +270,8 @@ public class GuidingStarEffects {
             GuidingStarGeometry geo = session.geometry;
 
             Vec3 targetStarPos;
-            boolean wispConsumed = session.phase == GuidingStarRitual.Phase.CORONATION_WAIT
-                    || session.phase == GuidingStarRitual.Phase.CORONATION_CEREMONY
+            boolean wispConsumed = session.phase == GuidingStarRitual.Phase.CEREMONY_WAIT
+                    || session.phase == GuidingStarRitual.Phase.CEREMONY_ACTIVE
                     || session.phase == GuidingStarRitual.Phase.COMPLETED
                     || session.phase == GuidingStarRitual.Phase.RETURNING;
             if (session.phase == GuidingStarRitual.Phase.FULFILLING) {

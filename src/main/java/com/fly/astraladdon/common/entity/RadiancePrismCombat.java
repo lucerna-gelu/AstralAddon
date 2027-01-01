@@ -7,6 +7,7 @@ import com.fly.astraladdon.common.lib.DamageTypesAA;
 import com.fly.astraladdon.common.lib.ItemsAA;
 import com.fly.astraladdon.common.lib.SoundsAA;
 import com.fly.astraladdon.common.mana.StellarMana;
+import com.fly.astraladdon.common.util.CombatHelperAA;
 import com.fly.astraladdon.common.visual.RadianceBeamEffect;
 import com.fly.astraladdon.common.visual.StellarManaSpendEffect;
 import net.minecraft.core.BlockPos;
@@ -156,17 +157,12 @@ public class RadiancePrismCombat {
                 .sendToNearby(level, BlockPos.containing(origin));
     }
 
-    static boolean canHit(ServerPlayer player, LivingEntity target) {
-        return target != player && target.isAlive() && !target.isSpectator() && !player.isAlliedTo(target)
-                && !target.isAlliedTo(player) && (!(target instanceof Player victim) || player.canHarmPlayer(victim));
-    }
-
     @Nullable
     private static LivingEntity focusTarget(ServerPlayer player, CastState cast, Vec3 eye) {
         double maxRange = RadianceBeamPath.maxRange();
         double lockRangeSqr = maxRange * maxRange;
         if (cast.lockedTarget != null && player.serverLevel().getEntity(cast.lockedTarget) instanceof LivingEntity locked
-                && RainySeasonCombat.canHit(player, locked)
+                && CombatHelperAA.canHit(player, locked)
                 && eye.distanceToSqr(locked.getBoundingBox().getCenter()) <= lockRangeSqr) {
             return locked;
         }
@@ -221,7 +217,7 @@ public class RadiancePrismCombat {
         Vec3 end = eye.add(aim.scale(maxRange));
         double padding = maxRange * Math.sin(LOCK_ANGLE) + 1;
         List<LivingEntity> candidates = player.level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, end).inflate(padding),
-                entity -> RainySeasonCombat.canHit(player, entity));
+                entity -> CombatHelperAA.canHit(player, entity));
         LivingEntity best = null;
         double bestScore = Double.MAX_VALUE;
         for (LivingEntity candidate : candidates) {
@@ -245,7 +241,7 @@ public class RadiancePrismCombat {
 
     private static void damageBeam(ServerPlayer player, Vec3 from, Vec3 end, LivingEntity locked, List<Integer> illuminated) {
         List<LivingEntity> candidates = player.level().getEntitiesOfClass(LivingEntity.class,
-                new AABB(from, end).inflate(FOCUSED_HIT_MARGIN), entity -> RainySeasonCombat.canHit(player, entity));
+                new AABB(from, end).inflate(FOCUSED_HIT_MARGIN), entity -> CombatHelperAA.canHit(player, entity));
         if (candidates.isEmpty()) return;
         DamageSource source = DamageTypesAA.source(player.serverLevel(), DamageTypesAA.PRISM_BEAM, player);
         float damage = ModConfigAA.radiancePrismBeamDamagePerTick();
@@ -253,7 +249,7 @@ public class RadiancePrismCombat {
             AABB box = target.getBoundingBox().inflate(FOCUSED_HIT_MARGIN);
             Vec3 touch = box.contains(from) ? from : box.clip(from, end).orElse(null);
             if (touch != null && (target == locked || !RadianceBeamPath.blocked(player, touch, target.getBoundingBox().getCenter()))) {
-                AstralBladeCombat.hurtIndependently(target, source, damage);
+                CombatHelperAA.hurtIndependently(target, source, damage);
                 illuminated.add(target.getId());
             }
         }
